@@ -1,0 +1,77 @@
+import { getTheme } from '../themes'
+import type { PageInfo, Theme } from '../themes/types'
+import { ensureFonts } from './fonts'
+import { imageInfo, loadImages, type BlobResolver } from './images'
+import { layout } from './layout'
+import { canvasMeasurer } from './measure'
+import { paintPage } from './paint'
+import { parseMarkdown, plainText } from './parse'
+import type { Block, DocSettings, Measurer, Page } from './types'
+
+let measurer: Measurer | null = null
+function getMeasurer() {
+  if (!measurer) {
+    measurer = canvasMeasurer()
+    // a font that finished late changes every width: start over
+    document.fonts?.addEventListener('loadingdone', () => (measurer = canvasMeasurer()))
+  }
+  return measurer
+}
+
+export interface Composition {
+  pages: Page[]
+  theme: Theme
+  blocks: Block[]
+  settings: DocSettings
+  info: Omit<PageInfo, 'page' | 'scale'>
+}
+
+export function formatDate(t: number) {
+  const d = new Date(t)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())}`
+}
+
+export function imageSrcs(blocks: Block[]) {
+  return blocks.filter((b) => b.type === 'image').map((b) => (b as { src: string }).src)
+}
+
+/** Markdown + settings → laid out pages, with fonts and images ready. */
+export async function compose(
+  content: string,
+  settings: DocSettings,
+  opts: { date: number; seed: number; resolveBlob: BlobResolver },
+): Promise<Composition> {
+  const blocks = parseMarkdown(content)
+  const theme = getTheme(settings.themeId)
+  await Promise.all([
+    ensureFonts(theme, plainText(blocks), settings.signature + settings.watermark),
+    loadImages(imageSrcs(blocks), opts.resolveBlob),
+  ])
+  const pages = layout({ blocks, theme, settings, measure: getMeasurer(), image: imageInfo })
+  return {
+    pages,
+    theme,
+    blocks,
+    settings,
+    info: {
+      mode: settings.mode,
+      seed: opts.seed,
+      signature: settings.signature.trim(),
+      showSignature: settings.showSignature,
+      pageNumbers: settings.pageNumbers,
+      date: settings.showDate ? formatDate(opts.date) : '',
+      watermark: settings.watermark,
+    },
+  }
+}
+
+/** Paint a page, or a strip of it, onto a new canvas. */
+export function renderToCanvas(c: Composition, page: Page, scale: number, y0 = 0, y1 = page.height) {
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(page.width * scale)
+  canvas.height = Math.max(1, Math.round((y1 - y0) * scale))
+  const ctx = canvas.getContext('2d', { alpha: false })!
+  paintPage(ctx, page, c.theme, { scale, y0, y1, info: c.info })
+  return canvas
+}

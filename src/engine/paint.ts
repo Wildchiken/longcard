@@ -1,0 +1,193 @@
+import type { PageInfo, Theme } from '../themes/types'
+import { fontString } from './fonts'
+import { imageSource } from './images'
+import type { Op, Page } from './types'
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath()
+  if (r > 0) ctx.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2))
+  else ctx.rect(x, y, w, h)
+}
+
+/** Draw a list of ops. `y0`/`y1` cull anything far outside the visible strip. */
+export function drawOps(ctx: CanvasRenderingContext2D, ops: Op[], y0 = -Infinity, y1 = Infinity) {
+  let font = ''
+  ctx.textBaseline = 'alphabetic'
+  for (const op of ops) {
+    switch (op.k) {
+      case 'text': {
+        if (op.y < y0 - 300 || op.y > y1 + 300) break
+        if (op.font !== font) {
+          ctx.font = op.font
+          font = op.font
+        }
+        ctx.fillStyle = op.color
+        ctx.fillText(op.text, op.x, op.y)
+        break
+      }
+      case 'rect':
+        if (op.y + op.h < y0 || op.y > y1) break
+        ctx.fillStyle = op.color
+        roundRect(ctx, op.x, op.y, op.w, op.h, op.r ?? 0)
+        ctx.fill()
+        break
+      case 'image': {
+        if (op.y + op.h < y0 || op.y > y1) break
+        const img = imageSource(op.src)
+        if (!img) break
+        ctx.save()
+        roundRect(ctx, op.x, op.y, op.w, op.h, op.r ?? 0)
+        ctx.clip()
+        ctx.drawImage(img, op.x, op.y, op.w, op.h)
+        ctx.restore()
+        break
+      }
+      case 'fn':
+        if (op.y + op.h + 200 < y0 || op.y - 200 > y1) break
+        ctx.save()
+        ctx.translate(op.x, op.y)
+        op.fn(ctx)
+        ctx.restore()
+        font = ''
+        break
+    }
+  }
+}
+
+function pad2(n: number) {
+  return n < 10 ? '0' + n : String(n)
+}
+
+function toRoman(n: number) {
+  const map: [number, string][] = [
+    [10, 'x'],
+    [9, 'ix'],
+    [5, 'v'],
+    [4, 'iv'],
+    [1, 'i'],
+  ]
+  let out = ''
+  for (const [v, s] of map)
+    while (n >= v) {
+      out += s
+      n -= v
+    }
+  return n > 0 || out === '' ? String(n) : out
+}
+
+function pageLabel(theme: Theme, i: number, total: number) {
+  switch (theme.footer.numberStyle) {
+    case 'roman':
+      return total > 39 ? `${i} / ${total}` : `${toRoman(i)} / ${toRoman(total)}`
+    case 'dash':
+      return `— ${i} —`
+    case 'plain':
+      return `${i}`
+    default:
+      return `${pad2(i)} / ${pad2(total)}`
+  }
+}
+
+function paintFooter(ctx: CanvasRenderingContext2D, theme: Theme, info: PageInfo) {
+  const { page, mode } = info
+  if (page.cover) return
+  const pad = mode === 'cards' ? theme.cardPadding : theme.padding
+  const f = theme.footer
+  const x0 = pad.x
+  const x1 = page.width - pad.x
+  const base = page.height - pad.bottom * 0.42
+  const numbered = mode === 'cards' && info.pageNumbers
+  const left = info.showSignature ? info.signature : ''
+  const right = numbered ? pageLabel(theme, page.num, page.numTotal) : info.date
+  if (!left && !right) return
+  ctx.save()
+  ctx.font = fontString(f.font, f.size)
+  ctx.fillStyle = f.color
+  ctx.textBaseline = 'alphabetic'
+  if (f.rule) {
+    ctx.fillStyle = f.rule
+    ctx.fillRect(x0, base - f.size * 1.7, x1 - x0, 2)
+    ctx.fillStyle = f.color
+  }
+  if (f.layout === 'split') {
+    ctx.textAlign = 'left'
+    if (left) ctx.fillText(left, x0, base)
+    ctx.textAlign = 'right'
+    if (right) ctx.fillText(right, x1, base)
+  } else if (f.layout === 'center') {
+    ctx.textAlign = 'center'
+    ctx.fillText([left, right].filter(Boolean).join('   ·   '), page.width / 2, base)
+  } else {
+    ctx.textAlign = 'center'
+    if (left && right) {
+      ctx.fillText(left, page.width / 2, base - f.size * 1.4)
+      ctx.fillText(right, page.width / 2, base)
+    } else ctx.fillText(left || right, page.width / 2, base)
+  }
+  ctx.restore()
+}
+
+function paintWatermark(ctx: CanvasRenderingContext2D, theme: Theme, info: PageInfo) {
+  const text = info.watermark.trim()
+  if (!text) return
+  const { width, height } = info.page
+  ctx.save()
+  ctx.globalAlpha = 0.07
+  ctx.fillStyle = theme.ink
+  ctx.font = fontString(theme.footer.font, 30)
+  ctx.textAlign = 'center'
+  const tw = ctx.measureText(text).width + 160
+  const stepY = 220
+  ctx.translate(width / 2, 0)
+  ctx.rotate(-Math.PI / 9)
+  const span = width + height
+  for (let y = -span * 0.2; y < span; y += stepY) {
+    const odd = Math.round(y / stepY) % 2 ? tw / 2 : 0
+    for (let x = -span; x < span; x += tw) ctx.fillText(text, x + odd, y)
+  }
+  ctx.restore()
+}
+
+export interface PaintOptions {
+  scale: number
+  /** page-unit range to draw (strips of very long pages) */
+  y0?: number
+  y1?: number
+  info: Omit<PageInfo, 'page' | 'scale'>
+}
+
+/** Paint one page (or a horizontal strip of it) onto a canvas context. */
+export function paintPage(ctx: CanvasRenderingContext2D, page: Page, theme: Theme, opt: PaintOptions) {
+  const y0 = opt.y0 ?? 0
+  const y1 = opt.y1 ?? page.height
+  const info: PageInfo = { ...opt.info, page, scale: opt.scale }
+  // opaque canvases show black wherever a fractional clip edge leaves a gap
+  ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.fillStyle = theme.swatch[0]
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+  ctx.restore()
+  ctx.save()
+  ctx.scale(opt.scale, opt.scale)
+  ctx.translate(0, -y0)
+  ctx.beginPath()
+  ctx.rect(0, y0, page.width, y1 - y0)
+  ctx.clip()
+  ctx.save()
+  theme.background(ctx, page.width, page.height, info)
+  ctx.restore()
+  if (page.cover && theme.cover.paint) {
+    ctx.save()
+    theme.cover.paint(ctx, page.width, page.height, info)
+    ctx.restore()
+  }
+  drawOps(ctx, page.ops, y0, y1)
+  if (theme.overlay) {
+    ctx.save()
+    theme.overlay(ctx, page.width, page.height, info)
+    ctx.restore()
+  }
+  paintFooter(ctx, theme, info)
+  paintWatermark(ctx, theme, info)
+  ctx.restore()
+}
