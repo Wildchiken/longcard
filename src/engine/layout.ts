@@ -141,6 +141,7 @@ export function layout(input: LayoutInput): Page[] {
 
   const boxes: Box[] = []
   let dropCapPending = true
+  const headingCount = { 1: 0, 2: 0, 3: 0 }
 
   const textBlock = (
     runs: Run[],
@@ -242,6 +243,7 @@ export function layout(input: LayoutInput): Page[] {
         const st = makeStyler(hs, { rich: false, color: inQuote ? T.quote.color : undefined })
         const paint = T.headings[b.level].paint
         const first = boxes.length === 0
+        const index = ++headingCount[b.level]
         textBlock(runs, hs, {
           x,
           w,
@@ -268,6 +270,7 @@ export function layout(input: LayoutInput): Page[] {
                       lineHeight: adv,
                       align: hs.align ?? 'left',
                       first,
+                      index,
                       redraw: (ctx, dx, dy, color) => {
                         // text ops only, relative to the heading's top-left
                         const texts = perLine.flatMap((ops, li) =>

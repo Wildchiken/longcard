@@ -53,7 +53,7 @@ export function Preview({ comp, width }: { comp: Composition; width: number }) {
   const cards = comp.settings.mode === 'cards'
   if (!cards) {
     const page = comp.pages[0]
-    const w = Math.min(560, width)
+    const w = Math.min(600, width)
     const strips: [number, number][] = []
     for (let y = 0; y < page.height; y += STRIP) strips.push([y, Math.min(page.height, y + STRIP)])
     return (

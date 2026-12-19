@@ -10,6 +10,45 @@ const p = {
 }
 
 export const Icon = {
+  chevron: () => (
+    <svg {...p}>
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  ),
+  reset: () => (
+    <svg {...p}>
+      <path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" />
+    </svg>
+  ),
+  upload: () => (
+    <svg {...p}>
+      <path d="M12 16V4M7 9l5-5 5 5M5 20h14" />
+    </svg>
+  ),
+  undo: () => (
+    <svg {...p}>
+      <path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />
+    </svg>
+  ),
+  redo: () => (
+    <svg {...p}>
+      <path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" />
+    </svg>
+  ),
+  sliders: () => (
+    <svg {...p}>
+      <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
+      <circle cx="16" cy="6" r="2" />
+      <circle cx="10" cy="12" r="2" />
+      <circle cx="18" cy="18" r="2" />
+    </svg>
+  ),
+  copy: () => (
+    <svg {...p}>
+      <rect x="8" y="8" width="12" height="12" rx="2" />
+      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+    </svg>
+  ),
   export: () => (
     <svg {...p}>
       <path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" />

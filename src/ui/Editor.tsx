@@ -65,7 +65,7 @@ export function Editor() {
   const fileRef = useRef<HTMLInputElement>(null)
   const content = useDocs((s) => s.doc?.content ?? '')
   const setContent = useDocs((s) => s.setContent)
-  const snapshot = useDocs((s) => s.snapshot)
+  const flush = useDocs((s) => s.flush)
   const toast = useToast((s) => s.show)
 
   const addImages = async (files: File[]) => {
@@ -162,7 +162,7 @@ export function Editor() {
             wrap(el, '*')
           } else if (mod && e.key === 's') {
             e.preventDefault()
-            void snapshot('manual').then(() => toast(t('versionSaved')))
+            void flush().then(() => toast(t('saved')))
           } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             // continue lists and quotes on the next line
             const { value, selectionStart: s } = el
@@ -183,7 +183,7 @@ export function Editor() {
       />
       <div className="editor-foot">
         <span>{t('chars', { n: chars })}</span>
-        <span>Markdown · ⌘B ⌘I ⌘S</span>
+        <span>⌘B ⌘I ⌘Z</span>
       </div>
     </>
   )

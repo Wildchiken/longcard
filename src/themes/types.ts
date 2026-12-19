@@ -35,6 +35,8 @@ export interface HeadingBox {
   lineHeight: number
   align: 'left' | 'center' | 'right'
   first: boolean
+  /** 1-based count of headings of this level so far */
+  index: number
   /** draw the heading text again, shifted and recoloured (misprints, shadows) */
   redraw: (ctx: CanvasRenderingContext2D, dx: number, dy: number, color: string) => void
 }
