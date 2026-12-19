@@ -1,0 +1,198 @@
+import { create } from 'zustand'
+
+export type Lang = 'zh' | 'en'
+
+const zh = {
+  appName: 'Longcard',
+  write: '写',
+  preview: '看',
+  long: '长图',
+  cards: '卡片',
+  style: '风格',
+  settings: '设置',
+  export: '导出',
+  library: '文稿',
+  newDoc: '新文稿',
+  untitled: '无标题',
+  placeholder: '在这里写，或者直接粘贴。\n\n# 一级标题\n**加粗**  *斜体*  ==高亮==\n> 引用\n- 列表\n- [ ] 待办\n---\n单独一行 +++ 强制分页',
+  ratio: '比例',
+  fontSize: '字号',
+  cover: '首张做封面',
+  coverHint: '第一行是一级标题时生效',
+  pageNumbers: '页码',
+  signature: '署名',
+  signaturePh: '你的名字或账号',
+  showSignature: '显示署名',
+  date: '日期',
+  watermark: '水印',
+  watermarkPh: '留空则不加水印',
+  language: '语言',
+  appearance: '界面',
+  light: '浅色',
+  dark: '深色',
+  system: '跟随系统',
+  format: '格式',
+  resolution: '清晰度',
+  exporting: '正在生成…',
+  download: '下载',
+  share: '分享 / 存到相册',
+  zip: '打包下载',
+  done: '完成',
+  close: '关闭',
+  cancel: '取消',
+  delete: '删除',
+  confirmDelete: '删除「{title}」？这篇文稿和它的历史版本都会被删除，无法恢复。',
+  versions: '历史版本',
+  saveVersion: '存一个版本',
+  restore: '恢复',
+  noVersions: '还没有历史版本。编辑一会儿会自动保存。',
+  reasonAuto: '自动',
+  reasonManual: '手动',
+  reasonExport: '导出时',
+  reasonRestore: '恢复前',
+  restored: '已恢复到这个版本',
+  versionSaved: '已存为一个版本',
+  saved: '已保存',
+  pages: '{n} 张',
+  imageTooBig: '长图太长，已自动降到 {s}× 以免手机内存不足',
+  imageInsert: '插入图片',
+  pageBreak: '分页',
+  heading: '标题',
+  bold: '加粗',
+  italic: '斜体',
+  mark: '高亮',
+  quote: '引用',
+  list: '列表',
+  todo: '待办',
+  divider: '分割线',
+  rendering: '排版中…',
+  offlineReady: '已可离线使用',
+  updateReady: '有新版本',
+  reload: '刷新',
+  sizeHint: '{w} × {h} 像素',
+  pdfHint: '每张卡片一页；长图按原尺寸放进 PDF',
+  pngLarge: '这张图很大，PNG 可能有几十 MB。发到社交平台建议选 JPEG。',
+  shareUnsupported: '这个浏览器不能直接分享文件，已改为下载',
+  failed: '导出失败：{msg}',
+  edited: '编辑于 {t}',
+  justNow: '刚刚',
+  minutesAgo: '{n} 分钟前',
+  hoursAgo: '{n} 小时前',
+  install: '安装到桌面',
+  chars: '{n} 字',
+  all: '全部',
+  emptyDoc: '空文稿',
+}
+
+export type Key = keyof typeof zh
+
+const en: Record<Key, string> = {
+  appName: 'Longcard',
+  write: 'Write',
+  preview: 'Preview',
+  long: 'Long',
+  cards: 'Cards',
+  style: 'Style',
+  settings: 'Settings',
+  export: 'Export',
+  library: 'Library',
+  newDoc: 'New',
+  untitled: 'Untitled',
+  placeholder:
+    'Write here, or paste.\n\n# Heading\n**bold**  *italic*  ==highlight==\n> quote\n- list\n- [ ] to-do\n---\nA line with only +++ starts a new card',
+  ratio: 'Ratio',
+  fontSize: 'Text size',
+  cover: 'Cover card',
+  coverHint: 'Used when the first line is a # heading',
+  pageNumbers: 'Page numbers',
+  signature: 'Signature',
+  signaturePh: 'Your name or handle',
+  showSignature: 'Show signature',
+  date: 'Date',
+  watermark: 'Watermark',
+  watermarkPh: 'Leave empty for none',
+  language: 'Language',
+  appearance: 'Appearance',
+  light: 'Light',
+  dark: 'Dark',
+  system: 'System',
+  format: 'Format',
+  resolution: 'Resolution',
+  exporting: 'Rendering…',
+  download: 'Download',
+  share: 'Share / Save to Photos',
+  zip: 'Download as ZIP',
+  done: 'Done',
+  close: 'Close',
+  cancel: 'Cancel',
+  delete: 'Delete',
+  confirmDelete: 'Delete “{title}”? The document and its history will be gone for good.',
+  versions: 'History',
+  saveVersion: 'Save a version',
+  restore: 'Restore',
+  noVersions: 'No versions yet. They are saved as you write.',
+  reasonAuto: 'Auto',
+  reasonManual: 'Saved',
+  reasonExport: 'Exported',
+  reasonRestore: 'Before restore',
+  restored: 'Restored this version',
+  versionSaved: 'Version saved',
+  saved: 'Saved',
+  pages: '{n} cards',
+  imageTooBig: 'Very long image: lowered to {s}× so phones can open it',
+  imageInsert: 'Insert image',
+  pageBreak: 'Page break',
+  heading: 'Heading',
+  bold: 'Bold',
+  italic: 'Italic',
+  mark: 'Highlight',
+  quote: 'Quote',
+  list: 'List',
+  todo: 'To-do',
+  divider: 'Divider',
+  rendering: 'Setting type…',
+  offlineReady: 'Ready to work offline',
+  updateReady: 'Update available',
+  reload: 'Reload',
+  sizeHint: '{w} × {h} px',
+  pdfHint: 'One card per page; long images keep their full length',
+  pngLarge: 'This is a big image: as PNG it may be tens of MB. JPEG is better for social apps.',
+  shareUnsupported: 'This browser can’t share files, downloading instead',
+  failed: 'Export failed: {msg}',
+  edited: 'Edited {t}',
+  justNow: 'just now',
+  minutesAgo: '{n} min ago',
+  hoursAgo: '{n} h ago',
+  install: 'Install app',
+  chars: '{n} chars',
+  all: 'All',
+  emptyDoc: 'Empty',
+}
+
+const DICTS: Record<Lang, Record<Key, string>> = { zh, en }
+
+function initialLang(): Lang {
+  const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('lc.lang') : null
+  if (saved === 'zh' || saved === 'en') return saved
+  return typeof navigator !== 'undefined' && !/^zh/i.test(navigator.language) ? 'en' : 'zh'
+}
+
+export const useLang = create<{ lang: Lang; setLang: (l: Lang) => void }>((set) => ({
+  lang: initialLang(),
+  setLang: (lang) => {
+    localStorage.setItem('lc.lang', lang)
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en'
+    set({ lang })
+  },
+}))
+
+export function translate(lang: Lang, key: Key, vars?: Record<string, string | number>) {
+  let s = DICTS[lang][key]
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v))
+  return s
+}
+
+export function useT() {
+  const lang = useLang((s) => s.lang)
+  return (key: Key, vars?: Record<string, string | number>) => translate(lang, key, vars)
+}

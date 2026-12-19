@@ -1,0 +1,106 @@
+// Shared types for the Longcard layout engine.
+// Everything is laid out in a fixed coordinate space that is 1080 units wide;
+// rendering scales that space to whatever pixel size is needed.
+
+export const PAGE_WIDTH = 1080
+
+export interface Run {
+  text: string
+  bold?: boolean
+  italic?: boolean
+  code?: boolean
+  strike?: boolean
+  link?: boolean
+  mark?: boolean
+}
+
+export type Block =
+  | { type: 'heading'; level: 1 | 2 | 3; runs: Run[]; quote: number }
+  | { type: 'paragraph'; runs: Run[]; quote: number }
+  | {
+      type: 'listItem'
+      ordered: boolean
+      index: number
+      depth: number
+      task: boolean | null
+      runs: Run[]
+      quote: number
+    }
+  | { type: 'code'; text: string; quote: number }
+  | { type: 'hr'; quote: number }
+  | { type: 'image'; src: string; alt: string; quote: number }
+  | { type: 'pagebreak'; quote: number }
+
+export type Mode = 'long' | 'cards'
+export type Ratio = '3:4' | '1:1' | '9:16' | '4:5'
+
+export const RATIO_HEIGHT: Record<Ratio, number> = {
+  '3:4': 1440,
+  '4:5': 1350,
+  '1:1': 1080,
+  '9:16': 1920,
+}
+
+export interface DocSettings {
+  themeId: string
+  mode: Mode
+  ratio: Ratio
+  fontScale: number
+  signature: string
+  showSignature: boolean
+  pageNumbers: boolean
+  cover: boolean
+  watermark: string
+  showDate: boolean
+}
+
+export const DEFAULT_SETTINGS: DocSettings = {
+  themeId: 'folio',
+  mode: 'long',
+  ratio: '3:4',
+  fontScale: 1,
+  signature: '',
+  showSignature: true,
+  pageNumbers: true,
+  cover: true,
+  watermark: '',
+  showDate: true,
+}
+
+/** One drawing instruction, positioned in page units. */
+export type Op =
+  | {
+      k: 'text'
+      x: number
+      y: number // baseline
+      text: string
+      font: string
+      color: string
+    }
+  | { k: 'rect'; x: number; y: number; w: number; h: number; color: string; r?: number }
+  | { k: 'image'; x: number; y: number; w: number; h: number; src: string; r?: number }
+  | { k: 'fn'; x: number; y: number; h: number; fn: (ctx: CanvasRenderingContext2D) => void }
+
+export interface Page {
+  index: number
+  total: number
+  width: number
+  height: number
+  ops: Op[]
+  /** content area, for theme decorations that care */
+  contentTop: number
+  contentBottom: number
+  cover: boolean
+  /** card number shown in the footer (a cover is not counted) */
+  num: number
+  numTotal: number
+}
+
+export interface Measurer {
+  width(text: string, font: string): number
+}
+
+export interface ImageInfo {
+  width: number
+  height: number
+}

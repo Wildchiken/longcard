@@ -1,0 +1,114 @@
+import type { Page } from '../engine/types'
+
+export type Family = 'magazine' | 'handmade' | 'minimal' | 'experimental'
+
+export interface FontSpec {
+  /** one family, or a list: Latin face first, Chinese fallback after */
+  family: string | string[]
+  weight: number
+  italic?: boolean
+}
+
+export interface TextStyle {
+  font: FontSpec
+  size: number
+  lineHeight: number
+  color: string
+  align?: 'left' | 'center' | 'right'
+  justify?: boolean
+}
+
+export interface HeadingStyle extends TextStyle {
+  before: number
+  after: number
+  upper?: boolean
+  /** extra drawing around a heading; (x, y) is the top-left of the heading box */
+  paint?: (ctx: CanvasRenderingContext2D, box: HeadingBox) => void
+}
+
+export interface HeadingBox {
+  x: number
+  y: number
+  w: number
+  h: number
+  lineWidths: number[]
+  lineHeight: number
+  align: 'left' | 'center' | 'right'
+  first: boolean
+  /** draw the heading text again, shifted and recoloured (misprints, shadows) */
+  redraw: (ctx: CanvasRenderingContext2D, dx: number, dy: number, color: string) => void
+}
+
+export interface PageInfo {
+  page: Page
+  mode: 'long' | 'cards'
+  seed: number
+  /** device pixels per page unit */
+  scale: number
+  signature: string
+  showSignature: boolean
+  pageNumbers: boolean
+  date: string
+  watermark: string
+}
+
+export interface Theme {
+  id: string
+  family: Family
+  name: { zh: string; en: string }
+  blurb: { zh: string; en: string }
+  swatch: [string, string, string]
+  ink: string
+  padding: { x: number; top: number; bottom: number }
+  cardPadding: { x: number; top: number; bottom: number }
+
+  body: TextStyle & { paraGap: number; indent?: number }
+  headings: { 1: HeadingStyle; 2: HeadingStyle; 3: HeadingStyle }
+  bold: { font: FontSpec; color?: string }
+  italic: { font: FontSpec; color?: string }
+  mark: { color: string; kind: 'band' | 'under' | 'box' | 'invert'; text?: string }
+  code: { font: FontSpec; color: string; bg: string; inlineBg: string; size?: number }
+  link: { color: string }
+  quote: {
+    indent: number
+    color: string
+    font?: FontSpec
+    paint: (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => void
+  }
+  list: {
+    indent: number
+    color: string
+    marker: (ordered: boolean, index: number, depth: number) => string
+    task?: (ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number, done: boolean) => void
+    font?: FontSpec
+  }
+  hr: { height: number; paint: (ctx: CanvasRenderingContext2D, x: number, cy: number, w: number) => void }
+  image: {
+    radius: number
+    /** extra room above and below for frames that reach outside the photo */
+    space?: number
+    paint?: (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, seed: number) => void
+    after?: (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, seed: number) => void
+  }
+  dropCap?: { font: FontSpec; color: string; lines: number }
+
+  cover: {
+    title: TextStyle
+    sub: TextStyle
+    valign: 'top' | 'center' | 'bottom'
+    upper?: boolean
+    paint?: (ctx: CanvasRenderingContext2D, w: number, h: number, info: PageInfo) => void
+  }
+
+  background: (ctx: CanvasRenderingContext2D, w: number, h: number, info: PageInfo) => void
+  /** drawn after the content: grain, frames, tape */
+  overlay?: (ctx: CanvasRenderingContext2D, w: number, h: number, info: PageInfo) => void
+  footer: {
+    font: FontSpec
+    size: number
+    color: string
+    layout: 'split' | 'center' | 'stack'
+    rule?: string
+    numberStyle?: 'slash' | 'dash' | 'roman' | 'plain'
+  }
+}

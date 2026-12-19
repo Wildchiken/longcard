@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest'
+import { breakLines } from '../linebreak'
+import { fakeMeasurer } from '../measure'
+import type { Run } from '../types'
+
+const opt = (maxWidth: number, extra = {}) => ({
+  maxWidth,
+  size: 10,
+  fontOf: () => '400 10px x',
+  measure: fakeMeasurer(),
+  ...extra,
+})
+const text = (runs: Run[], w: number, extra = {}) =>
+  breakLines(runs, opt(w, extra)).map((l) => l.atoms.map((a) => a.text).join(''))
+
+describe('breakLines', () => {
+  it('breaks between any two Chinese characters', () => {
+    expect(text([{ text: '一二三四五六七' }], 30)).toEqual(['一二三', '四五六', '七'])
+  })
+
+  it('never starts a line with closing punctuation', () => {
+    // 。 would start line 2: it is pulled up together with the character before it
+    expect(text([{ text: '一二三。四五' }], 30)).toEqual(['一二', '三。四', '五'])
+  })
+
+  it('never ends a line with an opening bracket', () => {
+    expect(text([{ text: '一二「三四' }], 30)).toEqual(['一二', '「三四'])
+  })
+
+  it('keeps Latin words whole and drops spaces at line ends', () => {
+    expect(text([{ text: 'hello world again' }], 50)).toEqual(['hello', 'world', 'again'])
+  })
+
+  it('adds a gap between Chinese and Latin', () => {
+    const [line] = breakLines([{ text: '中English' }], opt(500))
+    expect(line.atoms[1].x).toBeCloseTo(10 + 2.2)
+  })
+
+  it('splits words longer than the line', () => {
+    const lines = text([{ text: 'aaaaaaaaaaaaaaaaaaaa' }], 30)
+    expect(lines.every((l) => l.length <= 6)).toBe(true)
+    expect(lines.join('')).toBe('aaaaaaaaaaaaaaaaaaaa')
+  })
+
+  it('honours explicit newlines and indents', () => {
+    const lines = breakLines([{ text: '一二\n三' }], opt(100, { indent: (n: number) => (n === 0 ? 20 : 0) }))
+    expect(lines.length).toBe(2)
+    expect(lines[0].atoms[0].x).toBe(20)
+    expect(lines[0].last).toBe(true)
+  })
+
+  it('justifies all lines but the last', () => {
+    const lines = breakLines([{ text: '一二三四五六七八' }], opt(35, { justify: true }))
+    const first = lines[0]
+    const lastAtom = first.atoms[first.atoms.length - 1]
+    expect(lastAtom.x + lastAtom.w).toBeCloseTo(35)
+    const end = lines[lines.length - 1]
+    expect(end.width).toBeLessThan(35)
+  })
+
+  it('keeps styled runs inside one Latin word together', () => {
+    expect(text([{ text: 'Long', bold: true }, { text: 'card is' }], 45)).toEqual(['Longcard', 'is'])
+  })
+})
+
+describe('breakBalanced', () => {
+  it('evens out title lines', async () => {
+    const { breakBalanced } = await import('../linebreak')
+    const lines = breakBalanced([{ text: '一二三四五六七' }], opt(60))
+    expect(lines.map((l) => l.atoms.map((a) => a.text).join(''))).toEqual(['一二三四', '五六七'])
+  })
+})

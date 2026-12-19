@@ -1,0 +1,573 @@
+import type { Theme, TextStyle, FontSpec } from '../themes/types'
+import { fontString } from './fonts'
+import { breakBalanced, breakLines, type Line } from './linebreak'
+import { drawOps } from './paint'
+import {
+  PAGE_WIDTH,
+  RATIO_HEIGHT,
+  type Block,
+  type DocSettings,
+  type ImageInfo,
+  type Measurer,
+  type Op,
+  type Page,
+  type Run,
+} from './types'
+
+export interface LayoutInput {
+  blocks: Block[]
+  theme: Theme
+  settings: DocSettings
+  measure: Measurer
+  image: (src: string) => ImageInfo | undefined
+}
+
+interface Box {
+  h: number
+  mt: number
+  mb: number
+  keep: boolean
+  quote: number
+  ops: Op[]
+  brk?: boolean
+  /** shrink to fit a page (images) */
+  fit?: (maxH: number) => Box
+}
+
+interface Styler {
+  font(run: Run): string
+  color(run: Run): string
+}
+
+/** Vertical position of the baseline inside a line box. */
+export function baselineIn(top: number, adv: number, size: number) {
+  return top + adv / 2 + size * 0.36
+}
+
+function scaled(t: TextStyle, s: number): TextStyle {
+  return { ...t, size: t.size * s }
+}
+
+function shift(ops: Op[], dy: number): Op[] {
+  return ops.map((o) => ({ ...o, y: o.y + dy }))
+}
+
+export function layout(input: LayoutInput): Page[] {
+  const { theme: T, settings, measure } = input
+  const s = settings.fontScale
+  const cards = settings.mode === 'cards'
+  const pad = cards ? T.cardPadding : T.padding
+  const X = pad.x
+  const W = PAGE_WIDTH - pad.x * 2
+  const body = scaled(T.body, s)
+  const paraGap = T.body.paraGap * s
+
+  const makeStyler = (base: TextStyle, opts: { rich: boolean; font?: FontSpec; color?: string }): Styler => {
+    const baseFont = opts.font ?? base.font
+    return {
+      font(run) {
+        if (run.code) return fontString(T.code.font, base.size * 0.86)
+        let f: FontSpec = baseFont
+        if (opts.rich && run.bold) f = { ...T.bold.font, italic: f.italic || run.italic }
+        else if (run.italic) f = opts.rich ? T.italic.font : { ...f, italic: true }
+        else if (run.bold) f = { ...f, weight: Math.max(f.weight, 700) }
+        return fontString(f, base.size)
+      },
+      color(run) {
+        if (run.mark && T.mark.kind === 'invert') return T.mark.text ?? '#fff'
+        if (run.code) return T.code.color
+        if (run.link) return T.link.color
+        if (opts.rich && run.bold && T.bold.color) return T.bold.color
+        if (opts.rich && run.italic && T.italic.color) return T.italic.color
+        return opts.color ?? base.color
+      },
+    }
+  }
+
+  const lineOps = (
+    line: Line,
+    runs: Run[],
+    x0: number,
+    top: number,
+    adv: number,
+    size: number,
+    st: Styler,
+    align: 'left' | 'center' | 'right',
+    maxW: number,
+  ): Op[] => {
+    const ops: Op[] = []
+    const under: Op[] = []
+    const off = align === 'center' ? (maxW - line.width) / 2 : align === 'right' ? maxW - line.width : 0
+    const base = baselineIn(top, adv, size)
+    let markRun = -1
+    let markPad = 0
+    for (const a of line.atoms) {
+      const run = runs[a.run]
+      const ax = x0 + off + a.x
+      if (run.code) {
+        markRun = -1
+        under.push({ k: 'rect', x: ax - size * 0.12, y: base - size * 0.8, w: a.w + size * 0.24, h: size * 1.06, color: T.code.inlineBg, r: size * 0.16 })
+      }
+      if (run.mark) {
+        // one continuous mark per run on this line, even across justified gaps
+        const prev = under[under.length - 1]
+        if (prev && prev.k === 'rect' && markRun === a.run) {
+          prev.w = ax + a.w + markPad - prev.x
+        } else {
+          const m = T.mark
+          markRun = a.run
+          if (m.kind === 'band') {
+            markPad = 2
+            under.push({ k: 'rect', x: ax - 2, y: base - size * 0.42, w: a.w + 4, h: size * 0.52, color: m.color })
+          } else if (m.kind === 'under') {
+            markPad = 0
+            under.push({ k: 'rect', x: ax, y: base + size * 0.1, w: a.w, h: Math.max(3, size * 0.16), color: m.color })
+          } else if (m.kind === 'box') {
+            markPad = size * 0.15
+            under.push({ k: 'rect', x: ax - markPad, y: base - size * 0.9, w: a.w + markPad * 2, h: size * 1.2, color: m.color, r: size * 0.1 })
+          } else {
+            markPad = size * 0.1
+            under.push({ k: 'rect', x: ax - markPad, y: base - size * 0.92, w: a.w + markPad * 2, h: size * 1.18, color: m.color })
+          }
+        }
+      } else markRun = -1
+      const color = st.color(run)
+      ops.push({ k: 'text', x: ax, y: base, text: a.text, font: st.font(run), color })
+      if (run.strike) ops.push({ k: 'rect', x: ax, y: base - size * 0.32, w: a.w, h: Math.max(2, size * 0.06), color })
+      if (run.link) ops.push({ k: 'rect', x: ax, y: base + size * 0.14, w: a.w, h: Math.max(2, size * 0.05), color })
+    }
+    return [...under, ...ops]
+  }
+
+  const boxes: Box[] = []
+  let dropCapPending = true
+
+  const textBlock = (
+    runs: Run[],
+    style: TextStyle,
+    opts: {
+      x: number
+      w: number
+      st: Styler
+      mt: number
+      mb: number
+      keepAll?: boolean
+      indent?: (n: number) => number
+      quote: number
+      firstExtra?: (lines: Line[], adv: number, perLine: Op[][]) => Op[]
+      lastExtraH?: number
+      balance?: boolean
+    },
+  ) => {
+    const adv = style.size * style.lineHeight
+    const lines = (opts.balance ? breakBalanced : breakLines)(runs, {
+      maxWidth: opts.w,
+      justify: style.justify,
+      size: style.size,
+      fontOf: (r) => opts.st.font(r),
+      measure,
+      indent: opts.indent,
+    })
+    const perLine = lines.map((line) => lineOps(line, runs, opts.x, 0, adv, style.size, opts.st, style.align ?? 'left', opts.w))
+    lines.forEach((_line, i) => {
+      const ops = perLine[i]
+      if (i === 0 && opts.firstExtra) ops.unshift(...opts.firstExtra(lines, adv, perLine))
+      boxes.push({
+        h: adv + (i === lines.length - 1 ? opts.lastExtraH ?? 0 : 0),
+        mt: i === 0 ? opts.mt : 0,
+        mb: i === lines.length - 1 ? opts.mb : 0,
+        // keep the first two lines of a paragraph together (no orphans)
+        keep: !!opts.keepAll || (i === 0 && lines.length > 2),
+        quote: opts.quote,
+        ops,
+      })
+    })
+    return lines
+  }
+
+  // ── cover ──
+  let blocks = input.blocks
+  let coverPage: Page | null = null
+  if (cards && settings.cover && blocks[0]?.type === 'heading' && blocks[0].level === 1) {
+    const title = blocks[0].runs
+    let sub: Run[] | null = null
+    const next = blocks[1]
+    if (next?.type === 'paragraph' && next.runs.map((r) => r.text).join('').length <= 120) sub = next.runs
+    blocks = blocks.slice(sub ? 2 : 1)
+    coverPage = buildCover(title, sub)
+  }
+
+  function buildCover(title: Run[], sub: Run[] | null): Page {
+    const H = RATIO_HEIGHT[settings.ratio]
+    const ts = scaled(T.cover.title, Math.min(1.15, s))
+    const ss = scaled(T.cover.sub, s)
+    const tRuns = T.cover.upper ? title.map((r) => ({ ...r, text: r.text.toUpperCase() })) : title
+    const tSt = makeStyler(ts, { rich: false })
+    const sSt = makeStyler(ss, { rich: true })
+    const tAdv = ts.size * ts.lineHeight
+    const sAdv = ss.size * ss.lineHeight
+    const tLines = breakBalanced(tRuns, { maxWidth: W, size: ts.size, fontOf: tSt.font, measure })
+    const sLines = sub ? breakLines(sub, { maxWidth: W * 0.9, size: ss.size, fontOf: sSt.font, measure }) : []
+    const gap = sub ? ts.size * 0.8 : 0
+    const total = tLines.length * tAdv + gap + sLines.length * sAdv
+    const top = T.cardPadding.top
+    const bottom = H - T.cardPadding.bottom
+    let y =
+      T.cover.valign === 'top' ? top + 40 : T.cover.valign === 'bottom' ? bottom - total - 40 : (top + bottom - total) / 2
+    const ops: Op[] = []
+    for (const l of tLines) {
+      ops.push(...lineOps(l, tRuns, X, y, tAdv, ts.size, tSt, ts.align ?? 'left', W))
+      y += tAdv
+    }
+    y += gap
+    const subW = W * 0.9
+    const subX = (ss.align ?? 'left') === 'center' ? X + (W - subW) / 2 : (ss.align ?? 'left') === 'right' ? X + W - subW : X
+    for (const l of sLines) {
+      ops.push(...lineOps(l, sub!, subX, y, sAdv, ss.size, sSt, ss.align ?? 'left', subW))
+      y += sAdv
+    }
+    return { index: 0, total: 0, width: PAGE_WIDTH, height: H, ops, contentTop: top, contentBottom: bottom, cover: true, num: 0, numTotal: 0 }
+  }
+
+  // ── blocks → boxes ──
+  for (const b of blocks) {
+    const qi = b.quote * T.quote.indent
+    const x = X + qi
+    const w = W - qi
+    const inQuote = b.quote > 0
+    switch (b.type) {
+      case 'heading': {
+        const hs = scaled(T.headings[b.level], s)
+        const runs = T.headings[b.level].upper ? b.runs.map((r) => ({ ...r, text: r.text.toUpperCase() })) : b.runs
+        const st = makeStyler(hs, { rich: false, color: inQuote ? T.quote.color : undefined })
+        const paint = T.headings[b.level].paint
+        const first = boxes.length === 0
+        textBlock(runs, hs, {
+          x,
+          w,
+          st,
+          mt: T.headings[b.level].before * s,
+          mb: T.headings[b.level].after * s,
+          keepAll: true,
+          balance: true,
+          quote: b.quote,
+          firstExtra: paint
+            ? (lines, adv, perLine) => [
+                {
+                  k: 'fn',
+                  x,
+                  y: 0,
+                  h: lines.length * adv,
+                  fn: (ctx) =>
+                    paint(ctx, {
+                      x: 0,
+                      y: 0,
+                      w,
+                      h: lines.length * adv,
+                      lineWidths: lines.map((l) => l.width),
+                      lineHeight: adv,
+                      align: hs.align ?? 'left',
+                      first,
+                      redraw: (ctx, dx, dy, color) => {
+                        // text ops only, relative to the heading's top-left
+                        const texts = perLine.flatMap((ops, li) =>
+                          ops.filter((o) => o.k === 'text').map((o) => ({ ...o, x: o.x - x + dx, y: o.y + li * adv + dy, color })),
+                        )
+                        drawOps(ctx, texts)
+                      },
+                    }),
+                },
+              ]
+            : undefined,
+        })
+        if (b.level === 1) dropCapPending = true
+        break
+      }
+      case 'paragraph': {
+        const st = makeStyler(body, {
+          rich: true,
+          font: inQuote ? T.quote.font : undefined,
+          color: inQuote ? T.quote.color : undefined,
+        })
+        const adv = body.size * body.lineHeight
+        const firstChar = b.runs[0]?.text ? Array.from(b.runs[0].text)[0] : ''
+        const dc = T.dropCap
+        const useDrop =
+          dc && dropCapPending && !inQuote && !!firstChar && /[\p{L}\p{N}]/u.test(firstChar) && !b.runs[0].code
+        dropCapPending = false
+        if (useDrop) {
+          const n = dc.lines
+          const capSize = (n - 1) * adv + body.size * 1.02
+          const capFont = fontString(dc.font, capSize)
+          const capW = measure.width(firstChar, capFont) + body.size * 0.3
+          const runs = [{ ...b.runs[0], text: b.runs[0].text.slice(firstChar.length) }, ...b.runs.slice(1)]
+          const lines = breakLines(runs, {
+            maxWidth: w,
+            justify: body.justify,
+            size: body.size,
+            fontOf: st.font,
+            measure,
+            indent: (k) => (k < n ? capW : 0),
+          })
+          const missing = Math.max(0, n - lines.length)
+          // re-run through textBlock so boxes are produced consistently
+          textBlock(runs, body, {
+            x,
+            w,
+            st,
+            mt: paraGap,
+            mb: paraGap,
+            quote: 0,
+            indent: (k) => (k < n ? capW : 0),
+            lastExtraH: missing * adv,
+            firstExtra: () => [
+              {
+                k: 'text',
+                x,
+                y: baselineIn((n - 1) * adv, adv, body.size),
+                text: firstChar,
+                font: capFont,
+                color: dc.color,
+              },
+            ],
+          })
+          // the first n lines stay together so the cap is never cut
+          const start = boxes.length - lines.length
+          for (let k = start; k < Math.min(boxes.length - 1, start + n - 1); k++) boxes[k].keep = true
+          break
+        }
+        const ind = T.body.indent && !inQuote ? T.body.indent * body.size : 0
+        textBlock(b.runs, body, {
+          x,
+          w,
+          st,
+          mt: paraGap,
+          mb: paraGap,
+          quote: b.quote,
+          indent: ind ? (k) => (k === 0 ? ind : 0) : undefined,
+        })
+        break
+      }
+      case 'listItem': {
+        const li = T.list.indent * s
+        const lx = x + li * (b.depth + 1)
+        const lw = w - li * (b.depth + 1)
+        const st = makeStyler(body, { rich: true, color: inQuote ? T.quote.color : undefined })
+        const adv = body.size * body.lineHeight
+        const mfont = fontString(T.list.font ?? T.body.font, body.size)
+        const marker = T.list.marker(b.ordered, b.index, b.depth)
+        const task = b.task
+        const taskPaint = T.list.task
+        textBlock(b.runs.length ? b.runs : [{ text: ' ' }], body, {
+          x: lx,
+          w: lw,
+          st,
+          mt: paraGap * 0.3,
+          mb: paraGap * 0.3,
+          quote: b.quote,
+          firstExtra: () => {
+            if (task !== null && taskPaint) {
+              const size = body.size * 0.78
+              return [
+                {
+                  k: 'fn',
+                  x: lx - li / 2 - size * 0.1,
+                  y: adv / 2,
+                  h: size,
+                  fn: (ctx) => taskPaint(ctx, 0, 0, size, task),
+                },
+              ]
+            }
+            const mw = measure.width(marker, mfont)
+            return [{ k: 'text', x: lx - mw - body.size * 0.45, y: baselineIn(0, adv, body.size), text: marker, font: mfont, color: T.list.color }]
+          },
+        })
+        break
+      }
+      case 'code': {
+        const size = (T.code.size ?? T.body.size * 0.8) * s
+        const adv = size * 1.6
+        const padX = size * 1.1
+        const padY = size * 0.9
+        const font = fontString(T.code.font, size)
+        const st: Styler = { font: () => font, color: () => T.code.color }
+        const all: Line[] = []
+        const srcLines = b.text.split('\n')
+        const lineRuns = srcLines.map((t) => [{ text: t || ' ' }])
+        const owner: number[] = []
+        srcLines.forEach((_, i) => {
+          const ls = breakLines(lineRuns[i], { maxWidth: w - padX * 2, size, fontOf: () => font, measure })
+          ls.forEach((l) => {
+            all.push(l)
+            owner.push(i)
+          })
+        })
+        all.forEach((l, i) => {
+          const first = i === 0
+          const last = i === all.length - 1
+          const top = first ? padY : 0
+          const h = adv + top + (last ? padY : 0)
+          boxes.push({
+            h,
+            mt: first ? paraGap : 0,
+            mb: last ? paraGap : 0,
+            keep: first,
+            quote: b.quote,
+            ops: [
+              { k: 'rect', x, y: 0, w, h: h + (last ? 0 : 1), color: T.code.bg },
+              ...lineOps(l, lineRuns[owner[i]], x + padX, top, adv, size, st, 'left', w - padX * 2),
+            ],
+          })
+        })
+        break
+      }
+      case 'hr': {
+        const h = T.hr.height
+        const paint = T.hr.paint
+        boxes.push({
+          h,
+          mt: paraGap * 1.4,
+          mb: paraGap * 1.4,
+          keep: false,
+          quote: b.quote,
+          ops: [{ k: 'fn', x, y: 0, h, fn: (ctx) => paint(ctx, 0, h / 2, w) }],
+        })
+        break
+      }
+      case 'image': {
+        const info = input.image(b.src)
+        const make = (maxH: number): Box => {
+          const ratio = info ? info.height / info.width : 0.6
+          let iw = info ? Math.min(w, Math.max(info.width, w * 0.6)) : w
+          let ih = iw * ratio
+          if (ih > maxH) {
+            ih = maxH
+            iw = ih / ratio
+          }
+          const ix = x + (w - iw) / 2
+          const r = T.image.radius
+          const seed = b.src.length
+          const pre = T.image.paint
+          const post = T.image.after
+          const ops: Op[] = []
+          if (pre) ops.push({ k: 'fn', x: ix, y: 0, h: ih, fn: (ctx) => pre(ctx, 0, 0, iw, ih, seed) })
+          ops.push(
+            info
+              ? { k: 'image', x: ix, y: 0, w: iw, h: ih, src: b.src, r }
+              : { k: 'rect', x: ix, y: 0, w: iw, h: ih, color: 'rgba(127,127,127,0.15)', r },
+          )
+          if (post) ops.push({ k: 'fn', x: ix, y: 0, h: ih, fn: (ctx) => post(ctx, 0, 0, iw, ih, seed) })
+          const sp = T.image.space ?? 0
+          return { h: ih, mt: paraGap * 1.3 + sp, mb: paraGap * 1.3 + sp, keep: false, quote: b.quote, ops, fit: make }
+        }
+        boxes.push(make(Infinity))
+        break
+      }
+      case 'pagebreak':
+        boxes.push({ h: 0, mt: 0, mb: 0, keep: false, quote: 0, ops: [], brk: true })
+        break
+    }
+    if (b.type !== 'paragraph' && b.type !== 'heading') dropCapPending = false
+  }
+
+  // ── boxes → pages ──
+  const pageH = cards ? RATIO_HEIGHT[settings.ratio] : 0
+  const top = pad.top
+  const limit = cards ? pageH - pad.bottom : Infinity
+  const pages: { ops: Op[]; under: Op[]; bottom: number }[] = []
+  let cur = { ops: [] as Op[], under: [] as Op[], bottom: top }
+  let y = top
+  let prevMb = 0
+  let empty = true
+  let spans: { start: number; end: number }[] = []
+
+  const closeSpans = (from: number) => {
+    for (let d = spans.length; d > from; d--) {
+      const sp = spans[d - 1]
+      const qx = X + (d - 1) * T.quote.indent
+      const qw = W - (d - 1) * T.quote.indent
+      const h = sp.end - sp.start
+      const paint = T.quote.paint
+      cur.under.push({ k: 'fn', x: qx, y: sp.start, h, fn: (ctx) => paint(ctx, 0, 0, qw, h) })
+    }
+    spans = spans.slice(0, from)
+  }
+  const newPage = () => {
+    closeSpans(0)
+    cur.bottom = y
+    pages.push(cur)
+    cur = { ops: [], under: [], bottom: top }
+    y = top
+    prevMb = 0
+    empty = true
+  }
+
+  for (let i = 0; i < boxes.length; i++) {
+    let box = boxes[i]
+    if (box.brk) {
+      if (cards && !empty) newPage()
+      continue
+    }
+    let gap = empty ? 0 : Math.max(prevMb, box.mt)
+    if (cards) {
+      // keep chains (headings, first lines) together with what follows
+      if (!empty && (i === 0 || !boxes[i - 1].keep)) {
+        let need = gap + box.h
+        let j = i
+        let pm = box.mb
+        while (boxes[j].keep && j + 1 < boxes.length && !boxes[j + 1].brk) {
+          j++
+          need += Math.max(pm, boxes[j].mt) + boxes[j].h
+          pm = boxes[j].mb
+        }
+        if (y + need > limit && need <= limit - top) {
+          newPage()
+          gap = 0
+        }
+      }
+      if (!empty && y + gap + box.h > limit) {
+        newPage()
+        gap = 0
+      }
+      if (box.h > limit - top && box.fit) box = box.fit(limit - top)
+    }
+    y += gap
+    // quote spans
+    if (box.quote < spans.length) closeSpans(box.quote)
+    for (let d = 0; d < box.quote; d++) {
+      if (spans[d]) spans[d].end = y + box.h
+      else spans[d] = { start: y, end: y + box.h }
+    }
+    cur.ops.push(...shift(box.ops, y))
+    y += box.h
+    prevMb = box.mb
+    empty = false
+  }
+  closeSpans(0)
+  cur.bottom = y
+  if (!empty || pages.length === 0) pages.push(cur)
+
+  const longH = Math.max(Math.ceil(y + pad.bottom), 600)
+  const out: Page[] = []
+  if (coverPage) out.push(coverPage)
+  const n = pages.length + out.length
+  pages.forEach((p) => {
+    out.push({
+      index: out.length,
+      total: n,
+      width: PAGE_WIDTH,
+      height: cards ? pageH : longH,
+      ops: [...p.under, ...p.ops],
+      contentTop: top,
+      contentBottom: cards ? limit : y,
+      cover: false,
+      num: out.length + 1 - (coverPage ? 1 : 0),
+      numTotal: pages.length,
+    })
+  })
+  out.forEach((p, i) => {
+    p.index = i
+    p.total = n
+  })
+  return out
+}
