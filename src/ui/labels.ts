@@ -14,6 +14,17 @@ export const OPTION_LABELS: { [K in keyof typeof DETAIL_OPTIONS]: Record<(typeof
     tape: { zh: '胶带', en: 'Tape' },
     stamp: { zh: '色块', en: 'Stamp' },
     ornament: { zh: '花饰', en: 'Ornament' },
+    hero: { zh: '通栏色块', en: 'Colour band' },
+  },
+  masthead: {
+    none: { zh: '无', en: 'None' },
+    line: { zh: '细线刊头', en: 'Hairline' },
+    band: { zh: '色带刊头', en: 'Band' },
+  },
+  endMark: {
+    none: { zh: '无', en: 'None' },
+    square: { zh: '方块 ■', en: 'Square ■' },
+    fin: { zh: '— 完 —', en: '— End —' },
   },
   h2: {
     plain: { zh: '素', en: 'Plain' },

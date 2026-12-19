@@ -49,20 +49,32 @@ function build(S: StyleSpec, id: string): Theme {
   const faint = dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.045)'
 
   // ── title (first heading of a long image) ──
-  const titleColor = D.titleDeco === 'stamp' ? C.bg : C.heading
+  const hero = D.titleDeco === 'hero'
+  const titleColor = D.titleDeco === 'stamp' || hero ? C.bg : C.heading
   const h1: HeadingStyle = {
     font: { ...hf, weight: D.headingBold ? 900 : 400 },
     size: z.title * U,
     lineHeight: 1.32,
     color: titleColor,
     align: D.titleAlign,
-    before: 6 * U,
-    after: z.titleGap * U + (['rule', 'underline', 'ornament'].includes(D.titleDeco) ? 16 * U : 0) + (D.titleDeco === 'box' || D.titleDeco === 'stamp' ? 8 * U : 0),
+    before: hero ? 14 * U : 6 * U,
+    after:
+      (D.meta ? 10 * U : z.titleGap * U) +
+      (['rule', 'underline', 'ornament'].includes(D.titleDeco) ? 16 * U : 0) +
+      (D.titleDeco === 'box' || D.titleDeco === 'stamp' ? 8 * U : 0) +
+      (hero ? 26 * U : 0),
     paint(ctx, b) {
       const lw = Math.max(...b.lineWidths)
       const lx = b.align === 'center' ? (b.w - lw) / 2 : 0
       const r = rng(b.index * 31 + 7)
       switch (D.titleDeco) {
+        case 'hero': {
+          // a full-width colour block from the top of the page down past the title
+          ctx.fillStyle = C.accent
+          ctx.fillRect(-z.padX * U - 2, b.first ? -400 * U : -18 * U, 1080 + 4, (b.first ? 400 * U : 18 * U) + b.h + 22 * U)
+          b.redraw(ctx, 0, 0, C.bg)
+          break
+        }
         case 'rule': {
           const w = 24 * U
           ctx.fillStyle = C.accent
@@ -167,6 +179,7 @@ function build(S: StyleSpec, id: string): Theme {
   const quoteIndent = { bar: 16, block: 18, marks: 30, corner: 22, plain: 22, note: 18, frame: 18 }[D.quote] * U
   const quote: Theme['quote'] = {
     indent: quoteIndent,
+    space: { bar: 2, block: 8, marks: 10, corner: 6, plain: 2, note: 12, frame: 10 }[D.quote] * U,
     color: D.quote === 'plain' ? C.muted : C.text,
     font: D.quote === 'note' || D.quote === 'marks' ? { family: familyOf('kai'), weight: 400 } : undefined,
     paint(ctx, _x, _y, w, h) {
@@ -303,6 +316,7 @@ function build(S: StyleSpec, id: string): Theme {
     ctx.fillStyle = C.bg
     ctx.fillRect(0, 0, w, h)
     const pad = info.mode === 'cards' ? cardPadding : padding
+    if (D.masthead !== 'none' && !info.page.cover) masthead(ctx, w, pad.x, info)
     switch (D.paper) {
       case 'dots':
         dotGrid(ctx, w, h, 18 * U, 0.9 * U, hexA(C.muted, 0.35), (w % (18 * U)) / 2)
@@ -340,6 +354,29 @@ function build(S: StyleSpec, id: string): Theme {
     }
   }
 
+  function masthead(ctx: CanvasRenderingContext2D, w: number, x: number, info: Parameters<Theme['background']>[3]) {
+    const band = D.masthead === 'band'
+    const bh = 30 * U
+    const y = band ? 0 : 16 * U
+    const left = info.showSignature ? info.signature : ''
+    const right = info.date
+    ctx.font = fontString({ ...bf, weight: band ? 700 : 400 }, 10.5 * U)
+    if (band) {
+      ctx.fillStyle = C.accent
+      ctx.fillRect(0, 0, w, bh)
+    }
+    const base = band ? bh / 2 + 3.8 * U : y + 10 * U
+    ctx.fillStyle = band ? C.bg : C.muted
+    ctx.textAlign = 'left'
+    if (left) ctx.fillText(left, x, base)
+    ctx.textAlign = 'right'
+    if (right) ctx.fillText(right, w - x, base)
+    if (!band) {
+      ctx.fillStyle = hexA(C.heading, 0.7)
+      ctx.fillRect(x, base + 7 * U, w - x * 2, 0.6 * U)
+    }
+  }
+
   const overlay: Theme['overlay'] = (ctx, w, h, info) => {
     if (D.paper === 'grain' || D.paper === 'kraft' || D.paper === 'newsprint')
       grain(ctx, w, h, info.scale, { alpha: D.paper === 'grain' ? 0.05 : 0.08, light: dark, seed: 5, coarse: D.paper === 'newsprint' ? 1.6 : 1 })
@@ -364,8 +401,9 @@ function build(S: StyleSpec, id: string): Theme {
     }
   }
 
-  const padding = { x: z.padX * U, top: z.padY * U, bottom: Math.max(z.padY, 40) * U }
-  const cardPadding = { x: z.padX * U, top: Math.max(z.padY * 0.85, 30) * U, bottom: Math.max(z.padY * 0.85, 40) * U }
+  const headRoom = D.masthead === 'none' ? 0 : 28 * U
+  const padding = { x: z.padX * U, top: z.padY * U + headRoom, bottom: Math.max(z.padY, 40) * U }
+  const cardPadding = { x: z.padX * U, top: Math.max(z.padY * 0.85, 30) * U + headRoom, bottom: Math.max(z.padY * 0.85, 40) * U }
 
   // ── cover (cards) ──
   const poster = D.cover === 'poster'
@@ -420,6 +458,13 @@ function build(S: StyleSpec, id: string): Theme {
     hr,
     image: { radius: 3 * U },
     dropCap: D.dropCap ? { font: { ...hf, weight: 900 }, color: C.accent, lines: 3 } : undefined,
+    meta: D.meta
+      ? { font: bf, size: 11.5 * U, lineHeight: 1.6, color: C.muted, align: D.titleAlign, after: z.titleGap * U + (hero ? 6 * U : 0) }
+      : undefined,
+    lead: D.lead
+      ? { font: { ...bf, weight: 400 }, size: (z.body + 2) * U, lineHeight: Math.min(z.line, 1.8), color: C.heading, justify: D.justify, align: D.titleAlign === 'center' ? 'left' : 'left' }
+      : undefined,
+    endMark: D.endMark === 'none' ? undefined : { kind: D.endMark, color: D.endMark === 'square' ? C.accent : C.muted, font: bf },
     cover,
     background,
     overlay,
@@ -429,6 +474,7 @@ function build(S: StyleSpec, id: string): Theme {
       color: C.muted,
       layout: D.footer,
       numberStyle: D.number,
+      hideMeta: D.masthead !== 'none' || D.meta,
     },
   }
 }

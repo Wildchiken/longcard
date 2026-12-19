@@ -12,6 +12,7 @@ const NO_START = new Set(
   ),
 )
 const NO_END = new Set(Array.from('（「『《【〔〈‘“([{$￥'))
+const OPENERS = new Set(Array.from('（「『《【〔〈‘“'))
 
 const CJK_RE =
   /[\u2E80-\u2FFF\u3000-\u303F\u3040-\u30FF\u3100-\u312F\u31A0-\u31FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF\u{20000}-\u{2FA1F}]/u
@@ -131,23 +132,42 @@ function splitLong(a: Atom, max: number, opt: BreakOptions, runs: Run[]): Atom[]
   return out
 }
 
+const lineChars = (l: Line) => l.atoms.reduce((n, a) => n + graphemes(a.text).filter((g) => !NO_START.has(g) && !SPACE_RE.test(g)).length, 0)
+
+/**
+ * Break a paragraph into lines. A last line holding a single character looks
+ * like a mistake, so the paragraph is re-wrapped a little narrower to pull a
+ * second character down, when that keeps the same number of lines.
+ */
 export function breakLines(runs: Run[], opt: BreakOptions): Line[] {
+  const lines = breakRaw(runs, opt, opt.maxWidth)
+  const n = lines.length
+  if (n < 2 || lines.slice(0, -1).some((l) => l.last) || lineChars(lines[n - 1]) > 1) return lines
+  for (const k of [1.05, 2.1]) {
+    const again = breakRaw(runs, opt, opt.maxWidth - opt.size * k)
+    if (again.length === n && lineChars(again[n - 1]) > 1) return again
+  }
+  return lines
+}
+
+function breakRaw(runs: Run[], opt: BreakOptions, fitWidth: number): Line[] {
   const atoms = atomize(runs, opt)
   const lines: Line[] = []
   let cur: Atom[] = []
   let curW = 0
   const indentOf = (n: number) => opt.indent?.(n) ?? 0
-  let lineMax = opt.maxWidth - indentOf(0)
+  // lines are filled to fitWidth but justified to the full width
+  let lineMax = fitWidth - indentOf(0)
 
   const finish = (last: boolean) => {
     while (cur.length && cur[cur.length - 1].kind === 'space') {
       curW -= cur[cur.length - 1].w + cur[cur.length - 1].gap
       cur.pop()
     }
-    lines.push(place(cur, curW, last, lineMax, indentOf(lines.length), opt))
+    lines.push(place(cur, curW, last, opt.maxWidth - indentOf(lines.length), indentOf(lines.length), opt))
     cur = []
     curW = 0
-    lineMax = opt.maxWidth - indentOf(lines.length)
+    lineMax = fitWidth - indentOf(lines.length)
   }
 
   let i = 0
@@ -209,11 +229,22 @@ function place(atoms: Atom[], width: number, last: boolean, max: number, indent:
     const slack = max - width
     const gaps = atoms.length - 1
     const per = slack / gaps
-    // don't stretch lines that would look broken
-    if (slack > 0 && per < opt.size * 0.5) extra = per
+    // past this the letters look scattered: leave the line ragged instead
+    if (slack > 0 && per < opt.size * 0.2) extra = per
   }
   const placed: PlacedAtom[] = []
   let x = indent
+  // an opening bracket or quote at the start of a line keeps only its ink:
+  // its blank half would make the line look indented
+  const head = atoms[0]
+  if (head && OPENERS.has(head.text) && head.w > opt.size * 0.8) {
+    const cut = head.w * 0.5
+    x -= cut
+    if (extra === 0 && opt.justify && !last && atoms.length > 1 && max - width + cut > 0) {
+      const per = (max - width + cut) / (atoms.length - 1)
+      if (per < opt.size * 0.2) extra = per
+    }
+  }
   atoms.forEach((a, k) => {
     if (k > 0) x += a.gap + extra
     const prev = placed[placed.length - 1]
@@ -226,23 +257,83 @@ function place(atoms: Atom[], width: number, last: boolean, max: number, indent:
   return { atoms: placed, width: x - indent, last }
 }
 
+const BREAK_AFTER = new Set(Array.from('，。、；：！？）」』》】—｜|:;!?,·'))
+const BREAK_BEFORE = new Set(Array.from('（「『《【“'))
+
+/** Split runs into two parts at character offset `at`. */
+function splitRuns(runs: Run[], at: number): [Run[], Run[]] {
+  const head: Run[] = []
+  const tail: Run[] = []
+  let pos = 0
+  for (const r of runs) {
+    const len = r.text.length
+    if (pos + len <= at) head.push(r)
+    else if (pos >= at) tail.push(r)
+    else {
+      head.push({ ...r, text: r.text.slice(0, at - pos) })
+      tail.push({ ...r, text: r.text.slice(at - pos) })
+    }
+    pos += len
+  }
+  const trim = (rs: Run[], end: boolean) => {
+    const r = end ? rs[rs.length - 1] : rs[0]
+    if (r) {
+      const t = end ? r.text.replace(/ +$/, '') : r.text.replace(/^ +/, '')
+      rs[end ? rs.length - 1 : 0] = { ...r, text: t }
+    }
+  }
+  trim(head, true)
+  trim(tail, false)
+  return [head, tail]
+}
+
+const evenness = (ls: Line[]) => {
+  const ws = ls.map((l) => l.width)
+  return Math.min(...ws) / Math.max(...ws)
+}
+
 /**
  * Wrap a title so its lines come out about equally long, instead of leaving
- * one lonely character on the last line.
+ * one lonely character on the last line. Where a break after punctuation
+ * ("……：" / "｜") gives the same number of fairly even lines, prefer it, so
+ * words like “收缩” are not cut in half.
  */
 export function breakBalanced(runs: Run[], opt: BreakOptions): Line[] {
-  const lines = breakLines(runs, opt)
+  const lines = breakRaw(runs, opt, opt.maxWidth)
   if (lines.length < 2 || lines.some((l, i) => l.last && i < lines.length - 1)) return lines
   let lo = opt.maxWidth / lines.length
   let hi = opt.maxWidth
   let best = lines
   for (let i = 0; i < 12; i++) {
     const mid = (lo + hi) / 2
-    const tryLines = breakLines(runs, { ...opt, maxWidth: mid })
+    const tryLines = breakRaw(runs, opt, mid)
     if (tryLines.length <= lines.length) {
       best = tryLines
       hi = mid
     } else lo = mid
   }
-  return best
+
+  const text = runs.map((r) => r.text).join('')
+  const chars = Array.from(text)
+  let off = 0
+  let pick: { lines: Line[]; score: number } | null = null
+  for (let i = 0; i < chars.length - 1; i++) {
+    off += chars[i].length
+    const after = BREAK_AFTER.has(chars[i]) || chars[i] === ' '
+    const before = BREAK_BEFORE.has(chars[i + 1]) && !BREAK_AFTER.has(chars[i]) && chars[i] !== ' '
+    if (!after && !before) continue
+    if (i < 1 || chars.length - i < 3) continue
+    const [head, tail] = splitRuns(runs, off)
+    const first = breakRaw(head, opt, opt.maxWidth)
+    if (first.length !== 1) continue
+    // the rest may wrap again: balance it on its own
+    const ls = [{ ...first[0], last: false }, ...breakBalanced(tail, opt)]
+    if (ls.length > lines.length) continue
+    const e = evenness(ls)
+    if (e < 0.4) continue
+    // after "：" or "，" reads better than before an opening quote
+    const score = e + (after ? 0.3 : 0)
+    if (!pick || ls.length < pick.lines.length || (ls.length === pick.lines.length && score > pick.score)) pick = { lines: ls, score }
+  }
+  return pick?.lines ?? best
 }

@@ -31,11 +31,11 @@ const OLD_THEMES: Record<string, string> = {
   folio: 'folio',
   weekly: 'weekly',
   journal: 'journal',
-  kraft: 'kraft',
+  kraft: 'journal',
   plain: 'paper',
   night: 'night',
   poster: 'poster',
-  riso: 'midnight',
+  riso: 'poster',
 }
 
 function migrate(doc: Doc): Doc {

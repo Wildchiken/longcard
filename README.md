@@ -8,14 +8,14 @@
 
 - **直接贴文字就行**：不用写任何符号。第一行短句自动当标题，空行分段；要小标题、加粗、高亮、引用、列表，点工具栏按钮。
 - **长图为主，也能出卡片**：长图按手机阅读的比例排版；卡片可选 3:4、4:5、1:1、9:16，自动分页，标题不会落在页底，单独一行 `+++` 强制换页，可以加封面。
-- **15 套阅读风格**，分三组：
-  - 阅读：纸白、书页、杂志、素雅、夜读、笔记、极简
-  - 纸张：信纸、手账、牛皮纸、抹茶、樱花
-  - 醒目：周刊、海报、深蓝
+- **9 套风格**，每套的标题区、页面上下、栏宽和小标题都不一样，不只是换色：
+  - 阅读：清读、书页、杂志、笔记、夜读
+  - 纸张：信笺、手账
+  - 醒目：报刊、海报
 - **样式调整**：标题、小标题、正文字号，行间距、段落间距、页边距；五种颜色；标题和正文字体；标题装饰、小标题、引用、分割线、列表符号、高亮的样式；首行缩进、两端对齐、首字下沉；纸张纹理、边框、封面、页脚、页码。
 - **自己的模版**：调好后另存为模版，可以设为新建时的默认样式。模版能导出成 `.longcard.json` 文件发给别人，对方导入就是同一套排版。
 - **上传字体**：TTF、OTF、WOFF 都行，字体只存在这台设备上。
-- **认真处理中文排版**：标点避头尾，中西文之间自动留空，正文两端对齐，标题按行宽自动平衡。
+- **认真处理中文排版**：标点避头尾，行首引号括号挤压，中西文之间自动留空，正文两端对齐但不硬撑开字距，段尾不留单字，标题优先在标点处断行。中文里的半角标点（`,` `:` `?`）自动换成全角，句号后多余的空格自动去掉。
 - **Markdown**：标题、粗体、斜体、`==高亮==`、引用（可嵌套）、列表、待办、代码、分割线、表格、图片。
 - **插图**：可以粘贴、拖入或选择图片，图片存在本地。
 - **导出** PNG、JPEG、WebP、PDF，支持 1×、2×、3× 清晰度，可以直接复制图片，多张卡片可以打包成 ZIP。手机上可以直接分享或存到相册。超长图会分段绘制、逐行编码，避开手机浏览器对画布尺寸的上限。
@@ -46,7 +46,7 @@ npm run build      # 输出到 dist/
 | `src/engine/layout.ts` | 块 → 页面上的绘制指令；分页、封面、首字下沉 |
 | `src/engine/paint.ts` | 把绘制指令画到 Canvas，加页脚和水印 |
 | `src/engine/png.ts` | 分段流式 PNG 编码，用于超长图 |
-| `src/style/` | 风格是一份数据（`spec.ts`），`compile.ts` 把它编译成绘制用的主题；`presets.ts` 是内置的 15 套 |
+| `src/style/` | 风格是一份数据（`spec.ts`），`compile.ts` 把它编译成绘制用的主题；`presets.ts` 是内置的 9 套 |
 | `src/themes/` | 主题接口和纸纹、颗粒等绘制工具 |
 | `src/store/` | IndexedDB 存储：文稿、图片、上传的字体；模版存在 localStorage |
 | `src/ui/` | 界面（React） |
@@ -69,11 +69,11 @@ Turn writing into one easy-to-read long image, or a set of cards, for social app
 
 - **Just paste text**: no marks needed. A short first line becomes the title, blank lines split paragraphs, and toolbar buttons add headings, bold, highlights, quotes and lists.
 - **Long image first, cards too**: 3:4, 4:5, 1:1 or 9:16 cards, paginated automatically, with an optional cover. A line with only `+++` forces a new card.
-- **15 reading styles** in three groups: reading, paper and bold.
+- **9 styles**, each with its own title block, masthead, text width and headings.
 - **Adjust everything**: sizes, line and paragraph spacing, margins, five colours, heading and body fonts, and the look of titles, headings, quotes, dividers, lists, highlights, paper, frame, cover and footer.
 - **Your own templates**: save a style, make it the default, export it as a `.longcard.json` file and share it; anyone can import it.
 - **Upload fonts** (TTF, OTF, WOFF); they stay on your device.
-- **Careful CJK typesetting**: line-break rules for punctuation, spacing between Chinese and Latin text, justified body text, balanced headings.
+- **Careful CJK typesetting**: line-break rules for punctuation, squeezed opening brackets, spacing between Chinese and Latin text, justified text that never spreads letters apart, no single character left on a last line, and titles that break at punctuation. Half-width punctuation inside Chinese is turned full-width.
 - **Markdown**: headings, bold, italic, `==highlight==`, nested quotes, lists, to-dos, code, rules, tables and images.
 - **Images**: paste, drop or pick a file. Images are stored locally.
 - **Export** to PNG, JPEG, WebP or PDF at 1×, 2× or 3×. Copy the image straight to the clipboard, download several cards as a ZIP, or use the share sheet on phones. Very long images are painted and encoded in strips, so they stay within mobile canvas limits.

@@ -19,7 +19,9 @@ export const FONT_CHOICES: { key: FontKey; zh: string; en: string; family: strin
 
 export const DETAIL_OPTIONS = {
   titleAlign: ['left', 'center'],
-  titleDeco: ['none', 'rule', 'underline', 'bar', 'box', 'tape', 'stamp', 'ornament'],
+  titleDeco: ['none', 'rule', 'underline', 'bar', 'box', 'tape', 'stamp', 'ornament', 'hero'],
+  masthead: ['none', 'line', 'band'],
+  endMark: ['none', 'square', 'fin'],
   h2: ['plain', 'accent', 'bar', 'rule', 'label', 'number', 'underline', 'squiggle'],
   quote: ['bar', 'block', 'marks', 'corner', 'plain', 'note', 'frame'],
   hr: ['line', 'short', 'dots', 'stars', 'ornament', 'wave', 'double'],
@@ -52,6 +54,8 @@ export interface StyleSpec {
   detail: {
     titleAlign: Opt<'titleAlign'>
     titleDeco: Opt<'titleDeco'>
+    masthead: Opt<'masthead'>
+    endMark: Opt<'endMark'>
     h2: Opt<'h2'>
     quote: Opt<'quote'>
     hr: Opt<'hr'>
@@ -66,6 +70,10 @@ export interface StyleSpec {
     justify: boolean
     dropCap: boolean
     headingBold: boolean
+    /** author · date · reading time under the title */
+    meta: boolean
+    /** first paragraph larger, as an introduction */
+    lead: boolean
   }
 }
 
@@ -90,6 +98,8 @@ export const BASE_SPEC: StyleSpec = {
   detail: {
     titleAlign: 'left',
     titleDeco: 'none',
+    masthead: 'none',
+    endMark: 'none',
     h2: 'plain',
     quote: 'bar',
     hr: 'short',
@@ -104,6 +114,8 @@ export const BASE_SPEC: StyleSpec = {
     justify: true,
     dropCap: false,
     headingBold: true,
+    meta: false,
+    lead: false,
   },
 }
 
@@ -150,7 +162,7 @@ export function sanitizeSpec(raw: unknown, base: StyleSpec = BASE_SPEC): StyleSp
     const v = r.detail?.[k]
     if ((DETAIL_OPTIONS[k] as readonly string[]).includes(v as string)) (out.detail as Record<string, unknown>)[k] = v
   }
-  for (const k of ['indent', 'justify', 'dropCap', 'headingBold'] as const) {
+  for (const k of ['indent', 'justify', 'dropCap', 'headingBold', 'meta', 'lead'] as const) {
     const v = r.detail?.[k]
     if (typeof v === 'boolean') out.detail[k] = v
   }

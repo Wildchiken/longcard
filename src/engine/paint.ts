@@ -97,8 +97,8 @@ function paintFooter(ctx: CanvasRenderingContext2D, theme: Theme, info: PageInfo
   const x1 = page.width - pad.x
   const base = page.height - pad.bottom * 0.42
   const numbered = mode === 'cards' && info.pageNumbers
-  const left = info.showSignature ? info.signature : ''
-  const right = numbered ? pageLabel(theme, page.num, page.numTotal) : info.date
+  const left = info.showSignature && !f.hideMeta ? info.signature : ''
+  const right = numbered ? pageLabel(theme, page.num, page.numTotal) : f.hideMeta ? '' : info.date
   if (!left && !right) return
   ctx.save()
   ctx.font = fontString(f.font, f.size)

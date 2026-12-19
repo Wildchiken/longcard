@@ -75,6 +75,8 @@ export interface Theme {
     indent: number
     color: string
     font?: FontSpec
+    /** extra room above and below a quote, for boxes and big marks */
+    space?: number
     paint: (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => void
   }
   list: {
@@ -93,6 +95,12 @@ export interface Theme {
     after?: (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, seed: number) => void
   }
   dropCap?: { font: FontSpec; color: string; lines: number }
+  /** line under the title: author · date · reading time */
+  meta?: TextStyle & { after: number }
+  /** the first paragraph after the title, set larger */
+  lead?: TextStyle
+  /** mark at the very end of the text */
+  endMark?: { kind: 'square' | 'fin'; color: string; font: FontSpec }
 
   cover: {
     title: TextStyle
@@ -112,5 +120,7 @@ export interface Theme {
     layout: 'split' | 'center' | 'stack'
     rule?: string
     numberStyle?: 'slash' | 'dash' | 'roman' | 'plain'
+    /** author and date are already shown at the top: only page numbers here */
+    hideMeta?: boolean
   }
 }

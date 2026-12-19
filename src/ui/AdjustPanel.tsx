@@ -219,6 +219,8 @@ export function AdjustPanel({ onClose }: { onClose: () => void }) {
         <Section title={t('secDetail')}>
           <Choice label={t('dTitleAlign')} k="titleAlign" spec={spec} set={set} />
           <Choice label={t('dTitleDeco')} k="titleDeco" spec={spec} set={set} />
+          <Toggle label={t('dMeta')} on={spec.detail.meta} set={(v) => set({ detail: { meta: v } })} />
+          <Toggle label={t('dLead')} on={spec.detail.lead} set={(v) => set({ detail: { lead: v } })} />
           <Choice label={t('dH2')} k="h2" spec={spec} set={set} />
           <Choice label={t('dQuote')} k="quote" spec={spec} set={set} />
           <Choice label={t('dHr')} k="hr" spec={spec} set={set} />
@@ -231,6 +233,8 @@ export function AdjustPanel({ onClose }: { onClose: () => void }) {
         </Section>
 
         <Section title={t('secPaper')}>
+          <Choice label={t('dMasthead')} k="masthead" spec={spec} set={set} />
+          <Choice label={t('dEndMark')} k="endMark" spec={spec} set={set} />
           <Choice label={t('dPaper')} k="paper" spec={spec} set={set} />
           <Choice label={t('dFrame')} k="frame" spec={spec} set={set} />
           <Choice label={t('dCover')} k="cover" spec={spec} set={set} />

@@ -6,6 +6,7 @@ import { layout } from './layout'
 import { canvasMeasurer } from './measure'
 import { paintPage } from './paint'
 import { parseMarkdown, plainText } from './parse'
+import { tidyBlocks } from './tidy'
 import type { Block, DocSettings, Measurer, Page } from './types'
 
 let measurer: Measurer | null = null
@@ -52,13 +53,13 @@ export async function compose(
   settings: DocSettings,
   opts: { date: number; seed: number; resolveBlob: BlobResolver },
 ): Promise<Composition> {
-  const blocks = parseMarkdown(autoTitle(content))
+  const blocks = tidyBlocks(parseMarkdown(autoTitle(content)))
   const theme = compileStyle(settings.style, settings.styleId)
   await Promise.all([
     ensureFonts(theme, plainText(blocks), settings.signature + settings.watermark),
     loadImages(imageSrcs(blocks), opts.resolveBlob),
   ])
-  const pages = layout({ blocks, theme, settings, measure: getMeasurer(), image: imageInfo })
+  const pages = layout({ blocks, theme, settings, measure: getMeasurer(), image: imageInfo, date: formatDate(opts.date) })
   return {
     pages,
     theme,
