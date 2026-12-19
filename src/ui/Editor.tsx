@@ -39,6 +39,33 @@ function prefixLines(el: HTMLTextAreaElement, prefix: string) {
   insert(el, out)
 }
 
+/**
+ * Headings. With a selection inside a paragraph (a heading buried in running
+ * text, like "……降临二如果我是一个人类……"), the selection is lifted out onto
+ * its own line as a heading and the text around it stays as paragraphs.
+ */
+function heading(el: HTMLTextAreaElement, prefix: string) {
+  const { value, selectionStart: s, selectionEnd: e } = el
+  const ls = value.lastIndexOf('\n', s - 1) + 1
+  let le = value.indexOf('\n', e)
+  if (le === -1) le = value.length
+  const inside = e > s && !value.slice(s, e).includes('\n') && (s > ls || e < le)
+  if (!inside) return prefixLines(el, prefix)
+  const before = value.slice(ls, s).replace(/\s+$/, '')
+  // "二如果我是……" → "二、如果我是……": a section number needs its comma
+  const title = value
+    .slice(s, e)
+    .trim()
+    .replace(/[，,。：:；;]+$/, '')
+    .replace(/^([一二三四五六七八九十]{1,2})(?=[\u4e00-\u9fff])(?![个件次种些点年月天位条只本张场段步层句类])/, '$1、')
+  const after = value.slice(e, le).replace(/^[，,。：:；;\s]+/, '')
+  const parts = [before, prefix + title, after].filter((x) => x.replace(/^#+ /, '').trim())
+  el.setSelectionRange(ls, le)
+  const text = parts.join('\n\n')
+  const at = (before ? before.length + 2 : 0) + prefix.length
+  insert(el, text, at, at + title.length)
+}
+
 function block(el: HTMLTextAreaElement, text: string) {
   const { value, selectionStart: s } = el
   const before = value.slice(0, s)
@@ -81,8 +108,9 @@ export function Editor() {
   }
 
   const tools: ({ key: string; label: string; icon?: () => React.ReactNode; text?: string; run: (el: HTMLTextAreaElement) => void } | null)[] = [
-    { key: 'h1', label: t('heading') + ' 1', text: 'H1', run: (el) => prefixLines(el, '# ') },
-    { key: 'h2', label: t('heading') + ' 2', text: 'H2', run: (el) => prefixLines(el, '## ') },
+    { key: 'h1', label: t('heading') + ' 1', text: 'H1', run: (el) => heading(el, '# ') },
+    { key: 'h2', label: t('heading') + ' 2', text: 'H2', run: (el) => heading(el, '## ') },
+    { key: 'h3', label: t('heading') + ' 3', text: 'H3', run: (el) => heading(el, '### ') },
     null,
     { key: 'b', label: t('bold'), icon: Icon.bold, run: (el) => wrap(el, '**') },
     { key: 'i', label: t('italic'), icon: Icon.italic, run: (el) => wrap(el, '*') },

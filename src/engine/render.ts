@@ -6,6 +6,7 @@ import { layout } from './layout'
 import { canvasMeasurer } from './measure'
 import { paintPage } from './paint'
 import { parseMarkdown, plainText } from './parse'
+import { autoHeadings } from './structure'
 import { tidyBlocks } from './tidy'
 import type { Block, DocSettings, Measurer, Page } from './types'
 
@@ -53,7 +54,7 @@ export async function compose(
   settings: DocSettings,
   opts: { date: number; seed: number; resolveBlob: BlobResolver },
 ): Promise<Composition> {
-  const blocks = tidyBlocks(parseMarkdown(autoTitle(content)))
+  const blocks = autoHeadings(tidyBlocks(parseMarkdown(autoTitle(content))))
   const theme = compileStyle(settings.style, settings.styleId)
   await Promise.all([
     ensureFonts(theme, plainText(blocks), settings.signature + settings.watermark),

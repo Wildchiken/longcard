@@ -145,7 +145,9 @@ export function breakLines(runs: Run[], opt: BreakOptions): Line[] {
   if (n < 2 || lines.slice(0, -1).some((l) => l.last) || lineChars(lines[n - 1]) > 1) return lines
   for (const k of [1.05, 2.1]) {
     const again = breakRaw(runs, opt, opt.maxWidth - opt.size * k)
-    if (again.length === n && lineChars(again[n - 1]) > 1) return again
+    // only if every other line still fills the measure (no visible gap)
+    const full = !opt.justify || again.slice(0, -1).every((l, i) => l.width >= opt.maxWidth - (opt.indent?.(i) ?? 0) - 0.5)
+    if (again.length === n && lineChars(again[n - 1]) > 1 && full) return again
   }
   return lines
 }
