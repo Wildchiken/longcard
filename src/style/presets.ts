@@ -29,107 +29,71 @@ const c = (zh: string, en: string, bg: string, text: string, heading: string, ac
   colors: { bg, text, heading, accent, muted },
 })
 
-// Five styles, each a different kind of page rather than a different colour.
-// Colour variations live inside a style as palettes.
+// Three kinds of page. Each is a different structure, not a different colour;
+// colour variations live inside a style as palettes.
 export const PRESETS: Preset[] = [
-  // Everyday sharing: clean sans, wide measure for phones, author / date / reading time.
-  p(
-    'paper',
-    '清读',
-    'Clear',
-    {
-      fonts: { heading: 'sans', body: 'sans' },
-      size: { title: 26, h2: 18.5, body: 16, line: 1.88, para: 15, padX: 24, padY: 44, titleGap: 20 },
-      detail: {
-        titleAlign: 'left', titleDeco: 'rule', h2: 'plain', quote: 'bar', hr: 'short', list: 'dot', mark: 'band',
-        meta: true, footer: 'split', number: 'slash', cover: 'bottom',
-      },
-    },
-    [
-      c('白', 'White', '#FCFCFA', '#2A2A2A', '#111111', '#2F66D0', '#8E8E89'),
-      c('米', 'Cream', '#F6F2EA', '#2C2924', '#16130F', '#B4532A', '#968E80'),
-      c('雾蓝', 'Mist', '#EDF1F4', '#27313B', '#131D27', '#2F6EA6', '#7D8894'),
-      c('浅绿', 'Sage', '#EEF2EC', '#28302A', '#141B16', '#3B7A57', '#7F8A81'),
-    ],
-  ),
   // A printed book: serif on warm paper, centred title with an ornament,
-  // indented paragraphs and “— 完 —” at the end.
+  // indented paragraphs, centred section heads and “— 完 —” at the end.
   p(
     'book',
     '书页',
     'Book',
     {
       fonts: { heading: 'serif', body: 'serif' },
-      size: { title: 24, h2: 18, body: 16, line: 2, para: 8, padX: 28, padY: 60, titleGap: 24 },
+      size: { title: 25, h2: 17, body: 16, line: 2.05, para: 9, padX: 28, padY: 60, titleGap: 30 },
       detail: {
-        titleAlign: 'center', titleDeco: 'ornament', h2: 'plain', quote: 'plain', hr: 'stars', list: 'cn', mark: 'under',
-        paper: 'fibre', indent: true, meta: true, endMark: 'fin', cover: 'center', footer: 'center', number: 'dash',
+        layout: 'article', titleAlign: 'center', titleDeco: 'ornament', h2: 'center', quote: 'plain', hr: 'stars', list: 'cn',
+        mark: 'under', paper: 'fibre', indent: true, meta: true, endMark: 'fin', cover: 'center', footer: 'center', number: 'dash',
       },
     },
     [
-      c('米黄', 'Ivory', '#F5F0E6', '#2D2822', '#1D1915', '#8C3A2B', '#9A8F80'),
+      c('米黄', 'Ivory', '#F4EEE2', '#2D2822', '#1D1915', '#8C3A2B', '#9A8F80'),
       c('宣纸', 'Rice', '#FAF8F3', '#2B2A27', '#171614', '#A13A2A', '#9B968C'),
       c('青灰', 'Celadon', '#E8ECE7', '#29302C', '#161D19', '#3F6B5C', '#86908A'),
+      c('夜读', 'Night', '#17191D', '#C8C2B6', '#ECE6D9', '#D2A35C', '#77746D'),
     ],
   ),
-  // A magazine feature: hairline masthead, very large title, a larger lead
-  // paragraph, rules over sections and ■ at the end.
+  // A cover: a block of colour fills the top of the page with a very large
+  // title at its foot; the article starts below with a drop cap.
   p(
-    'folio',
-    '杂志',
-    'Feature',
+    'cover',
+    '封面',
+    'Cover',
     {
       fonts: { heading: 'serif', body: 'serif' },
-      size: { title: 33, h2: 20, body: 15.5, line: 1.9, para: 13, padX: 26, padY: 40, titleGap: 18 },
+      size: { title: 52, h2: 19, body: 16, line: 1.95, para: 13, padX: 28, padY: 44, titleGap: 20 },
       detail: {
-        titleAlign: 'left', titleDeco: 'none', masthead: 'line', h2: 'rule', quote: 'marks', hr: 'ornament', list: 'number',
-        mark: 'under', lead: true, meta: true, endMark: 'square', cover: 'bottom', footer: 'split', number: 'roman',
+        layout: 'cover', titleAlign: 'left', titleDeco: 'none', h2: 'accent', quote: 'bar', hr: 'short', list: 'dot',
+        mark: 'under', dropCap: true, endMark: 'square', cover: 'bottom', footer: 'split', number: 'slash',
       },
     },
     [
-      c('朱红', 'Vermilion', '#F7F4EE', '#24211D', '#14120F', '#B5341F', '#8C8478'),
-      c('黑白', 'Mono', '#FFFFFF', '#1F1F1F', '#0E0E0E', '#111111', '#8A8A8A'),
-      c('藏青', 'Navy', '#F3F1EC', '#22252B', '#111522', '#1F3A68', '#868A92'),
+      // accent is the block colour
+      c('松绿', 'Pine', '#F8F6F1', '#2A2B28', '#1B1D1A', '#2E4A3B', '#8E8B82'),
+      c('藏青', 'Navy', '#F6F5F2', '#25272C', '#141823', '#1F3557', '#898B91'),
+      c('砖红', 'Brick', '#F8F4EF', '#2C2622', '#1C1612', '#A23B2A', '#968B82'),
+      c('墨黑', 'Ink', '#F7F7F5', '#262626', '#111111', '#1A1A1A', '#8C8C8A'),
     ],
   ),
-  // Night reading: warm grey on near-black, low contrast for the eyes.
+  // A quote card: a big quote mark, a few centred lines and the source at the
+  // foot. Made for excerpts and sayings; a line starting with “——” is the speaker.
   p(
-    'night',
-    '夜读',
-    'Night',
+    'quote',
+    '引文',
+    'Quote',
     {
       fonts: { heading: 'serif', body: 'serif' },
-      size: { title: 25, h2: 18, body: 16, line: 2, para: 15, padX: 26, padY: 56, titleGap: 24 },
+      size: { title: 24, h2: 18, body: 24, line: 1.85, para: 10, padX: 44, padY: 80, titleGap: 20 },
       detail: {
-        titleAlign: 'center', titleDeco: 'rule', h2: 'accent', quote: 'bar', hr: 'dots', list: 'dot', mark: 'under',
-        paper: 'grain', meta: true, endMark: 'fin', cover: 'center', footer: 'center', number: 'plain',
+        layout: 'quote', titleAlign: 'center', titleDeco: 'none', h2: 'center', quote: 'plain', hr: 'short', list: 'dot',
+        mark: 'under', cover: 'center', footer: 'center', number: 'plain',
       },
     },
     [
-      c('暖黑', 'Warm', '#17191D', '#C8C2B6', '#ECE6D9', '#D2A35C', '#77746D'),
-      c('墨蓝', 'Ink', '#121722', '#C1C7D1', '#E9EDF3', '#7FA7D9', '#6B7380'),
-      c('墨绿', 'Pine', '#121A17', '#BFCAC2', '#E3ECE6', '#8CC2A0', '#6C7A72'),
-    ],
-  ),
-  // A journal page: Kai headings on dotted paper, tape on the title, wavy
-  // section lines and a sticky note for quotes.
-  p(
-    'journal',
-    '手账',
-    'Journal',
-    {
-      fonts: { heading: 'kai', body: 'kai' },
-      size: { title: 27, h2: 19, body: 16, line: 1.95, para: 13, padX: 26, padY: 52, titleGap: 24 },
-      detail: {
-        titleAlign: 'left', titleDeco: 'tape', h2: 'squiggle', quote: 'note', hr: 'wave', list: 'square', mark: 'band',
-        paper: 'dots', headingBold: false, cover: 'center', footer: 'split', number: 'plain',
-      },
-    },
-    [
-      c('奶油', 'Butter', '#FAF6EC', '#3A3A3A', '#33384D', '#E07A5F', '#A39E92'),
-      c('牛皮', 'Kraft', '#EBDDC5', '#3B3127', '#2E241A', '#A0522D', '#8C7B66'),
-      c('樱粉', 'Blossom', '#FBF1F0', '#3B3335', '#3A2E33', '#D56B7E', '#A8979A'),
-      c('抹茶', 'Matcha', '#F1F3E6', '#333A2E', '#2C3524', '#6E8B3D', '#96998A'),
+      c('素白', 'Paper', '#FAF8F4', '#1F1D1A', '#1F1D1A', '#C5A46A', '#9A958C'),
+      c('米黄', 'Ivory', '#F3ECDD', '#2A251E', '#2A251E', '#A6452E', '#968B79'),
+      c('青灰', 'Slate', '#E9ECEB', '#222827', '#222827', '#4E7268', '#87918E'),
+      c('夜', 'Night', '#16181B', '#E6E1D6', '#E6E1D6', '#C9A86A', '#7C7A74'),
     ],
   ),
 ]

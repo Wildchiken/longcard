@@ -129,6 +129,7 @@ function build(S: StyleSpec, id: string): Theme {
     size: z.h2 * U,
     lineHeight: 1.45,
     color: D.h2 === 'accent' ? C.accent : D.h2 === 'label' ? C.bg : C.heading,
+    align: D.h2 === 'center' || D.layout === 'quote' ? 'center' : 'left',
     before: Math.max(z.para * 2, 26) * U + (D.h2 === 'number' || D.h2 === 'rule' ? 12 * U : 0),
     after: Math.max(z.para * 0.7, 8) * U + (D.h2 === 'underline' || D.h2 === 'squiggle' ? 6 * U : 0),
     paint(ctx, b) {
@@ -418,6 +419,7 @@ function build(S: StyleSpec, id: string): Theme {
     sub: { font: bf, size: (z.body + 0.5) * U, lineHeight: 1.75, color: C.muted, align: D.titleAlign },
     valign: D.cover === 'bottom' ? 'bottom' : D.cover === 'top' || poster ? 'top' : 'center',
     paint(ctx, w, h, info) {
+      if (D.layout === 'cover') return
       const x = cardPadding.x
       ctx.fillStyle = C.muted
       ctx.font = fontString(bf, 11 * U)
@@ -429,20 +431,49 @@ function build(S: StyleSpec, id: string): Theme {
       if (poster) ctx.fillRect(0, h - 10 * U, w, 10 * U)
       else if (D.cover === 'bottom') ctx.fillRect(x, h - cardPadding.bottom - 2 * U, 28 * U, 1.5 * U)
       else if (D.cover === 'top') ctx.fillRect(x, cardPadding.top - 2 * U, 28 * U, 1.5 * U)
-      else ctx.fillRect(w / 2 - 12 * U, h * 0.3, 24 * U, 1.2 * U)
+
     },
   }
+
+  // ── page kinds ──
+  const isCover = D.layout === 'cover'
+  const isQuote = D.layout === 'quote'
+  const heroBlock: Theme['hero'] = isCover
+    ? {
+        color: C.accent,
+        title: C.bg,
+        rule: '#CDA956',
+        height: 1350,
+        inset: 32 * U,
+        kicker: { font: { ...bf, weight: 500 }, size: 11 * U, lineHeight: 1.4, color: hexA(C.bg, 0.72) },
+        meta: { font: bf, size: 13 * U, lineHeight: 1.6, color: hexA(C.bg, 0.8) },
+      }
+    : undefined
+  const quoteCard: Theme['quoteCard'] = isQuote
+    ? {
+        mark: { font: { family: ['Fraunces', ...familyOf(S.fonts.heading)], weight: 900 }, size: 150 * U, color: C.accent },
+        attribution: { font: bf, size: (z.body * 0.6) * U, lineHeight: 1.6, color: C.muted, align: 'center' },
+        source: { font: bf, size: 11.5 * U, lineHeight: 1.8, color: C.muted, align: 'center' },
+        rule: C.accent,
+        space: 56 * U,
+      }
+    : undefined
 
   return {
     id,
     family: 'minimal',
+    hero: heroBlock,
+    quoteCard,
+    minAspect: isQuote ? 1.78 : undefined,
     name: { zh: S.name, en: S.name },
     blurb: { zh: '', en: '' },
     swatch: [C.bg, C.text, C.accent],
     ink: C.heading,
     padding,
     cardPadding,
-    body: { font: bf, size: body, lineHeight: z.line, color: C.text, justify: D.justify, paraGap: z.para * U, indent: D.indent ? 2 : 0 },
+    body: isQuote
+      ? { font: bf, size: body, lineHeight: z.line, color: C.text, justify: false, align: 'center', paraGap: z.para * U, indent: 0 }
+      : { font: bf, size: body, lineHeight: z.line, color: C.text, justify: D.justify, paraGap: z.para * U, indent: D.indent ? 2 : 0 },
     headings: { 1: h1, 2: h2, 3: h3 },
     bold: { font: { ...bf, weight: 700 }, color: C.heading },
     italic: { font: { family: familyOf('kai'), weight: 400 }, color: C.text },
@@ -457,14 +488,14 @@ function build(S: StyleSpec, id: string): Theme {
     list,
     hr,
     image: { radius: 3 * U },
-    dropCap: D.dropCap ? { font: { ...hf, weight: 900 }, color: C.accent, lines: 3 } : undefined,
-    meta: D.meta
+    dropCap: D.dropCap && !isQuote ? { font: { ...hf, weight: 900 }, color: C.accent, lines: 2 } : undefined,
+    meta: D.meta && !isCover && !isQuote
       ? { font: bf, size: 11.5 * U, lineHeight: 1.6, color: C.muted, align: D.titleAlign, after: z.titleGap * U + (hero ? 6 * U : 0), timeOnly: D.masthead !== 'none' }
       : undefined,
     lead: D.lead
       ? { font: { ...bf, weight: 400 }, size: (z.body + 2) * U, lineHeight: Math.min(z.line, 1.8), color: C.heading, justify: D.justify, align: D.titleAlign === 'center' ? 'left' : 'left' }
       : undefined,
-    endMark: D.endMark === 'none' ? undefined : { kind: D.endMark, color: D.endMark === 'square' ? C.accent : C.muted, font: bf },
+    endMark: D.endMark === 'none' || isQuote ? undefined : { kind: D.endMark, color: D.endMark === 'square' ? C.accent : C.muted, font: bf },
     cover,
     background,
     overlay,
@@ -474,7 +505,7 @@ function build(S: StyleSpec, id: string): Theme {
       color: C.muted,
       layout: D.footer,
       numberStyle: D.number,
-      hideMeta: D.masthead !== 'none' || D.meta,
+      hideMeta: D.masthead !== 'none' || D.meta || isCover || isQuote,
     },
   }
 }

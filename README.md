@@ -8,7 +8,7 @@
 
 - **所见即所得的编辑区**：看不到任何符号，标题就是标题，加粗就是加粗。直接贴文字就行：第一行短句自动当标题；“一、”“（二）”“3、”“第四章”这类编号会自动认成小标题。序号埋在正文里时，选中它点 H2 或 H3，就会单独拆成一行小标题。习惯 Markdown 的话，行首打 `## `、`> `、`- ` 也会直接变成小标题、引用、列表，贴进来的 Markdown 也会显示成排好的样子。
 - **长图为主，也能出卡片**：长图按手机阅读的比例排版；卡片可选 3:4、4:5、1:1、9:16，自动分页，标题不会落在页底，单独一行 `+++` 强制换页，可以加封面。
-- **5 套风格**：清读、书页、杂志、夜读、手账。每套的标题区、页面上下、栏宽和小标题都不一样，每套另配几组颜色。预览旁边一排缩略图用的就是你自己的文字，点一下就换。
+- **3 种页面**：书页（衬线、居中标题、首行缩进，适合长文）、封面（页顶一整块色底配大标题，正文首字放大）、引文（大引号加居中短句，适合摘抄和金句，以“——”开头的一行算出处）。每种另配几组颜色。预览旁边一排缩略图用的就是你自己的文字，点一下就换。
 - **常用调整一眼可见**：配色、字号（小中大）、行距（紧凑 / 适中 / 宽松），换风格时字号和行距会保留。
 - **更多设置**：标题、小标题、正文字号，行间距、段落间距、页边距；五种颜色；标题和正文字体；标题装饰、小标题、引用、分割线、列表符号、高亮的样式；首行缩进、两端对齐、首字下沉；纸张纹理、边框、封面、页脚、页码。
 - **自己的模版**：调好后另存为模版，可以设为新建时的默认样式。模版能导出成 `.longcard.json` 文件发给别人，对方导入就是同一套排版。
@@ -44,7 +44,7 @@ npm run build      # 输出到 dist/
 | `src/engine/layout.ts` | 块 → 页面上的绘制指令；分页、封面、首字下沉 |
 | `src/engine/paint.ts` | 把绘制指令画到 Canvas，加页脚和水印 |
 | `src/engine/png.ts` | 分段流式 PNG 编码，用于超长图 |
-| `src/style/` | 风格是一份数据（`spec.ts`），`compile.ts` 把它编译成绘制用的主题；`presets.ts` 是内置的 5 套和各自的配色 |
+| `src/style/` | 风格是一份数据（`spec.ts`），`compile.ts` 把它编译成绘制用的主题；`presets.ts` 是内置的 3 种页面和各自的配色 |
 | `src/themes/` | 主题接口和纸纹、颗粒等绘制工具 |
 | `src/store/` | IndexedDB 存储：文稿、图片、上传的字体；模版存在 localStorage |
 | `src/ui/` | 界面（React） |
@@ -67,7 +67,7 @@ Turn writing into one easy-to-read long image, or a set of cards, for social app
 
 - **A formatted editor, no marks**: headings look like headings, bold looks bold. Just paste text: a short first line becomes the title and numbered sections become headings. Typing `## `, `> ` or `- ` at the start of a line still works, and pasted Markdown shows up formatted.
 - **Long image first, cards too**: 3:4, 4:5, 1:1 or 9:16 cards, paginated automatically, with an optional cover. A line with only `+++` forces a new card.
-- **5 styles** (Clear, Book, Feature, Night, Journal), each with its own title block, masthead, text width and headings, and a few colour schemes. A row of thumbnails, drawn with your own text, switches style in one tap.
+- **3 kinds of page**: Book (serif, centred title, indented paragraphs, for long reads), Cover (a block of colour with a large title at the top, then a drop cap) and Quote (a big quote mark and a few centred lines; a line starting with “——” is the speaker). Each has a few colour schemes. A row of thumbnails, drawn with your own text, switches style in one tap.
 - **Quick settings in sight**: colours, text size and spacing. Size and spacing carry over when you switch styles.
 - **More settings**: sizes, line and paragraph spacing, margins, five colours, heading and body fonts, and the look of titles, headings, quotes, dividers, lists, highlights, paper, frame, cover and footer.
 - **Your own templates**: save a style, make it the default, export it as a `.longcard.json` file and share it; anyone can import it.

@@ -18,11 +18,13 @@ export const FONT_CHOICES: { key: FontKey; zh: string; en: string; family: strin
 ]
 
 export const DETAIL_OPTIONS = {
+  /** the kind of page: an article, a cover block on top, or a centred quote card */
+  layout: ['article', 'cover', 'quote'],
   titleAlign: ['left', 'center'],
   titleDeco: ['none', 'rule', 'underline', 'bar', 'box', 'tape', 'stamp', 'ornament', 'hero'],
   masthead: ['none', 'line', 'band'],
   endMark: ['none', 'square', 'fin'],
-  h2: ['plain', 'accent', 'bar', 'rule', 'label', 'number', 'underline', 'squiggle'],
+  h2: ['plain', 'center', 'accent', 'bar', 'rule', 'label', 'number', 'underline', 'squiggle'],
   quote: ['bar', 'block', 'marks', 'corner', 'plain', 'note', 'frame'],
   hr: ['line', 'short', 'dots', 'stars', 'ornament', 'wave', 'double'],
   list: ['dot', 'dash', 'number', 'circle', 'square', 'cn'],
@@ -52,6 +54,7 @@ export interface StyleSpec {
     titleGap: number
   }
   detail: {
+    layout: Opt<'layout'>
     titleAlign: Opt<'titleAlign'>
     titleDeco: Opt<'titleDeco'>
     masthead: Opt<'masthead'>
@@ -79,9 +82,9 @@ export interface StyleSpec {
 
 /** Slider ranges for every size, in CSS px on a 360 px page. */
 export const SIZE_RANGE: Record<keyof StyleSpec['size'], [number, number, number]> = {
-  title: [18, 44, 1],
+  title: [18, 64, 1],
   h2: [14, 30, 1],
-  body: [12, 20, 0.5],
+  body: [12, 28, 0.5],
   line: [1.3, 2.4, 0.05],
   para: [0, 30, 1],
   padX: [12, 64, 1],
@@ -96,6 +99,7 @@ export const BASE_SPEC: StyleSpec = {
   fonts: { heading: 'sans', body: 'sans' },
   size: { title: 28, h2: 19, body: 15, line: 1.85, para: 12, padX: 32, padY: 48, titleGap: 22 },
   detail: {
+    layout: 'article',
     titleAlign: 'left',
     titleDeco: 'none',
     masthead: 'none',

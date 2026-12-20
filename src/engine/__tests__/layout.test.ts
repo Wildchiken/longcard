@@ -7,7 +7,7 @@ import { compileStyle } from '../../style/compile'
 import { PRESETS, presetById } from '../../style/presets'
 
 const theme = (id: string) => compileStyle(presetById(id)!.spec, id)
-const run = (md: string, s: Partial<DocSettings> = {}, styleId = 'paper') =>
+const run = (md: string, s: Partial<DocSettings> = {}, styleId = 'book') =>
   layout({
     blocks: parseMarkdown(md),
     theme: theme(styleId),
@@ -61,7 +61,7 @@ describe('layout', () => {
   it('shrinks an image that is taller than a card', () => {
     const pages = layout({
       blocks: parseMarkdown('![](x.png)'),
-      theme: theme('paper'),
+      theme: theme('book'),
       settings: { ...DEFAULT_SETTINGS, mode: 'cards', cover: false },
       measure: fakeMeasurer(),
       image: () => ({ width: 400, height: 4000 }),

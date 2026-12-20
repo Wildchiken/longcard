@@ -4,6 +4,11 @@ import type { DETAIL_OPTIONS } from '../style/spec'
 type L = { zh: string; en: string }
 
 export const OPTION_LABELS: { [K in keyof typeof DETAIL_OPTIONS]: Record<(typeof DETAIL_OPTIONS)[K][number], L> } = {
+  layout: {
+    article: { zh: '文章', en: 'Article' },
+    cover: { zh: '封面色块', en: 'Cover block' },
+    quote: { zh: '引文卡', en: 'Quote card' },
+  },
   titleAlign: { left: { zh: '左对齐', en: 'Left' }, center: { zh: '居中', en: 'Centre' } },
   titleDeco: {
     none: { zh: '无', en: 'None' },
@@ -28,6 +33,7 @@ export const OPTION_LABELS: { [K in keyof typeof DETAIL_OPTIONS]: Record<(typeof
   },
   h2: {
     plain: { zh: '素', en: 'Plain' },
+    center: { zh: '居中', en: 'Centred' },
     accent: { zh: '强调色', en: 'Accent' },
     bar: { zh: '左侧竖条', en: 'Side bar' },
     rule: { zh: '上方横线', en: 'Rule above' },

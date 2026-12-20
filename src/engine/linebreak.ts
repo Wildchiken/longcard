@@ -300,6 +300,8 @@ function place(atoms: Atom[], fullWidth: number, last: boolean, max: number, ind
 
 const BREAK_AFTER = new Set(Array.from('，。、；：！？）」』》】—｜|:;!?,·'))
 const BREAK_BEFORE = new Set(Array.from('（「『《【“'))
+/** particles that end a phrase: a soft place to break a short title */
+const BREAK_SOFT = new Set(Array.from('的之与和及'))
 
 /** Split runs into two parts at character offset `at`. */
 function splitRuns(runs: Run[], at: number): [Run[], Run[]] {
@@ -362,7 +364,8 @@ export function breakBalanced(runs: Run[], opt: BreakOptions): Line[] {
     off += chars[i].length
     const after = BREAK_AFTER.has(chars[i]) || chars[i] === ' '
     const before = BREAK_BEFORE.has(chars[i + 1]) && !BREAK_AFTER.has(chars[i]) && chars[i] !== ' '
-    if (!after && !before) continue
+    const soft = !after && !before && BREAK_SOFT.has(chars[i]) && i >= 2
+    if (!after && !before && !soft) continue
     if (i < 1 || chars.length - i < 3) continue
     const [head, tail] = splitRuns(runs, off)
     const first = breakRaw(head, opt, opt.maxWidth)
@@ -373,7 +376,7 @@ export function breakBalanced(runs: Run[], opt: BreakOptions): Line[] {
     const e = evenness(ls)
     if (e < 0.4) continue
     // after "：" or "，" reads better than before an opening quote
-    const score = e + (after ? 0.3 : 0)
+    const score = e + (after ? 0.3 : soft ? 0.15 : 0)
     if (!pick || ls.length < pick.lines.length || (ls.length === pick.lines.length && score > pick.score)) pick = { lines: ls, score }
   }
   return pick?.lines ?? best

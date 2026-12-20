@@ -28,19 +28,33 @@ function rememberDefaults(s: DocSettings) {
 
 // documents from the first rewrite named a theme instead of carrying a style
 const OLD_THEMES: Record<string, string> = {
-  folio: 'folio',
-  weekly: 'folio',
-  journal: 'journal',
-  kraft: 'journal',
-  plain: 'paper',
-  night: 'night',
-  poster: 'paper',
-  riso: 'paper',
+  folio: 'cover',
+  weekly: 'cover',
+  journal: 'book',
+  kraft: 'book',
+  plain: 'book',
+  night: 'book',
+  poster: 'cover',
+  riso: 'cover',
+}
+
+// styles from the previous version: [new style, palette index]
+const RETIRED: Record<string, [string, number?]> = {
+  paper: ['book', 1],
+  folio: ['cover'],
+  night: ['book', 3],
+  journal: ['book'],
 }
 
 function migrate(doc: Doc): Doc {
   const s = doc.settings as DocSettings & { themeId?: string }
   const spec = sanitizeSpec(s.style)
+  const gone = RETIRED[s.styleId]
+  if (spec && gone) {
+    const p = presetById(gone[0])!
+    const colors = gone[1] === undefined ? p.spec.colors : p.palettes[gone[1]].colors
+    return { ...doc, settings: { ...DEFAULT_SETTINGS, ...s, styleId: p.id, style: { ...p.spec, colors }, fontScale: 1 } }
+  }
   if (spec) return { ...doc, settings: { ...DEFAULT_SETTINGS, ...s, style: spec, fontScale: 1 } }
   const p = presetById(OLD_THEMES[s.themeId ?? ''] ?? '') ?? presetById(DEFAULT_SETTINGS.styleId)!
   const { themeId: _drop, ...rest } = s

@@ -102,6 +102,28 @@ export interface Theme {
   /** mark at the very end of the text */
   endMark?: { kind: 'square' | 'fin'; color: string; font: FontSpec }
 
+  /** a full-width colour block with the title at the top of the page */
+  hero?: {
+    color: string
+    title: string
+    rule: string
+    height: number
+    kicker: TextStyle
+    meta: TextStyle
+    /** space inside the block, from its top and bottom edges */
+    inset: number
+  }
+  /** a centred card: a big quote mark on top, the title moves to a source line at the end */
+  quoteCard?: {
+    mark: { font: FontSpec; size: number; color: string }
+    attribution: TextStyle
+    source: TextStyle
+    rule: string
+    space: number
+  }
+  /** long images shorter than width × this are padded out and centred */
+  minAspect?: number
+
   cover: {
     title: TextStyle
     sub: TextStyle

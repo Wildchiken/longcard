@@ -233,6 +233,7 @@ export function AdjustPanel({ onClose }: { onClose: () => void }) {
         </Section>
 
         <Section title={t('secPaper')}>
+          <Choice label={t('dLayout')} k="layout" spec={spec} set={set} />
           <Choice label={t('dMasthead')} k="masthead" spec={spec} set={set} />
           <Choice label={t('dEndMark')} k="endMark" spec={spec} set={set} />
           <Choice label={t('dPaper')} k="paper" spec={spec} set={set} />
