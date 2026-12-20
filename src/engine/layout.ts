@@ -66,6 +66,22 @@ function shift(ops: Op[], dy: number): Op[] {
 }
 
 export function layout(input: LayoutInput): Page[] {
+  const pages = layoutOnce(input)
+  const { theme: T, settings } = input
+  // a quote card is one page: longer text is set smaller until it fits
+  if (!T.quoteCard || settings.mode !== 'cards' || pages.length < 2) return pages
+  // but no smaller than ordinary body text; past that it runs on to more cards
+  const floor = Math.min(1, (15 * 3) / T.body.size)
+  let best = pages
+  for (let k = 0.9; k >= floor - 0.001; k -= 0.05) {
+    const tryPages = layoutOnce({ ...input, settings: { ...settings, fontScale: settings.fontScale * k } })
+    if (tryPages.length < best.length) best = tryPages
+    if (best.length === 1) break
+  }
+  return best
+}
+
+function layoutOnce(input: LayoutInput): Page[] {
   const { theme: T, settings, measure } = input
   const s = settings.fontScale
   const cards = settings.mode === 'cards'
@@ -321,10 +337,17 @@ export function layout(input: LayoutInput): Page[] {
       quoteTitle = blocks[0].runs.map((r) => r.text).join('')
       blocks = blocks.slice(1)
     }
-    const font = fontString(Q.mark.font, Q.mark.size)
-    const mw = measure.width('“', font)
-    const h = Q.mark.size * 0.5
-    boxes.push({ h, mt: 0, mb: Q.space * 0.4, keep: true, quote: 0, ops: [{ k: 'text', x: X + (W - mw) / 2, y: Q.mark.size * 0.72, text: '“', font, color: Q.mark.color }] })
+    const size = Q.mark.size * Math.min(1, s)
+    const font = fontString(Q.mark.font, size)
+    const h = size * 0.5
+    // centred when drawn, so a late-loading face cannot shift it
+    const mark = (ctx: CanvasRenderingContext2D) => {
+      ctx.font = font
+      ctx.textAlign = 'center'
+      ctx.fillStyle = Q.mark.color
+      ctx.fillText('“', 0, size * 0.72)
+    }
+    boxes.push({ h, mt: 0, mb: Q.space * 0.4 * Math.min(1, s), keep: true, quote: 0, ops: [{ k: 'fn', x: X + W / 2, y: 0, h, fn: mark }] })
   }
 
   // ── cover block: colour from the top edge, title at its foot ──
@@ -411,7 +434,9 @@ export function layout(input: LayoutInput): Page[] {
         leadPending = false
         if (Q && !inQuote && /^\s*[—–-]{1,2}/.test(b.runs[0]?.text ?? '')) {
           const a = scaled(Q.attribution, s)
-          textBlock(b.runs, a, { x, w, st: makeStyler(a, { rich: true }), mt: paraGap * 1.6, mb: paraGap, quote: 0 })
+          // "——外婆" → "——  外婆"
+          const runs = [{ ...b.runs[0], text: b.runs[0].text.replace(/^\s*([—–-]{1,2})\s*/, '$1\u3000') }, ...b.runs.slice(1)]
+          textBlock(runs, a, { x, w, st: makeStyler(a, { rich: true }), mt: paraGap * 1.6, mb: paraGap, quote: 0 })
           break
         }
         const st = makeStyler(body, {

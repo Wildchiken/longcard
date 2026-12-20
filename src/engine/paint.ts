@@ -96,7 +96,8 @@ function paintFooter(ctx: CanvasRenderingContext2D, theme: Theme, info: PageInfo
   const x0 = pad.x
   const x1 = page.width - pad.x
   const base = page.height - pad.bottom * 0.42
-  const numbered = mode === 'cards' && info.pageNumbers
+  // a single card needs no "1"
+  const numbered = mode === 'cards' && info.pageNumbers && page.numTotal > 1
   const left = info.showSignature && !f.hideMeta ? info.signature : ''
   const right = numbered ? pageLabel(theme, page.num, page.numTotal) : f.hideMeta ? '' : info.date
   if (!left && !right) return
