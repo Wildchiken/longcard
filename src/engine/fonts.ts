@@ -27,6 +27,7 @@ export function themeFonts(t: Theme): FontSpec[] {
   if (t.quote.font) list.push(t.quote.font)
   if (t.list.font) list.push(t.list.font)
   if (t.dropCap) list.push(t.dropCap.font)
+  if (t.quoteCard) list.push(t.quoteCard.mark.font)
   const seen = new Set<string>()
   // load every family of a list on its own: Latin face and Chinese fallback
   const flat = list.flatMap((f) => (Array.isArray(f.family) ? f.family.map((family) => ({ ...f, family })) : [f]))
@@ -51,7 +52,7 @@ export function loadFontFaces() {
 export async function ensureFonts(theme: Theme, text: string, extra = ''): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return
   await loadFontFaces()
-  const chars = Array.from(new Set(Array.from(text + extra + '0123456789/·—年月日 ABCabc')))
+  const chars = Array.from(new Set(Array.from(text + extra + '0123456789/·—“”年月日 ABCabc')))
   const jobs: Promise<unknown>[] = []
   for (const f of themeFonts(theme)) {
     const key = `${f.family}|${f.weight}|${f.italic ? 1 : 0}`

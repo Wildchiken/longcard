@@ -142,9 +142,11 @@ export function Editor() {
       if (!r) return
       const node = r.startContainer instanceof HTMLElement ? r.startContainer : r.startContainer.parentElement
       const b = node?.closest('h1,h2,h3,blockquote,ul,ol')
+      const block = b && el.contains(b) ? b.tagName : 'P'
       setState({
-        block: b && el.contains(b) ? b.tagName : 'P',
-        bold: document.queryCommandState('bold'),
+        block,
+        // headings are bold already: B only lights up for bold text in a paragraph
+        bold: !/^H\d$/.test(block) && document.queryCommandState('bold'),
         mark: !!node?.closest('mark'),
       })
     }
