@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { breakLines } from '../linebreak'
+import { breakBalanced, breakLines } from '../linebreak'
 import { fakeMeasurer } from '../measure'
 import type { Run } from '../types'
 
@@ -21,6 +21,15 @@ describe('breakLines', () => {
   it('never starts a line with closing punctuation', () => {
     // 。 would start line 2: it is pulled up together with the character before it
     expect(text([{ text: '一二三。四五' }], 30)).toEqual(['一二', '三。四', '五'])
+  })
+
+  it('lets the blank half of a closing mark hang past the line end', () => {
+    expect(text([{ text: '一二三。四五' }], 35)).toEqual(['一二三。', '四五'])
+  })
+
+  it('pulls down a lone last character by narrowing only the last lines', () => {
+    // size 9.5: narrowing by about one character takes one off a line of four
+    expect(text([{ text: '一二三四五六七八九十甲乙丙' }], 40, { size: 9.5 })).toEqual(['一二三四', '五六七八', '九十甲', '乙丙'])
   })
 
   it('never ends a line with an opening bracket', () => {
@@ -50,12 +59,17 @@ describe('breakLines', () => {
   })
 
   it('justifies all lines but the last', () => {
-    const lines = breakLines([{ text: '一二三四五六七八' }], opt(35, { justify: true }))
+    const lines = breakLines([{ text: '一二三四五六七八' }], opt(32, { justify: true }))
     const first = lines[0]
     const lastAtom = first.atoms[first.atoms.length - 1]
-    expect(lastAtom.x + lastAtom.w).toBeCloseTo(35)
+    expect(lastAtom.x + lastAtom.w).toBeCloseTo(32)
     const end = lines[lines.length - 1]
-    expect(end.width).toBeLessThan(35)
+    expect(end.width).toBeLessThan(32)
+  })
+
+  it('leaves a line ragged rather than spreading its letters far apart', () => {
+    const lines = breakLines([{ text: '一二三四五六七八' }], opt(38, { justify: true }))
+    expect(lines[0].width).toBe(30)
   })
 
   it('keeps styled runs inside one Latin word together', () => {
@@ -68,5 +82,18 @@ describe('breakBalanced', () => {
     const { breakBalanced } = await import('../linebreak')
     const lines = breakBalanced([{ text: '一二三四五六七' }], opt(60))
     expect(lines.map((l) => l.atoms.map((a) => a.text).join(''))).toEqual(['一二三四', '五六七'])
+  })
+})
+
+describe('finishing touches', () => {
+  it('does not leave one character alone on the last line', () => {
+    const lines = text([{ text: '一二三四五六七八九十甲乙丙丁戊己庚辛壬癸子' }], 100)
+    expect(lines.length).toBe(3)
+    expect(Array.from(lines[2]).length).toBeGreaterThan(1)
+  })
+
+  it('breaks a title after its punctuation instead of inside a word', () => {
+    const lines = breakBalanced([{ text: '当城市开始收缩：我们该怎么办' }], opt(120)).map((l) => l.atoms.map((a) => a.text).join(''))
+    expect(lines[0]).toBe('当城市开始收缩：')
   })
 })

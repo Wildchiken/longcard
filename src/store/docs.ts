@@ -1,14 +1,18 @@
 import { create } from 'zustand'
 import { docTitle } from '../engine/parse'
 import { DEFAULT_SETTINGS, type DocSettings } from '../engine/types'
-import { addVersion, deleteDoc, getDoc, listDocs, listVersions, putDoc, uid, type Doc, type Version } from './db'
+import { presetById } from '../style/presets'
+import { sanitizeSpec } from '../style/spec'
+import { deleteDoc, getDoc, listDocs, putDoc, uid, type Doc } from './db'
 import { SAMPLE_EN, SAMPLE_ZH } from './sample'
+import { defaultStyle } from './styles'
 
 const LAST_KEY = 'lc.lastDoc'
 const DEFAULTS_KEY = 'lc.defaults'
-const AUTO_VERSION_MS = 5 * 60 * 1000
 
-function savedDefaults(): Partial<DocSettings> {
+type Carry = Pick<DocSettings, 'mode' | 'ratio' | 'signature' | 'showSignature' | 'pageNumbers' | 'cover' | 'showDate' | 'watermark'>
+
+function savedDefaults(): Partial<Carry> {
   try {
     return JSON.parse(localStorage.getItem(DEFAULTS_KEY) || '{}')
   } catch {
@@ -17,12 +21,45 @@ function savedDefaults(): Partial<DocSettings> {
 }
 
 function rememberDefaults(s: DocSettings) {
-  // new documents start with the last look and signature you used
-  const { themeId, mode, ratio, fontScale, signature, showSignature, pageNumbers, cover, showDate, watermark } = s
-  localStorage.setItem(
-    DEFAULTS_KEY,
-    JSON.stringify({ themeId, mode, ratio, fontScale, signature, showSignature, pageNumbers, cover, showDate, watermark }),
-  )
+  // new documents keep your signature, watermark and output choices
+  const { mode, ratio, signature, showSignature, pageNumbers, cover, showDate, watermark } = s
+  localStorage.setItem(DEFAULTS_KEY, JSON.stringify({ mode, ratio, signature, showSignature, pageNumbers, cover, showDate, watermark }))
+}
+
+// documents from the first rewrite named a theme instead of carrying a style
+const OLD_THEMES: Record<string, string> = {
+  folio: 'cover',
+  weekly: 'cover',
+  journal: 'book',
+  kraft: 'book',
+  plain: 'book',
+  night: 'book',
+  poster: 'cover',
+  riso: 'cover',
+}
+
+// styles from the previous version: [new style, palette index]
+const RETIRED: Record<string, [string, number?]> = {
+  paper: ['book', 1],
+  folio: ['cover'],
+  night: ['book', 3],
+  journal: ['book'],
+}
+
+function migrate(doc: Doc): Doc {
+  const s = doc.settings as DocSettings & { themeId?: string }
+  const spec = sanitizeSpec(s.style)
+  const gone = RETIRED[s.styleId]
+  if (spec && gone) {
+    const p = presetById(gone[0])!
+    const colors = gone[1] === undefined ? p.spec.colors : p.palettes[gone[1]].colors
+    return { ...doc, settings: { ...DEFAULT_SETTINGS, ...s, styleId: p.id, style: { ...p.spec, colors }, fontScale: 1 } }
+  }
+  if (spec) return { ...doc, settings: { ...DEFAULT_SETTINGS, ...s, style: spec, fontScale: 1 } }
+  const p = presetById(OLD_THEMES[s.themeId ?? ''] ?? '') ?? presetById(DEFAULT_SETTINGS.styleId)!
+  const { themeId: _drop, ...rest } = s
+  void _drop
+  return { ...doc, settings: { ...DEFAULT_SETTINGS, ...rest, styleId: p.id, style: p.spec, fontScale: 1 } }
 }
 
 function makeDoc(content: string): Doc {
@@ -31,7 +68,7 @@ function makeDoc(content: string): Doc {
     id: uid(),
     title: docTitle(content),
     content,
-    settings: { ...DEFAULT_SETTINGS, ...savedDefaults() },
+    settings: { ...DEFAULT_SETTINGS, ...savedDefaults(), ...defaultStyle() },
     createdAt: now,
     updatedAt: now,
   }
@@ -41,22 +78,17 @@ interface State {
   ready: boolean
   doc: Doc | null
   docs: Doc[]
-  versions: Version[]
   dirty: boolean
   init: (lang: 'zh' | 'en') => Promise<void>
   open: (id: string) => Promise<void>
-  create: () => Promise<void>
+  create: (content?: string) => Promise<void>
   remove: (id: string) => Promise<void>
   setContent: (content: string) => void
   setSettings: (patch: Partial<DocSettings>) => void
-  snapshot: (reason: Version['reason']) => Promise<void>
-  restore: (v: Version) => Promise<void>
-  loadVersions: () => Promise<void>
   flush: () => Promise<void>
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null
-const lastVersion = new Map<string, { at: number; content: string }>()
 
 export const useDocs = create<State>((set, get) => {
   const scheduleSave = () => {
@@ -69,14 +101,12 @@ export const useDocs = create<State>((set, get) => {
     ready: false,
     doc: null,
     docs: [],
-    versions: [],
     dirty: false,
 
     async init(lang) {
-      let docs = await listDocs()
+      let docs = (await listDocs()).map(migrate)
       if (!docs.length) {
         const d = makeDoc(lang === 'zh' ? SAMPLE_ZH : SAMPLE_EN)
-        d.settings = { ...d.settings, signature: d.settings.signature }
         await putDoc(d)
         docs = [d]
       }
@@ -91,18 +121,18 @@ export const useDocs = create<State>((set, get) => {
 
     async open(id) {
       await get().flush()
-      const doc = await getDoc(id)
-      if (!doc) return
+      const raw = await getDoc(id)
+      if (!raw) return
       localStorage.setItem(LAST_KEY, id)
-      set({ doc, versions: [] })
+      set({ doc: migrate(raw) })
     },
 
-    async create() {
+    async create(content = '') {
       await get().flush()
-      const d = makeDoc('')
+      const d = makeDoc(content)
       await putDoc(d)
       localStorage.setItem(LAST_KEY, d.id)
-      set({ doc: d, docs: [d, ...get().docs], versions: [] })
+      set({ doc: d, docs: [d, ...get().docs] })
     },
 
     async remove(id) {
@@ -115,7 +145,7 @@ export const useDocs = create<State>((set, get) => {
         } else {
           const d = makeDoc('')
           await putDoc(d)
-          set({ docs: [d], doc: d, versions: [] })
+          set({ docs: [d], doc: d })
         }
       } else set({ docs })
     },
@@ -145,45 +175,6 @@ export const useDocs = create<State>((set, get) => {
       if (!doc || !get().dirty) return
       await putDoc(doc)
       set({ dirty: false, docs: [doc, ...get().docs.filter((d) => d.id !== doc.id)] })
-      // automatic history: at most one version every few minutes of writing
-      const lv = lastVersion.get(doc.id)
-      if (!lv) lastVersion.set(doc.id, { at: Date.now(), content: doc.content })
-      else if (Date.now() - lv.at > AUTO_VERSION_MS && lv.content !== doc.content) await get().snapshot('auto')
-    },
-
-    async snapshot(reason) {
-      const doc = get().doc
-      if (!doc) return
-      await putDoc(doc)
-      const versions = await listVersions(doc.id)
-      if (reason !== 'manual' && versions[0]?.content === doc.content) return
-      await addVersion({
-        id: uid(),
-        docId: doc.id,
-        title: doc.title,
-        content: doc.content,
-        settings: doc.settings,
-        createdAt: Date.now(),
-        reason,
-      })
-      lastVersion.set(doc.id, { at: Date.now(), content: doc.content })
-      await get().loadVersions()
-    },
-
-    async restore(v) {
-      await get().snapshot('restore')
-      const doc = get().doc
-      if (!doc) return
-      set({ doc: { ...doc, content: v.content, settings: v.settings, title: docTitle(v.content), updatedAt: Date.now() } })
-      scheduleSave()
-      await get().flush()
-      await get().loadVersions()
-    },
-
-    async loadVersions() {
-      const doc = get().doc
-      if (!doc) return
-      set({ versions: await listVersions(doc.id) })
     },
   }
 })

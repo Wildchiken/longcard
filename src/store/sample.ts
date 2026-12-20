@@ -1,4 +1,4 @@
-export const SAMPLE_ZH = `# 楼下那家面馆
+export const SAMPLE_ZH = `楼下那家面馆
 
 开了十一年，换过两次招牌，没换过汤。
 
@@ -25,7 +25,7 @@ export const SAMPLE_ZH = `# 楼下那家面馆
 后来我搬走了。偶尔路过那条街，远远看见门口的蒸汽，还是会停下来。
 `
 
-export const SAMPLE_EN = `# The Noodle Shop Downstairs
+export const SAMPLE_EN = `The Noodle Shop Downstairs
 
 Eleven years, two new signs, the same broth.
 

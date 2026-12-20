@@ -41,8 +41,13 @@ export const RATIO_HEIGHT: Record<Ratio, number> = {
   '9:16': 1920,
 }
 
+import type { StyleSpec } from '../style/spec'
+import { PRESETS } from '../style/presets'
+
 export interface DocSettings {
-  themeId: string
+  /** preset id, `tpl:<id>` for a saved template, or '' once edited from scratch */
+  styleId: string
+  style: StyleSpec
   mode: Mode
   ratio: Ratio
   fontScale: number
@@ -55,7 +60,8 @@ export interface DocSettings {
 }
 
 export const DEFAULT_SETTINGS: DocSettings = {
-  themeId: 'folio',
+  styleId: PRESETS[0].id,
+  style: PRESETS[0].spec,
   mode: 'long',
   ratio: '3:4',
   fontScale: 1,

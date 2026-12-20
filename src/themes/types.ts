@@ -35,6 +35,8 @@ export interface HeadingBox {
   lineHeight: number
   align: 'left' | 'center' | 'right'
   first: boolean
+  /** 1-based count of headings of this level so far */
+  index: number
   /** draw the heading text again, shifted and recoloured (misprints, shadows) */
   redraw: (ctx: CanvasRenderingContext2D, dx: number, dy: number, color: string) => void
 }
@@ -73,6 +75,8 @@ export interface Theme {
     indent: number
     color: string
     font?: FontSpec
+    /** extra room above and below a quote, for boxes and big marks */
+    space?: number
     paint: (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => void
   }
   list: {
@@ -91,6 +95,34 @@ export interface Theme {
     after?: (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, seed: number) => void
   }
   dropCap?: { font: FontSpec; color: string; lines: number }
+  /** line under the title: author · date · reading time */
+  meta?: TextStyle & { after: number; /** the masthead already shows author and date */ timeOnly?: boolean }
+  /** the first paragraph after the title, set larger */
+  lead?: TextStyle
+  /** mark at the very end of the text */
+  endMark?: { kind: 'square' | 'fin'; color: string; font: FontSpec }
+
+  /** a full-width colour block with the title at the top of the page */
+  hero?: {
+    color: string
+    title: string
+    rule: string
+    height: number
+    kicker: TextStyle
+    meta: TextStyle
+    /** space inside the block, from its top and bottom edges */
+    inset: number
+  }
+  /** a centred card: a big quote mark on top, the title moves to a source line at the end */
+  quoteCard?: {
+    mark: { font: FontSpec; size: number; color: string }
+    attribution: TextStyle
+    source: TextStyle
+    rule: string
+    space: number
+  }
+  /** long images shorter than width × this are padded out and centred */
+  minAspect?: number
 
   cover: {
     title: TextStyle
@@ -110,5 +142,7 @@ export interface Theme {
     layout: 'split' | 'center' | 'stack'
     rule?: string
     numberStyle?: 'slash' | 'dash' | 'roman' | 'plain'
+    /** author and date are already shown at the top: only page numbers here */
+    hideMeta?: boolean
   }
 }

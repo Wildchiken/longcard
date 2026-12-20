@@ -53,7 +53,7 @@ export function Preview({ comp, width }: { comp: Composition; width: number }) {
   const cards = comp.settings.mode === 'cards'
   if (!cards) {
     const page = comp.pages[0]
-    const w = Math.min(560, width)
+    const w = Math.min(390, width) // the width of a phone: how it will be read
     const strips: [number, number][] = []
     for (let y = 0; y < page.height; y += STRIP) strips.push([y, Math.min(page.height, y + STRIP)])
     return (
@@ -65,8 +65,8 @@ export function Preview({ comp, width }: { comp: Composition; width: number }) {
     )
   }
   const narrowRatio = comp.settings.ratio === '9:16'
-  const cols = width >= 640 ? 2 : 1
-  const cardW = Math.min(narrowRatio ? 340 : 460, (width - (cols - 1) * 24) / cols)
+  const cols = width >= 700 ? 2 : 1
+  const cardW = Math.min(narrowRatio ? 300 : 360, (width - (cols - 1) * 24) / cols)
   return (
     <div className="cards" style={{ ['--card-w' as string]: `${cardW}px`, maxWidth: cols * cardW + (cols - 1) * 24 }}>
       {comp.pages.map((p) => (

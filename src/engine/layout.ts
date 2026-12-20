@@ -20,6 +20,19 @@ export interface LayoutInput {
   settings: DocSettings
   measure: Measurer
   image: (src: string) => ImageInfo | undefined
+  /** formatted date for the line under the title */
+  date?: string
+}
+
+const CJK = /[\u3400-\u9fff]/g
+
+/** "约 3 分钟" for Chinese text, "3 min read" otherwise. */
+export function readingTime(blocks: Block[]) {
+  const text = blocks.map((b) => ('runs' in b ? b.runs.map((r) => r.text).join('') : b.type === 'code' ? b.text : '')).join('')
+  const cjk = (text.match(CJK) ?? []).length
+  const words = text.replace(CJK, ' ').split(/\s+/).filter((w) => /\w/.test(w)).length
+  const min = Math.max(1, Math.round(cjk / 400 + words / 220))
+  return cjk > words ? `约 ${min} 分钟` : `${min} min read`
 }
 
 interface Box {
@@ -53,6 +66,22 @@ function shift(ops: Op[], dy: number): Op[] {
 }
 
 export function layout(input: LayoutInput): Page[] {
+  const pages = layoutOnce(input)
+  const { theme: T, settings } = input
+  // a quote card is one page: longer text is set smaller until it fits
+  if (!T.quoteCard || settings.mode !== 'cards' || pages.length < 2) return pages
+  // but no smaller than ordinary body text; past that it runs on to more cards
+  const floor = Math.min(1, (15 * 3) / T.body.size)
+  let best = pages
+  for (let k = 0.9; k >= floor - 0.001; k -= 0.05) {
+    const tryPages = layoutOnce({ ...input, settings: { ...settings, fontScale: settings.fontScale * k } })
+    if (tryPages.length < best.length) best = tryPages
+    if (best.length === 1) break
+  }
+  return best
+}
+
+function layoutOnce(input: LayoutInput): Page[] {
   const { theme: T, settings, measure } = input
   const s = settings.fontScale
   const cards = settings.mode === 'cards'
@@ -141,6 +170,9 @@ export function layout(input: LayoutInput): Page[] {
 
   const boxes: Box[] = []
   let dropCapPending = true
+  let metaDone = false
+  let leadPending = false
+  const headingCount = { 1: 0, 2: 0, 3: 0 }
 
   const textBlock = (
     runs: Run[],
@@ -185,10 +217,74 @@ export function layout(input: LayoutInput): Page[] {
     return lines
   }
 
+  /** The cover block: colour from the top edge, signature and date on top,
+   *  the title at its foot with a short rule and the reading time (or a subtitle) under it. */
+  const heroOps = (title: Run[], blockH: number, sub: Run[] | null): Op[] => {
+    const H = T.hero!
+    let runs = title
+    let hs = scaled(T.headings[1], s)
+    let st = makeStyler(hs, { rich: false, color: H.title })
+    let target = 2
+    const plain = runs.map((r) => r.text).join('')
+    const clauses = plain.match(/[^，：；？！,:;?!]+[，：；？！,:;?!]?/g) ?? []
+    if (runs.length === 1 && clauses.length >= 2 && clauses.length <= 3) {
+      // "新 Mac 到手，我会先做的 8 件事": one clause per line, sized to the longest
+      const f = st.font(runs[0])
+      const widest = Math.max(...clauses.map((c) => measure.width(c.replace(/[，,]$/, ''), f)))
+      const k = Math.min(1, (W * 0.98) / widest)
+      if (k >= 0.55) {
+        hs = scaled(T.headings[1], s * k)
+        st = makeStyler(hs, { rich: false, color: H.title })
+        runs = [{ ...runs[0], text: clauses.join('\n') }]
+        target = clauses.length
+      }
+    }
+    // long titles step down in size until they fit
+    let lines = breakBalanced(runs, { maxWidth: W, size: hs.size, fontOf: st.font, measure })
+    for (let k = 0.92; lines.length > target && k > 0.55; k -= 0.08) {
+      hs = scaled(T.headings[1], s * k)
+      st = makeStyler(hs, { rich: false, color: H.title })
+      lines = breakBalanced(runs, { maxWidth: W, size: hs.size, fontOf: st.font, measure })
+    }
+    const adv = hs.size * hs.lineHeight
+    const ops: Op[] = [{ k: 'rect', x: 0, y: 0, w: PAGE_WIDTH, h: blockH, color: H.color }]
+    const kick = H.kicker
+    const kf = fontString(kick.font, kick.size)
+    const ky = H.inset + kick.size
+    const name = settings.showSignature ? settings.signature.trim() : ''
+    const date = settings.showDate ? input.date ?? '' : ''
+    if (name) ops.push({ k: 'text', x: X, y: ky, text: name, font: kf, color: kick.color })
+    if (date) ops.push({ k: 'text', x: X + W - measure.width(date, kf), y: ky, text: date, font: kf, color: kick.color })
+    // from the bottom up
+    const meta = scaled(H.meta, s)
+    const mst = makeStyler(meta, { rich: false, color: H.meta.color })
+    const madv = meta.size * meta.lineHeight
+    const below = sub ?? [{ text: readingTime(input.blocks) }]
+    const subLines = breakLines(below, { maxWidth: W * 0.92, size: meta.size, fontOf: mst.font, measure })
+    let y = blockH - H.inset - subLines.length * madv
+    const subTop = y
+    for (const l of subLines) {
+      ops.push(...lineOps(l, below, X, y, madv, meta.size, mst, 'left', W))
+      y += madv
+    }
+    const ruleY = subTop - meta.size * 0.9
+    ops.push({ k: 'rect', x: X, y: ruleY, w: H.inset * 1.1, h: Math.max(3, H.inset * 0.09), color: H.rule })
+    let ty = ruleY - meta.size * 1.4 - lines.length * adv
+    for (const l of lines) {
+      ops.push(...lineOps(l, runs, X, ty, adv, hs.size, st, 'left', W))
+      ty += adv
+    }
+    return ops
+  }
+  const heroBox = (title: Run[]) => {
+    const blockH = cards ? RATIO_HEIGHT[settings.ratio] * 0.56 : T.hero!.height
+    boxes.push({ h: blockH - pad.top, mt: 0, mb: paraGap * 1.6 + body.size, keep: true, quote: 0, ops: shift(heroOps(title, blockH, null), -pad.top) })
+  }
+
   // ── cover ──
   let blocks = input.blocks
   let coverPage: Page | null = null
-  if (cards && settings.cover && blocks[0]?.type === 'heading' && blocks[0].level === 1) {
+  if (cards && settings.cover && !T.quoteCard && blocks[0]?.type === 'heading' && blocks[0].level === 1) {
     const title = blocks[0].runs
     let sub: Run[] | null = null
     const next = blocks[1]
@@ -199,6 +295,10 @@ export function layout(input: LayoutInput): Page[] {
 
   function buildCover(title: Run[], sub: Run[] | null): Page {
     const H = RATIO_HEIGHT[settings.ratio]
+    if (T.hero) {
+      const ops = heroOps(title, H, sub)
+      return { index: 0, total: 0, width: PAGE_WIDTH, height: H, ops, contentTop: 0, contentBottom: H, cover: true, num: 0, numTotal: 0 }
+    }
     const ts = scaled(T.cover.title, Math.min(1.15, s))
     const ss = scaled(T.cover.sub, s)
     const tRuns = T.cover.upper ? title.map((r) => ({ ...r, text: r.text.toUpperCase() })) : title
@@ -229,6 +329,28 @@ export function layout(input: LayoutInput): Page[] {
     return { index: 0, total: 0, width: PAGE_WIDTH, height: H, ops, contentTop: top, contentBottom: bottom, cover: true, num: 0, numTotal: 0 }
   }
 
+  // ── quote card: the title becomes the source line at the end ──
+  const Q = T.quoteCard
+  let quoteTitle = ''
+  if (Q) {
+    if (blocks[0]?.type === 'heading' && blocks[0].level === 1) {
+      quoteTitle = blocks[0].runs.map((r) => r.text).join('')
+      blocks = blocks.slice(1)
+    }
+    const size = Q.mark.size * Math.min(1, s)
+    const font = fontString(Q.mark.font, size)
+    const h = size * 0.5
+    // centred when drawn, so a late-loading face cannot shift it
+    const mark = (ctx: CanvasRenderingContext2D) => {
+      ctx.font = font
+      ctx.textAlign = 'center'
+      ctx.fillStyle = Q.mark.color
+      ctx.fillText('“', 0, size * 0.72)
+    }
+    boxes.push({ h, mt: 0, mb: Q.space * 0.4 * Math.min(1, s), keep: true, quote: 0, ops: [{ k: 'fn', x: X + W / 2, y: 0, h, fn: mark }] })
+  }
+
+  // ── cover block: colour from the top edge, title at its foot ──
   // ── blocks → boxes ──
   for (const b of blocks) {
     const qi = b.quote * T.quote.indent
@@ -237,11 +359,18 @@ export function layout(input: LayoutInput): Page[] {
     const inQuote = b.quote > 0
     switch (b.type) {
       case 'heading': {
+        if (T.hero && b.level === 1 && boxes.length === 0 && !inQuote) {
+          heroBox(b.runs)
+          metaDone = true
+          dropCapPending = true
+          break
+        }
         const hs = scaled(T.headings[b.level], s)
         const runs = T.headings[b.level].upper ? b.runs.map((r) => ({ ...r, text: r.text.toUpperCase() })) : b.runs
         const st = makeStyler(hs, { rich: false, color: inQuote ? T.quote.color : undefined })
         const paint = T.headings[b.level].paint
         const first = boxes.length === 0
+        const index = ++headingCount[b.level]
         textBlock(runs, hs, {
           x,
           w,
@@ -268,6 +397,7 @@ export function layout(input: LayoutInput): Page[] {
                       lineHeight: adv,
                       align: hs.align ?? 'left',
                       first,
+                      index,
                       redraw: (ctx, dx, dy, color) => {
                         // text ops only, relative to the heading's top-left
                         const texts = perLine.flatMap((ops, li) =>
@@ -280,10 +410,35 @@ export function layout(input: LayoutInput): Page[] {
               ]
             : undefined,
         })
-        if (b.level === 1) dropCapPending = true
+        if (b.level === 1) {
+          dropCapPending = true
+          if (T.meta && !metaDone && !inQuote) {
+            metaDone = true
+            const meta = scaled(T.meta, s)
+            const byline = T.meta.timeOnly ? [] : [settings.showSignature ? settings.signature.trim() : '', settings.showDate ? input.date ?? '' : '']
+            const parts = [...byline, readingTime(input.blocks)]
+            const mst = makeStyler(meta, { rich: false })
+            textBlock([{ text: parts.filter(Boolean).join('  ·  ') }], meta, { x, w, st: mst, mt: 0, mb: T.meta.after * s, keepAll: true, quote: 0 })
+          }
+          leadPending = !!T.lead
+        }
         break
       }
       case 'paragraph': {
+        if (leadPending && T.lead && !inQuote) {
+          leadPending = false
+          const lead = scaled(T.lead, s)
+          textBlock(b.runs, lead, { x, w, st: makeStyler(lead, { rich: true }), mt: paraGap, mb: paraGap * 1.4 + lead.size * 0.4, quote: 0 })
+          break
+        }
+        leadPending = false
+        if (Q && !inQuote && /^\s*[—–-]{1,2}/.test(b.runs[0]?.text ?? '')) {
+          const a = scaled(Q.attribution, s)
+          // "——外婆" → "——  外婆"
+          const runs = [{ ...b.runs[0], text: b.runs[0].text.replace(/^\s*([—–-]{1,2})\s*/, '$1\u3000') }, ...b.runs.slice(1)]
+          textBlock(runs, a, { x, w, st: makeStyler(a, { rich: true }), mt: paraGap * 1.6, mb: paraGap, quote: 0 })
+          break
+        }
         const st = makeStyler(body, {
           rich: true,
           font: inQuote ? T.quote.font : undefined,
@@ -292,8 +447,17 @@ export function layout(input: LayoutInput): Page[] {
         const adv = body.size * body.lineHeight
         const firstChar = b.runs[0]?.text ? Array.from(b.runs[0].text)[0] : ''
         const dc = T.dropCap
+        const plain = b.runs.map((r) => r.text).join('')
+        // poems and one-liners: a drop cap needs a real paragraph beside it
         const useDrop =
-          dc && dropCapPending && !inQuote && !!firstChar && /[\p{L}\p{N}]/u.test(firstChar) && !b.runs[0].code
+          dc &&
+          dropCapPending &&
+          !inQuote &&
+          !!firstChar &&
+          /[\p{L}\p{N}]/u.test(firstChar) &&
+          !b.runs[0].code &&
+          !plain.includes('\n') &&
+          Array.from(plain).length >= 36
         dropCapPending = false
         if (useDrop) {
           const n = dc.lines
@@ -337,7 +501,20 @@ export function layout(input: LayoutInput): Page[] {
           break
         }
         const ind = T.body.indent && !inQuote ? T.body.indent * body.size : 0
-        textBlock(b.runs, body, {
+        let pruns = b.runs
+        if (Q && !inQuote && b.runs.length === 1 && !plain.includes('\n')) {
+          // a quote card fills each line with whole clauses: break after a comma
+          const clauses = plain.match(/[^，。；！？,;!?]+[，。；！？,;!?”」』]*/g) ?? [plain]
+          const f = st.font(b.runs[0])
+          const out: string[] = []
+          for (const c of clauses) {
+            const last = out[out.length - 1]
+            if (last !== undefined && measure.width(last + c, f) <= w) out[out.length - 1] = last + c
+            else out.push(c)
+          }
+          pruns = [{ ...b.runs[0], text: out.join('\n') }]
+        }
+        textBlock(pruns, body, {
           x,
           w,
           st,
@@ -349,13 +526,14 @@ export function layout(input: LayoutInput): Page[] {
         break
       }
       case 'listItem': {
-        const li = T.list.indent * s
+        const mfont = fontString(T.list.font ?? T.body.font, body.size)
+        const marker = T.list.marker(b.ordered, b.index, b.depth)
+        // wide markers like "一、" or "10." must still sit inside the margin
+        const li = Math.max(T.list.indent * s, measure.width(T.list.marker(b.ordered, 1, b.depth), mfont) + body.size * 0.5)
         const lx = x + li * (b.depth + 1)
         const lw = w - li * (b.depth + 1)
         const st = makeStyler(body, { rich: true, color: inQuote ? T.quote.color : undefined })
         const adv = body.size * body.lineHeight
-        const mfont = fontString(T.list.font ?? T.body.font, body.size)
-        const marker = T.list.marker(b.ordered, b.index, b.depth)
         const task = b.task
         const taskPaint = T.list.task
         textBlock(b.runs.length ? b.runs : [{ text: ' ' }], body, {
@@ -467,17 +645,59 @@ export function layout(input: LayoutInput): Page[] {
         boxes.push({ h: 0, mt: 0, mb: 0, keep: false, quote: 0, ops: [], brk: true })
         break
     }
-    if (b.type !== 'paragraph' && b.type !== 'heading') dropCapPending = false
+    if (b.type !== 'paragraph' && b.type !== 'heading') {
+      dropCapPending = false
+      leadPending = false
+    }
+  }
+
+  if (Q) {
+    const src = scaled(Q.source, s)
+    const sf = fontString(src.font, src.size)
+    const adv = src.size * src.lineHeight
+    const rw = Q.space * 0.5
+    boxes.push({ h: Math.max(2, src.size * 0.08), mt: Q.space, mb: src.size, keep: true, quote: 0, ops: [{ k: 'rect', x: X + (W - rw) / 2, y: 0, w: rw, h: Math.max(2, src.size * 0.08), color: Q.rule }] })
+    const zh = /[\u3400-\u9fff]/.test(quoteTitle + settings.signature)
+    const lines = [
+      quoteTitle ? (zh ? `摘自《${quoteTitle}》` : `From “${quoteTitle}”`) : '',
+      [settings.showSignature ? settings.signature.trim() : '', settings.showDate ? input.date ?? '' : ''].filter(Boolean).join(' · '),
+    ].filter(Boolean)
+    for (const text of lines) {
+      const tw = measure.width(text, sf)
+      boxes.push({ h: adv, mt: 0, mb: 0, keep: true, quote: 0, ops: [{ k: 'text', x: X + (W - tw) / 2, y: baselineIn(0, adv, src.size), text, font: sf, color: src.color }] })
+    }
   }
 
   // ── boxes → pages ──
   const pageH = cards ? RATIO_HEIGHT[settings.ratio] : 0
   const top = pad.top
   const limit = cards ? pageH - pad.bottom : Infinity
+  // ── end mark ──
+  if (T.endMark) {
+    const em = T.endMark
+    let last = -1
+    for (let i = boxes.length - 1; i >= 0; i--) if (boxes[i].ops.some((o) => o.k === 'text')) { last = i; break }
+    if (em.kind === 'square' && last >= 0 && boxes[last].quote === 0) {
+      const texts = boxes[last].ops.filter((o): o is Extract<Op, { k: 'text' }> => o.k === 'text')
+      const t = texts[texts.length - 1]
+      const end = t.x + measure.width(t.text, t.font)
+      const sz = body.size * 0.62
+      if (end + body.size * 1.2 <= X + W) boxes[last].ops.push({ k: 'rect', x: end + body.size * 0.35, y: t.y - sz * 1.05, w: sz, h: sz, color: em.color })
+    } else if (em.kind === 'fin' && last >= 0) {
+      const font = fontString(em.font, body.size * 0.86)
+      const zh = /[\u3400-\u9fff]/.test(input.blocks.map((b) => ('runs' in b ? b.runs.map((r) => r.text).join('') : '')).join(''))
+      const text = zh ? '— 完 —' : '— End —'
+      const tw = measure.width(text, font)
+      const adv = body.size * body.lineHeight
+      boxes.push({ h: adv, mt: paraGap * 1.6 + body.size, mb: 0, keep: false, quote: 0, ops: [{ k: 'text', x: X + (W - tw) / 2, y: baselineIn(0, adv, body.size * 0.86), text, font, color: em.color }] })
+    }
+  }
+
   const pages: { ops: Op[]; under: Op[]; bottom: number }[] = []
   let cur = { ops: [] as Op[], under: [] as Op[], bottom: top }
   let y = top
   let prevMb = 0
+  let prevQuote = 0
   let empty = true
   let spans: { start: number; end: number }[] = []
 
@@ -509,6 +729,9 @@ export function layout(input: LayoutInput): Page[] {
       continue
     }
     let gap = empty ? 0 : Math.max(prevMb, box.mt)
+    // stepping into or out of a quote: give its box or marks some air
+    if (!empty && (box.quote > 0) !== (prevQuote > 0)) gap += T.quote.space ?? 0
+    prevQuote = box.quote
     if (cards) {
       // keep chains (headings, first lines) together with what follows
       if (!empty && (i === 0 || !boxes[i - 1].keep)) {
@@ -547,7 +770,23 @@ export function layout(input: LayoutInput): Page[] {
   cur.bottom = y
   if (!empty || pages.length === 0) pages.push(cur)
 
-  const longH = Math.max(Math.ceil(y + pad.bottom), 600)
+  let longH = Math.max(Math.ceil(y + pad.bottom), 600)
+  if (!cards && T.minAspect && longH < PAGE_WIDTH * T.minAspect && pages.length === 1) {
+    const full = Math.round(PAGE_WIDTH * T.minAspect)
+    const dy = (full - longH) / 2
+    pages[0].ops = shift(pages[0].ops, dy)
+    pages[0].under = shift(pages[0].under, dy)
+    y += dy
+    longH = full
+  }
+  if (cards && T.quoteCard) {
+    // a quote card sits in the middle of its page
+    for (const p of pages) {
+      const dy = Math.max(0, (limit - p.bottom) / 2)
+      p.ops = shift(p.ops, dy)
+      p.under = shift(p.under, dy)
+    }
+  }
   const out: Page[] = []
   if (coverPage) out.push(coverPage)
   const n = pages.length + out.length

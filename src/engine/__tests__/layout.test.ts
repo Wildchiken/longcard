@@ -3,13 +3,15 @@ import { layout } from '../layout'
 import { fakeMeasurer } from '../measure'
 import { parseMarkdown } from '../parse'
 import { DEFAULT_SETTINGS, RATIO_HEIGHT, type DocSettings } from '../types'
-import { THEMES, getTheme } from '../../themes'
+import { compileStyle } from '../../style/compile'
+import { PRESETS, presetById } from '../../style/presets'
 
-const run = (md: string, s: Partial<DocSettings> = {}, themeId = 'plain') =>
+const theme = (id: string) => compileStyle(presetById(id)!.spec, id)
+const run = (md: string, s: Partial<DocSettings> = {}, styleId = 'book') =>
   layout({
     blocks: parseMarkdown(md),
-    theme: getTheme(themeId),
-    settings: { ...DEFAULT_SETTINGS, themeId, ...s },
+    theme: theme(styleId),
+    settings: { ...DEFAULT_SETTINGS, styleId, style: presetById(styleId)!.spec, ...s },
     measure: fakeMeasurer(),
     image: () => ({ width: 800, height: 600 }),
   })
@@ -59,7 +61,7 @@ describe('layout', () => {
   it('shrinks an image that is taller than a card', () => {
     const pages = layout({
       blocks: parseMarkdown('![](x.png)'),
-      theme: getTheme('plain'),
+      theme: theme('book'),
       settings: { ...DEFAULT_SETTINGS, mode: 'cards', cover: false },
       measure: fakeMeasurer(),
       image: () => ({ width: 400, height: 4000 }),
@@ -68,9 +70,9 @@ describe('layout', () => {
     expect(img.k === 'image' && img.y + img.h).toBeLessThanOrEqual(pages[0].contentBottom + 1)
   })
 
-  it('lays out every theme without throwing', () => {
+  it('lays out every built-in style without throwing', () => {
     const md = '# 标题 Title\n\n首段文字 with **bold** *em* ==mark== `code`\n\n> 引用\n\n- a\n- [x] b\n\n1. c\n\n---\n\n```\ncode\n```\n\n![](a.png)'
-    for (const t of THEMES) {
+    for (const t of PRESETS) {
       expect(run(md, { mode: 'long' }, t.id)[0].ops.length).toBeGreaterThan(10)
       expect(run(md, { mode: 'cards' }, t.id).length).toBeGreaterThan(0)
     }

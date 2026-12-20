@@ -14,7 +14,6 @@ const SCALES = [1, 2, 3]
 export function ExportPanel({ comp, onClose }: { comp: Composition; onClose: () => void }) {
   const t = useT()
   const doc = useDocs((s) => s.doc)!
-  const snapshot = useDocs((s) => s.snapshot)
   const toast = useToast((s) => s.show)
   const [format, setFormat] = useState<ExportFormat>(() => (localStorage.getItem('lc.format') as ExportFormat) || 'png')
   const [scale, setScale] = useState(() => Number(localStorage.getItem('lc.scale')) || 2)
@@ -36,7 +35,6 @@ export function ExportPanel({ comp, onClose }: { comp: Composition; onClose: () 
       const r = await exportComposition(comp, { format, scale, title: doc.title }, setProgress)
       if (r.scale < scale) toast(t('imageTooBig', { s: r.scale.toFixed(1) }))
       setFiles(r.files)
-      void snapshot('export')
     } catch (e) {
       toast(t('failed', { msg: (e as Error).message }))
     } finally {
@@ -59,6 +57,17 @@ export function ExportPanel({ comp, onClose }: { comp: Composition; onClose: () 
   }
 
   const canShare = files ? canShareFiles(files) : false
+  const canCopy = !!files && files.length === 1 && files[0].type === 'image/png' && typeof ClipboardItem !== 'undefined' && !!navigator.clipboard?.write
+
+  const copy = async () => {
+    if (!files) return
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': files[0] })])
+      toast(t('copied'))
+    } catch (e) {
+      toast(t('failed', { msg: (e as Error).message }))
+    }
+  }
 
   return (
     <Panel
@@ -67,6 +76,11 @@ export function ExportPanel({ comp, onClose }: { comp: Composition; onClose: () 
       footer={
         files ? (
           <div className="result" style={{ flex: 1 }}>
+            {canCopy && !canShare && (
+              <button className="btn accent" onClick={copy}>
+                <Icon.copy /> {t('copyImage')}
+              </button>
+            )}
             {canShare && (
               <button className="btn accent" onClick={share}>
                 <Icon.share /> {t('share')}

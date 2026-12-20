@@ -10,37 +10,39 @@ export interface Doc {
   updatedAt: number
 }
 
-export interface Version {
-  id: string
-  docId: string
-  title: string
-  content: string
-  settings: DocSettings
-  createdAt: number
-  reason: 'auto' | 'manual' | 'export' | 'restore'
-}
-
 export interface StoredImage {
   id: string
   blob: Blob
   createdAt: number
 }
 
+export interface StoredFont {
+  id: string
+  name: string
+  blob: Blob
+  createdAt: number
+}
+
 interface Schema extends DBSchema {
   docs: { key: string; value: Doc; indexes: { updatedAt: number } }
-  versions: { key: string; value: Version; indexes: { docId: string } }
   images: { key: string; value: StoredImage }
+  fonts: { key: string; value: StoredFont }
 }
 
 let dbp: Promise<IDBPDatabase<Schema>> | null = null
 
 function db() {
   if (!dbp) {
-    dbp = openDB<Schema>('longcard', 1, {
-      upgrade(d) {
-        d.createObjectStore('docs', { keyPath: 'id' }).createIndex('updatedAt', 'updatedAt')
-        d.createObjectStore('versions', { keyPath: 'id' }).createIndex('docId', 'docId')
-        d.createObjectStore('images', { keyPath: 'id' })
+    dbp = openDB<Schema>('longcard', 2, {
+      upgrade(d, old) {
+        if (old < 1) {
+          d.createObjectStore('docs', { keyPath: 'id' }).createIndex('updatedAt', 'updatedAt')
+          d.createObjectStore('images', { keyPath: 'id' })
+        }
+        // version history is gone: autosave and undo cover it
+        const names = d.objectStoreNames as unknown as DOMStringList
+        if (names.contains('versions')) d.deleteObjectStore('versions' as never)
+        if (!names.contains('fonts')) d.createObjectStore('fonts', { keyPath: 'id' })
       },
     })
   }
@@ -63,28 +65,7 @@ export async function putDoc(doc: Doc) {
 }
 
 export async function deleteDoc(id: string) {
-  const d = await db()
-  const tx = d.transaction(['docs', 'versions'], 'readwrite')
-  await tx.objectStore('docs').delete(id)
-  const vs = tx.objectStore('versions')
-  for (const key of await vs.index('docId').getAllKeys(id)) await vs.delete(key)
-  await tx.done
-}
-
-export async function listVersions(docId: string): Promise<Version[]> {
-  const all = await (await db()).getAllFromIndex('versions', 'docId', docId)
-  return all.sort((a, b) => b.createdAt - a.createdAt)
-}
-
-const KEEP_VERSIONS = 40
-
-export async function addVersion(v: Version) {
-  const d = await db()
-  await d.put('versions', v)
-  const all = await listVersions(v.docId)
-  // keep manual saves longer than automatic ones
-  const autos = all.filter((x) => x.reason !== 'manual')
-  for (const old of autos.slice(KEEP_VERSIONS)) await d.delete('versions', old.id)
+  await (await db()).delete('docs', id)
 }
 
 export async function putImage(blob: Blob): Promise<string> {
@@ -95,4 +76,16 @@ export async function putImage(blob: Blob): Promise<string> {
 
 export async function getImageBlob(id: string): Promise<Blob | undefined> {
   return (await (await db()).get('images', id))?.blob
+}
+
+export async function listFonts(): Promise<StoredFont[]> {
+  return (await db()).getAll('fonts')
+}
+
+export async function putFont(f: StoredFont) {
+  await (await db()).put('fonts', f)
+}
+
+export async function deleteFont(id: string) {
+  await (await db()).delete('fonts', id)
 }

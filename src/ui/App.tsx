@@ -1,19 +1,16 @@
 import { useEffect, useState } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
-import type { Ratio } from '../engine/types'
 import { useLang, useT } from '../i18n'
-import { getTheme } from '../themes'
 import { useDocs } from '../store/docs'
+import { useStyles } from '../store/styles'
+import { AdjustPanel } from './AdjustPanel'
+import { DocMenu } from './DocMenu'
 import { Editor } from './Editor'
 import { ExportPanel } from './ExportPanel'
 import { useApplyScheme, useComposition, useElementWidth, useMedia, useToast } from './hooks'
 import { Icon } from './icons'
-import { Library, Swatch } from './Library'
 import { Preview } from './Preview'
-import { RATIOS, SettingsPanel } from './SettingsPanel'
-import { StylePicker } from './StylePicker'
-
-type PanelId = 'style' | 'settings' | 'library' | 'export' | null
+import { QuickBar, StyleStrip } from './StyleStrip'
 
 function Pwa() {
   const t = useT()
@@ -52,50 +49,52 @@ function ToastView() {
   )
 }
 
+function history(cmd: 'undo' | 'redo') {
+  const ta = document.querySelector<HTMLElement>('.rich')
+  if (!ta) return
+  ta.focus()
+  document.execCommand(cmd)
+}
+
 function Workspace() {
   const t = useT()
-  const lang = useLang((s) => s.lang)
   const doc = useDocs((s) => s.doc)!
-  const dirty = useDocs((s) => s.dirty)
-  const setSettings = useDocs((s) => s.setSettings)
   const narrow = useMedia('(max-width: 860px)')
   const [tab, setTab] = useState<'write' | 'preview'>('write')
-  const [panel, setPanel] = useState<PanelId>(null)
+  const [adjust, setAdjust] = useState(() => !narrow && localStorage.getItem('lc.adjust') === '1')
+  const [exporting, setExporting] = useState(false)
   const { comp, busy } = useComposition(doc.content, doc.settings, doc.id, doc.createdAt)
   const [stageRef, stageW] = useElementWidth<HTMLDivElement>()
-  const theme = getTheme(doc.settings.themeId)
   const s = doc.settings
-  const close = () => setPanel(null)
 
-  // ⌘E opens export from anywhere
+  const toggleAdjust = () => {
+    const v = !adjust
+    setAdjust(v)
+    if (!narrow) localStorage.setItem('lc.adjust', v ? '1' : '0')
+  }
+
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'e') {
         e.preventDefault()
-        setPanel('export')
+        setExporting(true)
       }
     }
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
   }, [])
 
-  const pageInfo = comp
-    ? s.mode === 'long'
-      ? `1080 × ${comp.pages[0].height}`
-      : t('pages', { n: comp.pages.length })
-    : ''
+  const meta = comp ? (s.mode === 'long' ? `1080 × ${comp.pages[0].height}` : t('pages', { n: comp.pages.length })) : ''
 
   return (
     <div className="app">
       <header className="top">
         <div className="brand">
           <span className="seal" />
-          Longcard
+          <span className="hide-narrow">Longcard</span>
         </div>
-        <div className="doc-title">
-          <span className={'save-dot' + (dirty ? ' dirty' : '')} title={dirty ? '…' : t('saved')} />
-          <b>{doc.title || t('untitled')}</b>
-        </div>
+        <DocMenu />
+        <span className="spacer" />
         <div className="seg mobile-tabs">
           <button aria-pressed={tab === 'write'} onClick={() => setTab('write')}>
             {t('write')}
@@ -104,60 +103,44 @@ function Workspace() {
             {t('preview')}
           </button>
         </div>
-        <button className="btn ghost icon" onClick={() => setPanel('library')} aria-label={t('library')} title={t('library')}>
-          <Icon.library />
+        <button className="btn ghost icon hide-narrow" onClick={() => history('undo')} aria-label={t('undo')} title={t('undo')}>
+          <Icon.undo />
         </button>
-        <button className="btn primary" onClick={() => setPanel('export')} disabled={!comp}>
+        <button className="btn ghost icon hide-narrow" onClick={() => history('redo')} aria-label={t('redo')} title={t('redo')}>
+          <Icon.redo />
+        </button>
+        <button className="btn primary" onClick={() => setExporting(true)} disabled={!comp}>
           <Icon.export />
           <span className="hide-narrow">{t('export')}</span>
         </button>
       </header>
 
-      <main className="work" data-tab={tab}>
+      <main className="work" data-tab={tab} data-adjust={adjust && !narrow ? '1' : '0'}>
         <section className="pane editor-pane" aria-label={t('write')}>
           <Editor />
         </section>
 
         <section className="pane stage" aria-label={t('preview')}>
-          <div className="stage-bar">
-            <div className="seg">
-              <button aria-pressed={s.mode === 'long'} onClick={() => setSettings({ mode: 'long' })}>
-                {t('long')}
-              </button>
-              <button aria-pressed={s.mode === 'cards'} onClick={() => setSettings({ mode: 'cards' })}>
-                {t('cards')}
-              </button>
-            </div>
-            {s.mode === 'cards' && (
-              <div className="seg">
-                {RATIOS.map((r) => (
-                  <button key={r} aria-pressed={s.ratio === r} onClick={() => setSettings({ ratio: r as Ratio })}>
-                    {r}
-                  </button>
-                ))}
-              </div>
-            )}
-            <button className="style-chip" onClick={() => setPanel('style')}>
-              <Swatch themeId={theme.id} />
-              {theme.name[lang]}
-            </button>
-            <button className="btn icon" onClick={() => setPanel('settings')} aria-label={t('settings')} title={t('settings')}>
-              <Icon.settings />
-            </button>
-            <span className="spacer" />
-            {!narrow && <span className="meta">{pageInfo}</span>}
+          <div className="stage-tools">
+            <StyleStrip />
+            <QuickBar onMore={toggleAdjust} moreOn={adjust} />
           </div>
           <div className={'busy' + (busy ? ' on' : '')}>{t('rendering')}</div>
           <div className="scroller" ref={stageRef}>
-            {comp && stageW > 0 && <Preview comp={comp} width={stageW - (narrow ? 28 : 64)} />}
+            {comp && stageW > 0 && <Preview comp={comp} width={stageW} />}
+            {comp && <p className="meta out-size">{meta}</p>}
           </div>
         </section>
+
+        {adjust && (
+          <>
+            {narrow && <div className="scrim" onClick={toggleAdjust} />}
+            <AdjustPanel onClose={toggleAdjust} />
+          </>
+        )}
       </main>
 
-      {panel === 'style' && <StylePicker onClose={close} />}
-      {panel === 'settings' && <SettingsPanel onClose={close} />}
-      {panel === 'library' && <Library onClose={close} />}
-      {panel === 'export' && comp && <ExportPanel comp={comp} onClose={close} />}
+      {exporting && comp && <ExportPanel comp={comp} onClose={() => setExporting(false)} />}
     </div>
   )
 }
@@ -166,17 +149,20 @@ export function App() {
   const ready = useDocs((s) => s.ready)
   const doc = useDocs((s) => s.doc)
   const init = useDocs((s) => s.init)
+  const loadFonts = useStyles((s) => s.loadFonts)
+  const fontsReady = useStyles((s) => s.fontsReady)
   const lang = useLang((s) => s.lang)
   useApplyScheme()
   useEffect(() => {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en'
   }, [lang])
   useEffect(() => {
-    void init(lang)
+    // uploaded fonts must be registered before the first layout uses them
+    void loadFonts().then(() => init(lang))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      {ready && doc ? <Workspace /> : null}
+      {ready && fontsReady && doc ? <Workspace /> : null}
       <ToastView />
       <Pwa />
     </>

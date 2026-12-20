@@ -1,0 +1,511 @@
+import { fontString } from '../engine/fonts'
+import { dotGrid, fibres, grain, hexA, rng, squiggle, tape } from '../themes/kit'
+import type { FontSpec, HeadingStyle, Theme } from '../themes/types'
+import { FONT_CHOICES, UNIT as U, type FontKey, type StyleSpec } from './spec'
+
+/** Family list for a font choice; uploaded fonts fall back to the bundled sans. */
+export function familyOf(key: FontKey): string[] {
+  if (key.startsWith('custom:')) return [customFamily(key.slice(7)), 'Noto Sans SC']
+  return FONT_CHOICES.find((f) => f.key === key)?.family ?? ['Noto Sans SC']
+}
+export const customFamily = (id: string) => `LC User ${id}`
+
+function luminance(hex: string) {
+  const n = parseInt(hex.slice(1), 16)
+  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const s = v / 255
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+}
+export const isDark = (hex: string) => luminance(hex) < 0.25
+
+const CN_NUM = '一二三四五六七八九十'
+const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
+const pad2 = (n: number) => (n < 10 ? '0' + n : String(n))
+
+const cache = new Map<string, Theme>()
+
+export function compileStyle(spec: StyleSpec, id = 'custom'): Theme {
+  const key = id + JSON.stringify(spec)
+  const hit = cache.get(key)
+  if (hit) return hit
+  const t = build(spec, id)
+  if (cache.size > 60) cache.clear()
+  cache.set(key, t)
+  return t
+}
+
+function build(S: StyleSpec, id: string): Theme {
+  const C = S.colors
+  const D = S.detail
+  const z = S.size
+  const dark = isDark(C.bg)
+  const hf: FontSpec = { family: familyOf(S.fonts.heading), weight: D.headingBold ? 700 : 400 }
+  const bf: FontSpec = { family: familyOf(S.fonts.body), weight: 400 }
+  const body = z.body * U
+  const center = D.titleAlign === 'center'
+  const tint = (a: number) => hexA(C.accent, a)
+  const faint = dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.045)'
+
+  // ── title (first heading of a long image) ──
+  const hero = D.titleDeco === 'hero'
+  const titleColor = D.titleDeco === 'stamp' || hero ? C.bg : C.heading
+  const h1: HeadingStyle = {
+    font: { ...hf, weight: D.headingBold ? 900 : 400 },
+    size: z.title * U,
+    lineHeight: 1.32,
+    color: titleColor,
+    align: D.titleAlign,
+    before: hero ? 14 * U : 6 * U,
+    after:
+      (D.meta ? 10 * U : z.titleGap * U) +
+      (['rule', 'underline', 'ornament'].includes(D.titleDeco) ? 16 * U : 0) +
+      (D.titleDeco === 'box' || D.titleDeco === 'stamp' ? 8 * U : 0) +
+      (hero ? 26 * U : 0),
+    paint(ctx, b) {
+      const lw = Math.max(...b.lineWidths)
+      const lx = b.align === 'center' ? (b.w - lw) / 2 : 0
+      const r = rng(b.index * 31 + 7)
+      switch (D.titleDeco) {
+        case 'hero': {
+          // a full-width colour block from the top of the page down past the title
+          ctx.fillStyle = C.accent
+          ctx.fillRect(-z.padX * U - 2, b.first ? -400 * U : -18 * U, 1080 + 4, (b.first ? 400 * U : 18 * U) + b.h + 22 * U)
+          b.redraw(ctx, 0, 0, C.bg)
+          break
+        }
+        case 'rule': {
+          const w = 24 * U
+          ctx.fillStyle = C.accent
+          ctx.fillRect(b.align === 'center' ? (b.w - w) / 2 : 0, b.h + 10 * U, w, 1.2 * U)
+          break
+        }
+        case 'underline':
+          ctx.fillStyle = hexA(C.heading, 0.5)
+          ctx.fillRect(0, b.h + 10 * U, b.w, 0.6 * U)
+          break
+        case 'bar':
+          ctx.fillStyle = C.accent
+          ctx.fillRect(b.align === 'center' ? b.w / 2 - 14 * U : 0, -12 * U, 28 * U, 2.4 * U)
+          break
+        case 'box':
+          ctx.strokeStyle = C.heading
+          ctx.lineWidth = 0.8 * U
+          ctx.strokeRect(lx - 10 * U, -6 * U, lw + 20 * U, b.h + 12 * U)
+          break
+        case 'stamp':
+          ctx.fillStyle = C.accent
+          ctx.beginPath()
+          ctx.roundRect(lx - 10 * U, -5 * U, lw + 20 * U, b.h + 10 * U, 2 * U)
+          ctx.fill()
+          b.redraw(ctx, 0, 0, C.bg)
+          break
+        case 'tape':
+          tape(ctx, lx + 18 * U, 2 * U, 44 * U, 11 * U, -0.12 + r() * 0.06, tint(0.45), b.index, hexA('#FFFFFF', 0.35))
+          break
+        case 'ornament': {
+          const cy = b.h + 14 * U
+          const cx = b.align === 'center' ? b.w / 2 : 22 * U
+          ctx.fillStyle = C.accent
+          ctx.save()
+          ctx.translate(cx, cy)
+          ctx.rotate(Math.PI / 4)
+          ctx.fillRect(-2 * U, -2 * U, 4 * U, 4 * U)
+          ctx.restore()
+          ctx.fillStyle = hexA(C.heading, 0.45)
+          ctx.fillRect(cx - 50 * U, cy - 0.3 * U, 40 * U, 0.6 * U)
+          ctx.fillRect(cx + 10 * U, cy - 0.3 * U, 40 * U, 0.6 * U)
+          break
+        }
+      }
+    },
+  }
+
+  // ── section headings ──
+  const h2Indent = D.h2 === 'bar' ? 10 * U : 0
+  const h2: HeadingStyle = {
+    font: hf,
+    size: z.h2 * U,
+    lineHeight: 1.45,
+    color: D.h2 === 'accent' ? C.accent : D.h2 === 'label' ? C.bg : C.heading,
+    align: D.h2 === 'center' || D.layout === 'quote' ? 'center' : 'left',
+    before: Math.max(z.para * 2, 26) * U + (D.h2 === 'number' || D.h2 === 'rule' ? 12 * U : 0),
+    after: Math.max(z.para * 0.7, 8) * U + (D.h2 === 'underline' || D.h2 === 'squiggle' ? 6 * U : 0),
+    paint(ctx, b) {
+      const lw = b.lineWidths[0]
+      switch (D.h2) {
+        case 'bar':
+          ctx.fillStyle = C.accent
+          ctx.fillRect(-h2Indent, b.lineHeight * 0.2, 3 * U, b.h - b.lineHeight * 0.4)
+          break
+        case 'rule':
+          ctx.fillStyle = hexA(C.heading, 0.8)
+          ctx.fillRect(0, -10 * U, b.w, 0.6 * U)
+          break
+        case 'label':
+          ctx.fillStyle = C.accent
+          b.lineWidths.forEach((w, i) => ctx.fillRect(-5 * U, i * b.lineHeight + b.lineHeight * 0.1, w + 10 * U, b.lineHeight * 0.82))
+          b.redraw(ctx, 0, 0, C.bg)
+          break
+        case 'number':
+          ctx.fillStyle = C.accent
+          ctx.font = fontString({ family: ['Fraunces', ...familyOf(S.fonts.heading)], weight: 700 }, 11 * U)
+          ctx.textAlign = 'left'
+          ctx.fillText(pad2(b.index), 0, -6 * U)
+          ctx.fillRect(22 * U, -9.5 * U, 16 * U, 0.6 * U)
+          break
+        case 'underline':
+          ctx.fillStyle = tint(0.35)
+          ctx.fillRect(-1 * U, b.h - b.lineHeight * 0.32, lw + 2 * U, b.lineHeight * 0.22)
+          break
+        case 'squiggle':
+          squiggle(ctx, 0, b.h + 3 * U, Math.min(lw, b.w), 1.4 * U, 9 * U, C.accent, 0.9 * U)
+          break
+      }
+    },
+  }
+  if (D.h2 === 'label') h2.after += 4 * U
+
+  const h3: HeadingStyle = {
+    font: hf,
+    size: (z.body + 1.5) * U,
+    lineHeight: 1.6,
+    color: C.accent,
+    before: Math.max(z.para * 1.4, 18) * U,
+    after: Math.max(z.para * 0.4, 4) * U,
+  }
+
+  // ── quote ──
+  const quoteIndent = { bar: 16, block: 18, marks: 30, corner: 22, plain: 22, note: 18, frame: 18 }[D.quote] * U
+  const quote: Theme['quote'] = {
+    indent: quoteIndent,
+    space: { bar: 2, block: 8, marks: 10, corner: 6, plain: 2, note: 12, frame: 10 }[D.quote] * U,
+    color: D.quote === 'plain' ? C.muted : C.text,
+    font: D.quote === 'note' || D.quote === 'marks' ? { family: familyOf('kai'), weight: 400 } : undefined,
+    paint(ctx, _x, _y, w, h) {
+      const p = 8 * U
+      switch (D.quote) {
+        case 'bar':
+          ctx.fillStyle = C.accent
+          ctx.fillRect(0, 2 * U, 1.2 * U, h - 4 * U)
+          break
+        case 'block':
+          ctx.fillStyle = faint
+          ctx.beginPath()
+          ctx.roundRect(0, -p, w, h + p * 2, 3 * U)
+          ctx.fill()
+          break
+        case 'marks':
+          ctx.fillStyle = C.accent
+          ctx.font = fontString({ family: ['Fraunces', 'Noto Serif SC'], weight: 900 }, 40 * U)
+          ctx.fillText('“', 0, 26 * U)
+          break
+        case 'corner':
+          ctx.fillStyle = C.accent
+          ctx.font = fontString(hf, 18 * U)
+          ctx.textAlign = 'left'
+          ctx.fillText('「', 0, 16 * U)
+          ctx.textAlign = 'right'
+          ctx.fillText('」', w, h + 2 * U)
+          break
+        case 'note': {
+          ctx.save()
+          ctx.translate(w / 2, h / 2)
+          ctx.rotate(-0.006)
+          ctx.fillStyle = dark ? 'rgba(255,236,160,0.12)' : '#FFF3B8'
+          ctx.shadowColor = 'rgba(60,40,0,0.18)'
+          ctx.shadowBlur = 8 * U
+          ctx.shadowOffsetY = 3 * U
+          ctx.fillRect(-w / 2, -h / 2 - p, w, h + p * 2)
+          ctx.restore()
+          break
+        }
+        case 'frame':
+          ctx.strokeStyle = hexA(C.heading, 0.35)
+          ctx.lineWidth = 0.6 * U
+          ctx.strokeRect(0, -p, w, h + p * 2)
+          break
+      }
+    },
+  }
+
+  // ── divider ──
+  const hr: Theme['hr'] = {
+    height: (D.hr === 'stars' || D.hr === 'ornament' ? 16 : 10) * U,
+    paint(ctx, _x, cy, w) {
+      const m = hexA(C.heading, 0.4)
+      switch (D.hr) {
+        case 'line':
+          ctx.fillStyle = m
+          ctx.fillRect(0, cy - 0.3 * U, w, 0.6 * U)
+          break
+        case 'short':
+          ctx.fillStyle = C.accent
+          ctx.fillRect(w / 2 - 12 * U, cy - 0.6 * U, 24 * U, 1.2 * U)
+          break
+        case 'dots':
+          ctx.fillStyle = C.accent
+          for (let i = -1; i <= 1; i++) {
+            ctx.beginPath()
+            ctx.arc(w / 2 + i * 10 * U, cy, 1.3 * U, 0, Math.PI * 2)
+            ctx.fill()
+          }
+          break
+        case 'stars':
+          ctx.fillStyle = C.accent
+          ctx.font = fontString({ family: ['Noto Serif SC'], weight: 700 }, 14 * U)
+          ctx.textAlign = 'center'
+          ctx.fillText('*　*　*', w / 2, cy + 6 * U)
+          break
+        case 'ornament':
+          ctx.fillStyle = C.accent
+          ctx.save()
+          ctx.translate(w / 2, cy)
+          ctx.rotate(Math.PI / 4)
+          ctx.fillRect(-1.8 * U, -1.8 * U, 3.6 * U, 3.6 * U)
+          ctx.restore()
+          ctx.fillStyle = m
+          ctx.fillRect(w / 2 - 46 * U, cy - 0.3 * U, 36 * U, 0.6 * U)
+          ctx.fillRect(w / 2 + 10 * U, cy - 0.3 * U, 36 * U, 0.6 * U)
+          break
+        case 'wave':
+          squiggle(ctx, w / 2 - 30 * U, cy, 60 * U, 1.6 * U, 10 * U, C.accent, 0.9 * U)
+          break
+        case 'double':
+          ctx.fillStyle = m
+          ctx.fillRect(0, cy - 1.6 * U, w, 0.5 * U)
+          ctx.fillRect(0, cy + 1.1 * U, w, 0.5 * U)
+          break
+      }
+    },
+  }
+
+  // ── list ──
+  const list: Theme['list'] = {
+    indent: 18 * U,
+    color: D.list === 'dash' || D.list === 'dot' ? C.muted : C.accent,
+    font: D.list === 'number' ? { family: ['Fraunces', ...familyOf(S.fonts.body)], weight: 700 } : { ...bf, weight: 700 },
+    marker(ordered, i, depth) {
+      if (D.list === 'cn') return ordered ? (CN_NUM[i - 1] ?? String(i)) + '、' : '·'
+      if (D.list === 'circle') return ordered ? CIRCLED[i - 1] ?? `${i}.` : depth ? '·' : '○'
+      if (ordered) return D.list === 'number' ? pad2(i) : `${i}.`
+      if (depth) return '·'
+      return { dot: '•', dash: '—', number: '—', square: '▪' }[D.list] ?? '•'
+    },
+    task(ctx, cx, cy, s, done) {
+      ctx.strokeStyle = done ? C.accent : C.muted
+      ctx.lineWidth = 0.7 * U
+      ctx.beginPath()
+      ctx.roundRect(cx - s / 2, cy - s / 2, s, s, 1.2 * U)
+      ctx.stroke()
+      if (done) {
+        ctx.strokeStyle = C.accent
+        ctx.lineWidth = 1.1 * U
+        ctx.beginPath()
+        ctx.moveTo(cx - s * 0.28, cy)
+        ctx.lineTo(cx - s * 0.06, cy + s * 0.22)
+        ctx.lineTo(cx + s * 0.3, cy - s * 0.24)
+        ctx.stroke()
+      }
+    },
+  }
+
+  // ── paper ──
+  const lineAdv = body * z.line
+  const background: Theme['background'] = (ctx, w, h, info) => {
+    ctx.fillStyle = C.bg
+    ctx.fillRect(0, 0, w, h)
+    const pad = info.mode === 'cards' ? cardPadding : padding
+    if (D.masthead !== 'none' && !info.page.cover) masthead(ctx, w, pad.x, info)
+    switch (D.paper) {
+      case 'dots':
+        dotGrid(ctx, w, h, 18 * U, 0.9 * U, hexA(C.muted, 0.35), (w % (18 * U)) / 2)
+        break
+      case 'grid': {
+        ctx.fillStyle = hexA(C.accent, 0.1)
+        const st = 18 * U
+        for (let x = (w % st) / 2; x < w; x += st) ctx.fillRect(x, 0, 0.5 * U, h)
+        for (let y = st; y < h; y += st) ctx.fillRect(0, y, w, 0.5 * U)
+        break
+      }
+      case 'ruled': {
+        // a rule under every written line, like handwriting on notebook paper
+        if (info.page.cover) break
+        ctx.fillStyle = hexA(C.accent, 0.22)
+        const x0 = pad.x * 0.55
+        const rw = w - pad.x * 1.1
+        const off = body * 0.34
+        let last = -Infinity
+        for (const op of info.page.ops) {
+          if (op.k !== 'text' || op.y - last < body * 0.9) continue
+          last = op.y
+          ctx.fillRect(x0, op.y + off, rw, 0.5 * U)
+        }
+        const start = last === -Infinity ? pad.top + lineAdv : last + off + lineAdv
+        for (let y = start; y < h - pad.bottom * 0.6; y += lineAdv) ctx.fillRect(x0, y, rw, 0.5 * U)
+        ctx.fillStyle = hexA('#D9534F', 0.35)
+        ctx.fillRect(x0 + 8 * U, 0, 0.5 * U, h)
+        break
+      }
+      case 'fibre':
+      case 'kraft':
+        fibres(ctx, w, h, info.scale, dark ? 'rgba(255,255,255,0.05)' : 'rgba(80,50,20,0.08)', 'rgba(255,255,255,0.12)', D.paper === 'kraft' ? 9 : 3)
+        break
+    }
+  }
+
+  function masthead(ctx: CanvasRenderingContext2D, w: number, x: number, info: Parameters<Theme['background']>[3]) {
+    const band = D.masthead === 'band'
+    const bh = 30 * U
+    const y = band ? 0 : 16 * U
+    const left = info.showSignature ? info.signature : ''
+    const right = info.date
+    ctx.font = fontString({ ...bf, weight: band ? 700 : 400 }, 10.5 * U)
+    if (band) {
+      ctx.fillStyle = C.accent
+      ctx.fillRect(0, 0, w, bh)
+    }
+    const base = band ? bh / 2 + 3.8 * U : y + 10 * U
+    ctx.fillStyle = band ? C.bg : C.muted
+    ctx.textAlign = 'left'
+    if (left) ctx.fillText(left, x, base)
+    ctx.textAlign = 'right'
+    if (right) ctx.fillText(right, w - x, base)
+    if (!band) {
+      ctx.fillStyle = hexA(C.heading, 0.7)
+      ctx.fillRect(x, base + 7 * U, w - x * 2, 0.6 * U)
+    }
+  }
+
+  const overlay: Theme['overlay'] = (ctx, w, h, info) => {
+    if (D.paper === 'grain' || D.paper === 'kraft' || D.paper === 'newsprint')
+      grain(ctx, w, h, info.scale, { alpha: D.paper === 'grain' ? 0.05 : 0.08, light: dark, seed: 5, coarse: D.paper === 'newsprint' ? 1.6 : 1 })
+    const f = 10 * U
+    switch (D.frame) {
+      case 'border':
+        ctx.strokeStyle = hexA(C.heading, 0.55)
+        ctx.lineWidth = 0.6 * U
+        ctx.strokeRect(f, f, w - f * 2, h - f * 2)
+        break
+      case 'double':
+        ctx.strokeStyle = hexA(C.heading, 0.55)
+        ctx.lineWidth = 0.5 * U
+        ctx.strokeRect(f, f, w - f * 2, h - f * 2)
+        ctx.strokeRect(f + 3 * U, f + 3 * U, w - f * 2 - 6 * U, h - f * 2 - 6 * U)
+        break
+      case 'inset':
+        ctx.fillStyle = C.accent
+        ctx.fillRect(0, 0, w, 4 * U)
+        ctx.fillRect(0, h - 4 * U, w, 4 * U)
+        break
+    }
+  }
+
+  const headRoom = D.masthead === 'none' ? 0 : 28 * U
+  const padding = { x: z.padX * U, top: z.padY * U + headRoom, bottom: Math.max(z.padY, 40) * U }
+  const cardPadding = { x: z.padX * U, top: Math.max(z.padY * 0.85, 30) * U + headRoom, bottom: Math.max(z.padY * 0.85, 40) * U }
+
+  // ── cover (cards) ──
+  const poster = D.cover === 'poster'
+  const cover: Theme['cover'] = {
+    title: {
+      font: { ...hf, weight: D.headingBold ? 900 : 400 },
+      size: Math.min(z.title * (poster ? 1.75 : 1.3), 62) * U,
+      lineHeight: 1.25,
+      color: C.heading,
+      align: D.titleAlign,
+    },
+    sub: { font: bf, size: (z.body + 0.5) * U, lineHeight: 1.75, color: C.muted, align: D.titleAlign },
+    valign: D.cover === 'bottom' ? 'bottom' : D.cover === 'top' || poster ? 'top' : 'center',
+    paint(ctx, w, h, info) {
+      if (D.layout === 'cover') return
+      const x = cardPadding.x
+      ctx.fillStyle = C.muted
+      ctx.font = fontString(bf, 11 * U)
+      ctx.textAlign = center && !poster ? 'center' : 'left'
+      const meta = [info.showSignature ? info.signature : '', info.date].filter(Boolean).join('  ·  ')
+      const my = D.cover === 'bottom' ? cardPadding.top + 4 * U : h - cardPadding.bottom + 10 * U
+      if (meta) ctx.fillText(meta, center && !poster ? w / 2 : x, my)
+      ctx.fillStyle = C.accent
+      if (poster) ctx.fillRect(0, h - 10 * U, w, 10 * U)
+      else if (D.cover === 'bottom') ctx.fillRect(x, h - cardPadding.bottom - 2 * U, 28 * U, 1.5 * U)
+      else if (D.cover === 'top') ctx.fillRect(x, cardPadding.top - 2 * U, 28 * U, 1.5 * U)
+
+    },
+  }
+
+  // ── page kinds ──
+  const isCover = D.layout === 'cover'
+  const isQuote = D.layout === 'quote'
+  const heroBlock: Theme['hero'] = isCover
+    ? {
+        color: C.accent,
+        title: C.bg,
+        rule: '#CDA956',
+        height: 1350,
+        inset: 32 * U,
+        kicker: { font: { ...bf, weight: 500 }, size: 11 * U, lineHeight: 1.4, color: hexA(C.bg, 0.72) },
+        meta: { font: bf, size: 13 * U, lineHeight: 1.6, color: hexA(C.bg, 0.8) },
+      }
+    : undefined
+  const quoteCard: Theme['quoteCard'] = isQuote
+    ? {
+        mark: { font: { family: ['Fraunces', ...familyOf(S.fonts.heading)], weight: 900 }, size: 150 * U, color: C.accent },
+        attribution: { font: bf, size: (z.body * 0.6) * U, lineHeight: 1.6, color: C.muted, align: 'center' },
+        source: { font: bf, size: 11.5 * U, lineHeight: 1.8, color: C.muted, align: 'center' },
+        rule: C.accent,
+        space: 56 * U,
+      }
+    : undefined
+
+  return {
+    id,
+    family: 'minimal',
+    hero: heroBlock,
+    quoteCard,
+    minAspect: isQuote ? 1.78 : undefined,
+    name: { zh: S.name, en: S.name },
+    blurb: { zh: '', en: '' },
+    swatch: [C.bg, C.text, C.accent],
+    ink: C.heading,
+    padding,
+    cardPadding,
+    body: isQuote
+      ? { font: bf, size: body, lineHeight: z.line, color: C.text, justify: false, align: 'center', paraGap: z.para * U, indent: 0 }
+      : { font: bf, size: body, lineHeight: z.line, color: C.text, justify: D.justify, paraGap: z.para * U, indent: D.indent ? 2 : 0 },
+    headings: { 1: h1, 2: h2, 3: h3 },
+    bold: { font: { ...bf, weight: 700 }, color: C.heading },
+    italic: { font: { family: familyOf('kai'), weight: 400 }, color: C.text },
+    mark: {
+      color: { band: tint(0.24), under: tint(0.55), box: tint(0.14), invert: C.accent }[D.mark],
+      kind: D.mark,
+      text: C.bg,
+    },
+    code: { font: { family: familyOf('mono'), weight: 400 }, color: C.text, bg: faint, inlineBg: faint, size: (z.body - 1.5) * U },
+    link: { color: C.accent },
+    quote,
+    list,
+    hr,
+    image: { radius: 3 * U },
+    dropCap: D.dropCap && !isQuote ? { font: { ...hf, weight: 900 }, color: C.accent, lines: 2 } : undefined,
+    meta: D.meta && !isCover && !isQuote
+      ? { font: bf, size: 11.5 * U, lineHeight: 1.6, color: C.muted, align: D.titleAlign, after: z.titleGap * U + (hero ? 6 * U : 0), timeOnly: D.masthead !== 'none' }
+      : undefined,
+    lead: D.lead
+      ? { font: { ...bf, weight: 400 }, size: (z.body + 2) * U, lineHeight: Math.min(z.line, 1.8), color: C.heading, justify: D.justify, align: D.titleAlign === 'center' ? 'left' : 'left' }
+      : undefined,
+    endMark: D.endMark === 'none' || isQuote ? undefined : { kind: D.endMark, color: D.endMark === 'square' ? C.accent : C.muted, font: bf },
+    cover,
+    background,
+    overlay,
+    footer: {
+      font: bf,
+      size: 10.5 * U,
+      color: C.muted,
+      layout: D.footer,
+      numberStyle: D.number,
+      hideMeta: D.masthead !== 'none' || D.meta || isCover || isQuote,
+    },
+  }
+}

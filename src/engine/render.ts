@@ -1,4 +1,4 @@
-import { getTheme } from '../themes'
+import { compileStyle } from '../style/compile'
 import type { PageInfo, Theme } from '../themes/types'
 import { ensureFonts } from './fonts'
 import { imageInfo, loadImages, type BlobResolver } from './images'
@@ -6,6 +6,8 @@ import { layout } from './layout'
 import { canvasMeasurer } from './measure'
 import { paintPage } from './paint'
 import { parseMarkdown, plainText } from './parse'
+import { autoHeadings } from './structure'
+import { tidyBlocks } from './tidy'
 import type { Block, DocSettings, Measurer, Page } from './types'
 
 let measurer: Measurer | null = null
@@ -26,6 +28,16 @@ export interface Composition {
   info: Omit<PageInfo, 'page' | 'scale'>
 }
 
+/**
+ * Plain text pasted without any marks: a short first line followed by a blank
+ * line is the title, as people expect from the original app.
+ */
+export function autoTitle(src: string) {
+  const m = /^\s*([^\n#>\-*+\d`!\[|][^\n]{0,39})\n\s*\n/.exec(src)
+  if (!m || /[。！？.!?，,]$/.test(m[1].trim())) return src
+  return src.replace(m[1], '# ' + m[1].trim())
+}
+
 export function formatDate(t: number) {
   const d = new Date(t)
   const p = (n: number) => String(n).padStart(2, '0')
@@ -42,13 +54,13 @@ export async function compose(
   settings: DocSettings,
   opts: { date: number; seed: number; resolveBlob: BlobResolver },
 ): Promise<Composition> {
-  const blocks = parseMarkdown(content)
-  const theme = getTheme(settings.themeId)
+  const blocks = autoHeadings(tidyBlocks(parseMarkdown(autoTitle(content))))
+  const theme = compileStyle(settings.style, settings.styleId)
   await Promise.all([
     ensureFonts(theme, plainText(blocks), settings.signature + settings.watermark),
     loadImages(imageSrcs(blocks), opts.resolveBlob),
   ])
-  const pages = layout({ blocks, theme, settings, measure: getMeasurer(), image: imageInfo })
+  const pages = layout({ blocks, theme, settings, measure: getMeasurer(), image: imageInfo, date: formatDate(opts.date) })
   return {
     pages,
     theme,
