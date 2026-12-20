@@ -5,7 +5,7 @@ import { Icon } from './icons'
 import { relTime } from './labels'
 
 /** The title in the header opens recent documents, like the original's dropdown. */
-export function DocMenu() {
+export function DocMenu({ compact }: { compact?: boolean }) {
   const t = useT()
   const lang = useLang((s) => s.lang)
   const { doc, docs, dirty, open, create, remove } = useDocs()
@@ -27,11 +27,17 @@ export function DocMenu() {
   if (!doc) return null
   return (
     <div className="doc-menu" ref={ref}>
-      <button className="doc-title" aria-expanded={on} onClick={() => setOn(!on)}>
-        <span className={'save-dot' + (dirty ? ' dirty' : '')} title={dirty ? '…' : t('saved')} />
-        <b>{doc.title || t('untitled')}</b>
-        <Icon.chevron />
-      </button>
+      {compact ? (
+        <button className="btn nav-btn icon" aria-expanded={on} aria-label={t('docs')} title={t('docs')} onClick={() => setOn(!on)}>
+          <Icon.docs />
+        </button>
+      ) : (
+        <button className="doc-title" aria-expanded={on} onClick={() => setOn(!on)}>
+          <span className={'save-dot' + (dirty ? ' dirty' : '')} title={dirty ? '…' : t('saved')} />
+          <b>{doc.title || t('untitled')}</b>
+          <Icon.chevron />
+        </button>
+      )}
       {on && (
         <div className="menu" role="menu">
           <button

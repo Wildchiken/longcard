@@ -113,6 +113,7 @@ function Swatch({ p, on, onClick, label }: { p: Palette; on: boolean; onClick: (
 
 type ToolTab = 'style' | 'color' | 'text' | 'output'
 const TABS: ToolTab[] = ['style', 'color', 'text', 'output']
+const TAB_ICON = { style: Icon.tStyle, color: Icon.tColor, text: Icon.tText, output: Icon.tFrame }
 
 /**
  * Everything people adjust in the preview: style, colours, text, output.
@@ -229,11 +230,15 @@ export function StageTools({ onMore, moreOn }: { onMore: () => void; moreOn: boo
       </button>
 
       <nav className="tool-tabs" aria-label={t('preview')}>
-        {TABS.map((k) => (
-          <button key={k} aria-pressed={tab === k} onClick={() => setTab(tab === k ? null : k)}>
-            {t(('tab' + k[0].toUpperCase() + k.slice(1)) as 'tabStyle')}
-          </button>
-        ))}
+        {TABS.map((k) => {
+          const I = TAB_ICON[k]
+          return (
+            <button key={k} aria-pressed={tab === k} onClick={() => setTab(tab === k ? null : k)}>
+              <I />
+              <span>{t(('tab' + k[0].toUpperCase() + k.slice(1)) as 'tabStyle')}</span>
+            </button>
+          )
+        })}
         <button className="tt-more" aria-pressed={moreOn} onClick={onMore}>
           <Icon.sliders />
           <span>{t('moreShort')}</span>

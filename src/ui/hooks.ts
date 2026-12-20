@@ -34,6 +34,9 @@ export function useComposition(content: string, settings: DocSettings, docId: st
   return { comp, busy }
 }
 
+/** Phones, upright or on their side. */
+export const PHONE = '(max-width: 600px), (max-width: 960px) and (max-height: 520px) and (orientation: landscape)'
+
 export function useMedia(query: string) {
   const [m, setM] = useState(() => window.matchMedia(query).matches)
   useEffect(() => {
