@@ -156,7 +156,7 @@ export function QuickBar({ onMore, moreOn }: { onMore: () => void; moreOn: boole
           ))}
         </div>
       )}
-      <div className="seg">
+      <div className="seg q-mode">
         <button aria-pressed={s.mode === 'long'} onClick={() => setSettings({ mode: 'long' })}>
           {t('long')}
         </button>
@@ -165,7 +165,7 @@ export function QuickBar({ onMore, moreOn }: { onMore: () => void; moreOn: boole
         </button>
       </div>
       {s.mode === 'cards' && (
-        <div className="seg" aria-label={t('ratio')}>
+        <div className="seg q-mode" aria-label={t('ratio')}>
           {(['3:4', '4:5', '1:1', '9:16'] as const).map((r) => (
             <button key={r} aria-pressed={s.ratio === r} onClick={() => setSettings({ ratio: r })}>
               {r}

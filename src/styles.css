@@ -1434,7 +1434,8 @@ select.input {
     border-top: 1px solid var(--line);
     border-radius: 18px 18px 0 0;
     box-shadow: var(--shadow);
-    z-index: 25;
+    /* above the scrim (40), or every tap on the sheet closes it */
+    z-index: 45;
     animation: slide-up 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
@@ -1521,5 +1522,119 @@ select.input {
   }
   .tool-sep {
     margin: 0 2px;
+  }
+}
+
+/* ── phones: a short dock, so the picture keeps most of the screen ── */
+@media (max-width: 860px) {
+  .stage-tools {
+    padding: 8px 0 calc(6px + var(--safe-b));
+    gap: 6px;
+  }
+  .strip-row {
+    gap: 10px;
+    padding: 2px 14px 2px;
+  }
+  .thumb {
+    width: 50px;
+    height: 65px;
+    border-radius: 5px;
+    outline-offset: 2px;
+  }
+  .style-card {
+    font-size: 11px;
+    gap: 3px;
+  }
+  /* quick settings stay on one line and scroll sideways; "more" stays put */
+  .quick {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 0 0 0 12px;
+    gap: 6px;
+  }
+  .quick::-webkit-scrollbar {
+    display: none;
+  }
+  .quick .more {
+    position: sticky;
+    right: 0;
+    flex: none;
+    margin-left: auto;
+    box-shadow: -14px 0 12px -4px var(--panel);
+    border-radius: 10px 0 0 10px;
+    border-right: 0;
+  }
+  .quick .q-group {
+    padding: 0;
+  }
+  /* long image / cards first: it is the one choice that must not scroll away */
+  .quick .q-mode {
+    order: -1;
+  }
+  .pal {
+    width: 28px;
+    height: 28px;
+  }
+  .seg button {
+    height: 28px;
+  }
+}
+
+/* very small phones */
+@media (max-width: 360px) {
+  .tool {
+    min-width: 28px;
+    padding: 0 2px;
+  }
+  .tool-sep {
+    margin: 0 1px;
+  }
+  .mobile-tabs button {
+    padding: 0 9px;
+  }
+}
+
+/* phones on their side: picture on the left, settings in a column on the right */
+@media (max-width: 960px) and (max-height: 520px) and (orientation: landscape) {
+  .stage {
+    flex-direction: row;
+  }
+  .stage .scroller {
+    order: 1;
+    padding-top: 14px;
+  }
+  .stage-tools {
+    order: 2;
+    width: 300px;
+    flex: none;
+    overflow-y: auto;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    padding: 12px 0 calc(12px + var(--safe-b));
+    gap: 10px;
+  }
+  .quick {
+    flex-wrap: wrap;
+    overflow: visible;
+    padding: 0 12px;
+  }
+  .quick .more {
+    position: static;
+    box-shadow: none;
+    border-radius: 10px;
+    border-right: 1px solid var(--line-2);
+  }
+  .adjust {
+    top: 0;
+    left: auto;
+    width: min(360px, 100vw);
+    max-height: none;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    border-radius: 0;
+  }
+  .rich {
+    padding-bottom: 30vh;
   }
 }
