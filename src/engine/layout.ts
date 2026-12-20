@@ -303,7 +303,8 @@ export function layout(input: LayoutInput): Page[] {
           if (T.meta && !metaDone && !inQuote) {
             metaDone = true
             const meta = scaled(T.meta, s)
-            const parts = [settings.showSignature ? settings.signature.trim() : '', settings.showDate ? input.date ?? '' : '', readingTime(input.blocks)]
+            const byline = T.meta.timeOnly ? [] : [settings.showSignature ? settings.signature.trim() : '', settings.showDate ? input.date ?? '' : '']
+            const parts = [...byline, readingTime(input.blocks)]
             const mst = makeStyler(meta, { rich: false })
             textBlock([{ text: parts.filter(Boolean).join('  ·  ') }], meta, { x, w, st: mst, mt: 0, mb: T.meta.after * s, keepAll: true, quote: 0 })
           }

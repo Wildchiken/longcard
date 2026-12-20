@@ -23,6 +23,15 @@ describe('breakLines', () => {
     expect(text([{ text: '一二三。四五' }], 30)).toEqual(['一二', '三。四', '五'])
   })
 
+  it('lets the blank half of a closing mark hang past the line end', () => {
+    expect(text([{ text: '一二三。四五' }], 35)).toEqual(['一二三。', '四五'])
+  })
+
+  it('pulls down a lone last character by narrowing only the last lines', () => {
+    // size 9.5: narrowing by about one character takes one off a line of four
+    expect(text([{ text: '一二三四五六七八九十甲乙丙' }], 40, { size: 9.5 })).toEqual(['一二三四', '五六七八', '九十甲', '乙丙'])
+  })
+
   it('never ends a line with an opening bracket', () => {
     expect(text([{ text: '一二「三四' }], 30)).toEqual(['一二', '「三四'])
   })

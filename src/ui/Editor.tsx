@@ -1,76 +1,89 @@
-import { useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { domToMd, mdToHtml, pastedText } from '../editor/md'
+import { autoTitle } from '../engine/render'
 import { useT } from '../i18n'
-import { putImage } from '../store/db'
+import { getImageBlob, putImage } from '../store/db'
 import { useDocs } from '../store/docs'
-import { Icon } from './icons'
 import { useToast } from './hooks'
+import { Icon } from './icons'
 
-/** Replace the selection keeping the browser's undo history when possible. */
-function insert(el: HTMLTextAreaElement, text: string, selectFrom?: number, selectTo?: number) {
-  el.focus()
-  const start = el.selectionStart
-  const ok = document.execCommand?.('insertText', false, text)
-  if (!ok) {
-    el.setRangeText(text, el.selectionStart, el.selectionEnd, 'end')
-    el.dispatchEvent(new Event('input', { bubbles: true }))
+// A formatted editor: headings look like headings, bold looks bold, and no
+// Markdown marks are ever shown. Every change goes through the browser's own
+// editing commands so ⌘Z keeps working; the document is read back as Markdown.
+
+const cmd = (name: string, value?: string) => document.execCommand(name, false, value)
+
+const imageUrls = new Map<string, string>()
+async function hydrate(root: HTMLElement) {
+  for (const img of Array.from(root.querySelectorAll<HTMLImageElement>('img[data-lc]'))) {
+    const id = img.dataset.lc!
+    if (!imageUrls.has(id)) {
+      const blob = await getImageBlob(id)
+      if (!blob) continue
+      imageUrls.set(id, URL.createObjectURL(blob))
+    }
+    if (img.getAttribute('src') !== imageUrls.get(id)) img.src = imageUrls.get(id)!
   }
-  if (selectFrom !== undefined) el.setSelectionRange(start + selectFrom, start + (selectTo ?? selectFrom))
 }
 
-function wrap(el: HTMLTextAreaElement, mark: string) {
-  const { selectionStart: s, selectionEnd: e, value } = el
-  const sel = value.slice(s, e)
-  if (sel.startsWith(mark) && sel.endsWith(mark) && sel.length >= mark.length * 2) {
-    insert(el, sel.slice(mark.length, sel.length - mark.length))
-    return
-  }
-  insert(el, mark + sel + mark, mark.length, mark.length + sel.length)
+const BLOCK_SEL = 'p,div:not(.rich),h1,h2,h3,li,pre'
+
+function blockOf(node: Node | null, root: HTMLElement): HTMLElement | null {
+  const el = node instanceof HTMLElement ? node : node?.parentElement
+  const b = el?.closest<HTMLElement>(BLOCK_SEL)
+  return b && root.contains(b) && b !== root ? b : null
 }
 
-function prefixLines(el: HTMLTextAreaElement, prefix: string) {
-  const { value } = el
-  const s = value.lastIndexOf('\n', el.selectionStart - 1) + 1
-  let e = value.indexOf('\n', el.selectionEnd)
-  if (e === -1) e = value.length
-  el.setSelectionRange(s, e)
-  const lines = value.slice(s, e).split('\n')
-  const all = lines.every((l) => l.startsWith(prefix))
-  const out = lines.map((l) => (all ? l.slice(prefix.length) : prefix + l.replace(/^(#{1,6} |> |- \[[ x]\] |- )/, ''))).join('\n')
-  insert(el, out)
+function selectionIn(root: HTMLElement) {
+  const sel = getSelection()
+  if (!sel || !sel.rangeCount) return null
+  const r = sel.getRangeAt(0)
+  return root.contains(r.commonAncestorContainer) ? r : null
 }
+
+function htmlOf(range: Range) {
+  const box = document.createElement('div')
+  box.append(range.cloneContents())
+  return box.innerHTML
+}
+
+const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 /**
- * Headings. With a selection inside a paragraph (a heading buried in running
- * text, like "……降临二如果我是一个人类……"), the selection is lifted out onto
- * its own line as a heading and the text around it stays as paragraphs.
+ * A heading buried in running text ("……降临二如果我是一个人类……"): select it
+ * and press H2, and it is lifted onto its own line with the text around it
+ * kept as paragraphs.
  */
-function heading(el: HTMLTextAreaElement, prefix: string) {
-  const { value, selectionStart: s, selectionEnd: e } = el
-  const ls = value.lastIndexOf('\n', s - 1) + 1
-  let le = value.indexOf('\n', e)
-  if (le === -1) le = value.length
-  const inside = e > s && !value.slice(s, e).includes('\n') && (s > ls || e < le)
-  if (!inside) return prefixLines(el, prefix)
-  const before = value.slice(ls, s).replace(/\s+$/, '')
-  // "二如果我是……" → "二、如果我是……": a section number needs its comma
-  const title = value
-    .slice(s, e)
+function lift(root: HTMLElement, tag: string): boolean {
+  const r = selectionIn(root)
+  if (!r || r.collapsed) return false
+  const block = blockOf(r.startContainer, root)
+  if (!block || block !== blockOf(r.endContainer, root) || !/^(P|DIV)$/.test(block.tagName)) return false
+  const head = document.createRange()
+  head.setStart(block, 0)
+  head.setEnd(r.startContainer, r.startOffset)
+  const tail = document.createRange()
+  tail.setStart(r.endContainer, r.endOffset)
+  tail.setEnd(block, block.childNodes.length)
+  if (!head.toString().trim() && !tail.toString().trim()) return false
+  const title = r
+    .toString()
     .trim()
     .replace(/[，,。：:；;]+$/, '')
     .replace(/^([一二三四五六七八九十]{1,2})(?=[\u4e00-\u9fff])(?![个件次种些点年月天位条只本张场段步层句类])/, '$1、')
-  const after = value.slice(e, le).replace(/^[，,。：:；;\s]+/, '')
-  const parts = [before, prefix + title, after].filter((x) => x.replace(/^#+ /, '').trim())
-  el.setSelectionRange(ls, le)
-  const text = parts.join('\n\n')
-  const at = (before ? before.length + 2 : 0) + prefix.length
-  insert(el, text, at, at + title.length)
-}
-
-function block(el: HTMLTextAreaElement, text: string) {
-  const { value, selectionStart: s } = el
-  const before = value.slice(0, s)
-  const lead = before.length === 0 || before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n'
-  insert(el, `${lead}${text}\n\n`)
+  const before = htmlOf(head).replace(/(\s|&nbsp;|<br>)+$/, '')
+  const after = htmlOf(tail).replace(/^(\s|&nbsp;|<br>|[，,。：:；;])+/, '')
+  const all = document.createRange()
+  all.selectNodeContents(block)
+  const sel = getSelection()!
+  sel.removeAllRanges()
+  sel.addRange(all)
+  const tagName = tag.toLowerCase()
+  const parts = [before && `<p>${before}</p>`, `<${tagName}>${escapeHtml(title)}</${tagName}>`, after && `<p>${after}</p>`]
+  cmd('insertHTML', parts.filter(Boolean).join(''))
+  // browsers sometimes leave the replaced block empty
+  for (const p of Array.from(root.querySelectorAll('p,div:not(.rich)'))) if (!p.textContent && !p.querySelector('img,br')) p.remove()
+  return true
 }
 
 async function compress(file: File): Promise<Blob> {
@@ -86,49 +99,138 @@ async function compress(file: File): Promise<Blob> {
   return new Promise((res) => c.toBlob((b) => res(b ?? file), type, 0.9))
 }
 
+type State = { block: string; bold: boolean; mark: boolean }
+
 export function Editor() {
   const t = useT()
-  const ref = useRef<HTMLTextAreaElement>(null)
+  const ref = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const docId = useDocs((s) => s.doc?.id)
   const content = useDocs((s) => s.doc?.content ?? '')
   const setContent = useDocs((s) => s.setContent)
   const flush = useDocs((s) => s.flush)
   const toast = useToast((s) => s.show)
+  const shown = useRef<string | null>(null)
+  const frame = useRef(0)
+  const [state, setState] = useState<State>({ block: 'P', bold: false, mark: false })
 
-  const addImages = async (files: File[]) => {
+  // Load the document into the editor, but never while the change came from it.
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || content === shown.current) return
+    el.innerHTML = mdToHtml(content) || '<p><br></p>'
+    shown.current = content
+    void hydrate(el)
+  }, [docId, content])
+
+  const sync = () => {
+    clearTimeout(frame.current)
+    frame.current = window.setTimeout(() => {
+      const el = ref.current
+      if (!el) return
+      const md = domToMd(el)
+      shown.current = md
+      setContent(md)
+    }, 30)
+  }
+
+  useEffect(() => {
+    document.execCommand('defaultParagraphSeparator', false, 'p')
+    const onSel = () => {
+      const el = ref.current
+      const r = el && selectionIn(el)
+      if (!r) return
+      const node = r.startContainer instanceof HTMLElement ? r.startContainer : r.startContainer.parentElement
+      const b = node?.closest('h1,h2,h3,blockquote,ul,ol')
+      setState({
+        block: b && el.contains(b) ? b.tagName : 'P',
+        bold: document.queryCommandState('bold'),
+        mark: !!node?.closest('mark'),
+      })
+    }
+    document.addEventListener('selectionchange', onSel)
+    return () => document.removeEventListener('selectionchange', onSel)
+  }, [])
+
+  const run = (f: () => void) => {
     const el = ref.current
     if (!el) return
-    const parts: string[] = []
+    if (!selectionIn(el)) el.focus()
+    f()
+    sync()
+  }
+
+  const heading = (tag: 'H1' | 'H2' | 'H3') =>
+    run(() => {
+      if (lift(ref.current!, tag)) return
+      cmd('formatBlock', state.block === tag ? 'p' : tag.toLowerCase())
+    })
+
+  const quote = () =>
+    run(() => {
+      if (state.block === 'BLOCKQUOTE') {
+        cmd('outdent')
+        cmd('formatBlock', 'p') // outdent leaves bare text behind
+      } else cmd('formatBlock', 'blockquote')
+    })
+
+  const mark = () =>
+    run(() => {
+      const r = selectionIn(ref.current!)
+      if (!r) return
+      const node = r.startContainer instanceof HTMLElement ? r.startContainer : r.startContainer.parentElement
+      const m = node?.closest('mark')
+      if (m) {
+        const all = document.createRange()
+        all.selectNode(m)
+        getSelection()!.removeAllRanges()
+        getSelection()!.addRange(all)
+        cmd('insertHTML', m.innerHTML)
+      } else if (!r.collapsed) {
+        cmd('insertHTML', `<mark>${htmlOf(r)}</mark>`)
+      }
+    })
+
+  const addImages = async (files: File[]) => {
+    const html: string[] = []
     for (const f of files) {
       if (!f.type.startsWith('image/')) continue
       const id = await putImage(await compress(f))
-      parts.push(`![](lc:${id})`)
+      html.push(`<p><img data-lc="${id}" contenteditable="false"></p>`)
     }
-    if (parts.length) block(el, parts.join('\n\n'))
+    if (!html.length) return
+    run(() => cmd('insertHTML', html.join('')))
+    void hydrate(ref.current!)
   }
 
-  const tools: ({ key: string; label: string; icon?: () => React.ReactNode; text?: string; run: (el: HTMLTextAreaElement) => void } | null)[] = [
-    { key: 'h1', label: t('heading') + ' 1', text: 'H1', run: (el) => heading(el, '# ') },
-    { key: 'h2', label: t('heading') + ' 2', text: 'H2', run: (el) => heading(el, '## ') },
-    { key: 'h3', label: t('heading') + ' 3', text: 'H3', run: (el) => heading(el, '### ') },
+  const tools: ({ key: string; label: string; icon?: () => React.ReactNode; text?: string; on?: boolean; run: () => void } | null)[] = [
+    { key: 'h1', label: t('heading') + ' 1', text: 'H1', on: state.block === 'H1', run: () => heading('H1') },
+    { key: 'h2', label: t('heading') + ' 2', text: 'H2', on: state.block === 'H2', run: () => heading('H2') },
+    { key: 'h3', label: t('heading') + ' 3', text: 'H3', on: state.block === 'H3', run: () => heading('H3') },
     null,
-    { key: 'b', label: t('bold'), icon: Icon.bold, run: (el) => wrap(el, '**') },
-    { key: 'i', label: t('italic'), icon: Icon.italic, run: (el) => wrap(el, '*') },
-    { key: 'm', label: t('mark'), icon: Icon.mark, run: (el) => wrap(el, '==') },
+    { key: 'b', label: t('bold'), icon: Icon.bold, on: state.bold, run: () => run(() => cmd('bold')) },
+    { key: 'm', label: t('mark'), icon: Icon.mark, on: state.mark, run: mark },
     null,
-    { key: 'q', label: t('quote'), icon: Icon.quote, run: (el) => prefixLines(el, '> ') },
-    { key: 'l', label: t('list'), icon: Icon.list, run: (el) => prefixLines(el, '- ') },
-    { key: 't', label: t('todo'), icon: Icon.todo, run: (el) => prefixLines(el, '- [ ] ') },
+    { key: 'q', label: t('quote'), icon: Icon.quote, on: state.block === 'BLOCKQUOTE', run: quote },
+    { key: 'l', label: t('list'), icon: Icon.list, on: state.block === 'UL', run: () => run(() => cmd('insertUnorderedList')) },
     null,
-    { key: 'hr', label: t('divider'), icon: Icon.divider, run: (el) => block(el, '---') },
-    { key: 'pb', label: t('pageBreak'), icon: Icon.pagebreak, run: (el) => block(el, '+++') },
+    { key: 'hr', label: t('divider'), icon: Icon.divider, run: () => run(() => cmd('insertHorizontalRule')) },
     { key: 'img', label: t('imageInsert'), icon: Icon.image, run: () => fileRef.current?.click() },
+    {
+      key: 'pb',
+      label: t('pageBreak'),
+      icon: Icon.pagebreak,
+      run: () => run(() => cmd('insertHTML', '<hr data-break="1" contenteditable="false"><p><br></p>')),
+    },
   ]
 
-  const chars = content.replace(/\s/g, '').length
+  const chars = content.replace(/[\s#>*=`\-[\]()!\\]/g, '').length
+  const empty = !content.trim()
+  // the first short line becomes the title in the picture; show it that way here too
+  const firstIsTitle = !empty && autoTitle(content) !== content
 
   return (
-    <>
+    <div className="writer">
       <div className="toolbar" role="toolbar">
         {tools.map((tool, i) =>
           tool ? (
@@ -137,8 +239,9 @@ export function Editor() {
               className="tool"
               title={tool.label}
               aria-label={tool.label}
+              aria-pressed={tool.on ?? undefined}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => ref.current && tool.run(ref.current)}
+              onClick={tool.run}
             >
               {tool.icon ? <tool.icon /> : tool.text}
             </button>
@@ -158,61 +261,89 @@ export function Editor() {
           }}
         />
       </div>
-      <textarea
-        ref={ref}
-        className="editor"
-        value={content}
-        placeholder={t('placeholder')}
-        spellCheck={false}
-        onChange={(e) => setContent(e.target.value)}
-        onPaste={(e) => {
-          const files = Array.from(e.clipboardData.files)
-          if (files.some((f) => f.type.startsWith('image/'))) {
+      <div className="rich-scroll">
+        <div
+          ref={ref}
+          className={'rich' + (empty ? ' empty' : '') + (firstIsTitle ? ' first-title' : '')}
+          contentEditable
+          suppressContentEditableWarning
+          spellCheck={false}
+          data-placeholder={t('placeholder')}
+          role="textbox"
+          aria-multiline="true"
+          aria-label={t('write')}
+          onInput={sync}
+          onPaste={(e) => {
+            const files = Array.from(e.clipboardData.files)
             e.preventDefault()
-            void addImages(files)
-          }
-        }}
-        onDrop={(e) => {
-          const files = Array.from(e.dataTransfer.files)
-          if (files.length) {
-            e.preventDefault()
-            void addImages(files)
-          }
-        }}
-        onKeyDown={(e) => {
-          const mod = e.metaKey || e.ctrlKey
-          const el = e.currentTarget
-          if (mod && e.key === 'b') {
-            e.preventDefault()
-            wrap(el, '**')
-          } else if (mod && e.key === 'i') {
-            e.preventDefault()
-            wrap(el, '*')
-          } else if (mod && e.key === 's') {
-            e.preventDefault()
-            void flush().then(() => toast(t('saved')))
-          } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-            // continue lists and quotes on the next line
-            const { value, selectionStart: s } = el
-            const lineStart = value.lastIndexOf('\n', s - 1) + 1
-            const line = value.slice(lineStart, s)
-            const m = /^(\s*)(> |- \[[ x]\] |- |\* |(\d+)\. )/.exec(line)
-            if (!m) return
-            e.preventDefault()
-            if (line.trim() === m[2].trim()) {
-              el.setSelectionRange(lineStart, s)
-              insert(el, '')
+            if (files.some((f) => f.type.startsWith('image/'))) return void addImages(files)
+            const text = e.clipboardData.getData('text/plain')
+            if (!text) return
+            const md = pastedText(text)
+            // one line stays inline; anything longer comes in as paragraphs
+            if (!md.includes('\n')) cmd('insertText', md)
+            else cmd('insertHTML', mdToHtml(md))
+            sync()
+          }}
+          onDrop={(e) => {
+            const files = Array.from(e.dataTransfer.files)
+            if (files.length) {
+              e.preventDefault()
+              void addImages(files)
+            }
+          }}
+          onKeyDown={(e) => {
+            const mod = e.metaKey || e.ctrlKey
+            if (mod && e.key === 's') {
+              e.preventDefault()
+              void flush().then(() => toast(t('saved')))
               return
             }
-            const next = m[3] ? `${Number(m[3]) + 1}. ` : m[2].replace('[x]', '[ ]')
-            insert(el, '\n' + m[1] + next)
-          }
-        }}
-      />
+            if (mod && e.key === 'b') {
+              e.preventDefault()
+              run(() => cmd('bold'))
+              return
+            }
+            if (mod && e.key === 'i') {
+              e.preventDefault()
+              run(() => cmd('italic'))
+              return
+            }
+            // Markdown habits still work: "## " at the start of a line makes a heading
+            if (e.key === ' ' && !e.nativeEvent.isComposing) {
+              const el = ref.current!
+              const r = selectionIn(el)
+              const block = r && r.collapsed ? blockOf(r.startContainer, el) : null
+              if (!r || !block || block.tagName === 'LI') return
+              const head = document.createRange()
+              head.setStart(block, 0)
+              head.setEnd(r.startContainer, r.startOffset)
+              const typed = head.toString()
+              const action =
+                typed === '#' || typed === '##' || typed === '###'
+                  ? () => cmd('formatBlock', 'h' + typed.length)
+                  : typed === '>' || typed === '》'
+                    ? () => cmd('formatBlock', 'blockquote')
+                    : typed === '-' || typed === '*'
+                      ? () => cmd('insertUnorderedList')
+                      : /^\d+[.．]$/.test(typed)
+                        ? () => cmd('insertOrderedList')
+                        : null
+              if (!action) return
+              e.preventDefault()
+              getSelection()!.removeAllRanges()
+              getSelection()!.addRange(head)
+              cmd('delete')
+              action()
+              sync()
+            }
+          }}
+        />
+      </div>
       <div className="editor-foot">
         <span>{t('chars', { n: chars })}</span>
-        <span>⌘B ⌘I ⌘Z</span>
+        <span className="hide-narrow">{t('editorHint')}</span>
       </div>
-    </>
+    </div>
   )
 }

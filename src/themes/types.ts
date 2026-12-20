@@ -96,7 +96,7 @@ export interface Theme {
   }
   dropCap?: { font: FontSpec; color: string; lines: number }
   /** line under the title: author · date · reading time */
-  meta?: TextStyle & { after: number }
+  meta?: TextStyle & { after: number; /** the masthead already shows author and date */ timeOnly?: boolean }
   /** the first paragraph after the title, set larger */
   lead?: TextStyle
   /** mark at the very end of the text */

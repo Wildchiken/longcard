@@ -13,6 +13,17 @@ const NO_START = new Set(
 )
 const NO_END = new Set(Array.from('（「『《【〔〈‘“([{$￥'))
 const OPENERS = new Set(Array.from('（「『《【〔〈‘“'))
+// full-width closing punctuation keeps its ink in the left half: at the end of
+// a line the blank right half may sit in the margin
+const CLOSERS = new Set(Array.from('，。、；：！？）」』》】〕〉’”'))
+
+// curly quotes sit outside the CJK blocks, so go by the character and its width
+const fullMark = (a: Atom | undefined, set: Set<string>, size: number) => !!a && set.has(a.text) && a.w > size * 0.8
+
+/** How much of an atom's width may hang past the line end. */
+function hang(a: Atom | undefined, size: number) {
+  return a && fullMark(a, CLOSERS, size) ? a.w * 0.5 : 0
+}
 
 const CJK_RE =
   /[\u2E80-\u2FFF\u3000-\u303F\u3040-\u30FF\u3100-\u312F\u31A0-\u31FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF\u{20000}-\u{2FA1F}]/u
@@ -39,6 +50,7 @@ interface Atom {
   w: number
   glue: boolean // may not break before this atom
   gap: number // extra space before this atom (CJK/Latin spacing)
+  squeezed?: boolean // drawn narrower than its glyph: the next atom must be placed on its own
 }
 
 export interface PlacedAtom {
@@ -60,6 +72,8 @@ export interface BreakOptions {
   /** left indent of line n (drop caps, first-line indent) */
   indent?: (line: number) => number
   justify?: boolean
+  /** most extra space per gap a justified line may take, in ems (default 0.12) */
+  stretch?: number
   /** font size of the base text, used for CJK/Latin spacing */
   size: number
   fontOf: (run: Run) => string
@@ -111,6 +125,11 @@ function atomize(runs: Run[], opt: BreakOptions): Atom[] {
       (prev.kind === 'cjk' && !CJK_PUNCT_RE.test(prevLast) && a.kind === 'word' && ALNUM_RE.test(firstChar)) ||
       (a.kind === 'cjk' && !CJK_PUNCT_RE.test(firstChar) && prev.kind === 'word' && ALNUM_RE.test(prevLast))
     if (cjkLatin) a.gap = opt.size * 0.22
+    // two marks side by side ("。”", "，“"): the first gives up its blank half
+    if (fullMark(prev, CLOSERS, opt.size) && (fullMark(a, CLOSERS, opt.size) || fullMark(a, OPENERS, opt.size))) {
+      prev.w *= 0.5
+      prev.squeezed = true
+    }
   }
   return atoms
 }
@@ -143,23 +162,30 @@ export function breakLines(runs: Run[], opt: BreakOptions): Line[] {
   const lines = breakRaw(runs, opt, opt.maxWidth)
   const n = lines.length
   if (n < 2 || lines.slice(0, -1).some((l) => l.last) || lineChars(lines[n - 1]) > 1) return lines
-  for (const k of [1.05, 2.1]) {
-    const again = breakRaw(runs, opt, opt.maxWidth - opt.size * k)
-    // only if every other line still fills the measure (no visible gap)
-    const full = !opt.justify || again.slice(0, -1).every((l, i) => l.width >= opt.maxWidth - (opt.indent?.(i) ?? 0) - 0.5)
-    if (again.length === n && lineChars(again[n - 1]) > 1 && full) return again
+  // narrow only the lines just before the end, so the rest of the paragraph keeps its breaks
+  for (const back of [2, 3, n]) {
+    for (const k of [1.05, 2.1]) {
+      const from = Math.max(0, n - back)
+      // a little more stretch is a fair price for not leaving one character alone
+      const again = breakRaw(runs, { ...opt, stretch: 0.15 }, (i) => (i >= from ? opt.maxWidth - opt.size * k : opt.maxWidth))
+      // only if every other line still fills the measure (no visible gap)
+      const full = !opt.justify || again.slice(0, -1).every((l, i) => l.width >= opt.maxWidth - (opt.indent?.(i) ?? 0) - 0.5)
+      if (again.length === n && lineChars(again[n - 1]) > 1 && full) return again
+    }
+    if (back >= n) break
   }
   return lines
 }
 
-function breakRaw(runs: Run[], opt: BreakOptions, fitWidth: number): Line[] {
+function breakRaw(runs: Run[], opt: BreakOptions, fit: number | ((line: number) => number)): Line[] {
+  const fitWidth = (line: number) => (typeof fit === 'number' ? fit : fit(line))
   const atoms = atomize(runs, opt)
   const lines: Line[] = []
   let cur: Atom[] = []
   let curW = 0
   const indentOf = (n: number) => opt.indent?.(n) ?? 0
   // lines are filled to fitWidth but justified to the full width
-  let lineMax = fitWidth - indentOf(0)
+  let lineMax = fitWidth(0) - indentOf(0)
 
   const finish = (last: boolean) => {
     while (cur.length && cur[cur.length - 1].kind === 'space') {
@@ -169,7 +195,7 @@ function breakRaw(runs: Run[], opt: BreakOptions, fitWidth: number): Line[] {
     lines.push(place(cur, curW, last, opt.maxWidth - indentOf(lines.length), indentOf(lines.length), opt))
     cur = []
     curW = 0
-    lineMax = fitWidth - indentOf(lines.length)
+    lineMax = fitWidth(lines.length) - indentOf(lines.length)
   }
 
   let i = 0
@@ -192,6 +218,17 @@ function breakRaw(runs: Run[], opt: BreakOptions, fitWidth: number): Line[] {
       continue
     }
     let w = groupW(group, cur.length === 0)
+    // "了。" may still fit when the full stop's blank half hangs in the margin
+    if (cur.length && curW + w > lineMax && curW + w - hang(group[group.length - 1], opt.size) <= lineMax + 0.01) {
+      for (const g of group) {
+        curW += g.w + g.gap
+        cur.push(g)
+      }
+      i = j
+      // the line is full; an explicit break or the paragraph end will close it otherwise
+      if (j < atoms.length && atoms[j].kind !== 'nl') finish(false)
+      continue
+    }
     if (cur.length && curW + w > lineMax) {
       finish(false)
       if (group[0].kind === 'space') {
@@ -225,14 +262,16 @@ function breakRaw(runs: Run[], opt: BreakOptions, fitWidth: number): Line[] {
   return lines
 }
 
-function place(atoms: Atom[], width: number, last: boolean, max: number, indent: number, opt: BreakOptions): Line {
+function place(atoms: Atom[], fullWidth: number, last: boolean, max: number, indent: number, opt: BreakOptions): Line {
+  // measure to the ink: a closing mark's blank half does not count
+  const width = fullWidth - (last ? 0 : hang(atoms[atoms.length - 1], opt.size))
   let extra = 0
   if (opt.justify && !last && atoms.length > 1) {
     const slack = max - width
     const gaps = atoms.length - 1
     const per = slack / gaps
     // past this the letters look scattered: leave the line ragged instead
-    if (slack > 0 && per < opt.size * 0.2) extra = per
+    if (slack > 0 && per < opt.size * (opt.stretch ?? 0.12)) extra = per
   }
   const placed: PlacedAtom[] = []
   let x = indent
@@ -244,19 +283,19 @@ function place(atoms: Atom[], width: number, last: boolean, max: number, indent:
     x -= cut
     if (extra === 0 && opt.justify && !last && atoms.length > 1 && max - width + cut > 0) {
       const per = (max - width + cut) / (atoms.length - 1)
-      if (per < opt.size * 0.2) extra = per
+      if (per < opt.size * (opt.stretch ?? 0.12)) extra = per
     }
   }
   atoms.forEach((a, k) => {
     if (k > 0) x += a.gap + extra
     const prev = placed[placed.length - 1]
-    if (extra === 0 && prev && prev.run === a.run && a.gap === 0) {
+    if (extra === 0 && prev && prev.run === a.run && a.gap === 0 && !atoms[k - 1].squeezed) {
       prev.text += a.text
       prev.w += a.w
     } else placed.push({ text: a.text, x, w: a.w, run: a.run })
     x += a.w
   })
-  return { atoms: placed, width: x - indent, last }
+  return { atoms: placed, width: x - indent - (fullWidth - width), last }
 }
 
 const BREAK_AFTER = new Set(Array.from('，。、；：！？）」』》】—｜|:;!?,·'))

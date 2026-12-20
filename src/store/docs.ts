@@ -29,13 +29,13 @@ function rememberDefaults(s: DocSettings) {
 // documents from the first rewrite named a theme instead of carrying a style
 const OLD_THEMES: Record<string, string> = {
   folio: 'folio',
-  weekly: 'weekly',
+  weekly: 'folio',
   journal: 'journal',
   kraft: 'journal',
   plain: 'paper',
   night: 'night',
-  poster: 'poster',
-  riso: 'poster',
+  poster: 'paper',
+  riso: 'paper',
 }
 
 function migrate(doc: Doc): Doc {

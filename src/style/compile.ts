@@ -459,7 +459,7 @@ function build(S: StyleSpec, id: string): Theme {
     image: { radius: 3 * U },
     dropCap: D.dropCap ? { font: { ...hf, weight: 900 }, color: C.accent, lines: 3 } : undefined,
     meta: D.meta
-      ? { font: bf, size: 11.5 * U, lineHeight: 1.6, color: C.muted, align: D.titleAlign, after: z.titleGap * U + (hero ? 6 * U : 0) }
+      ? { font: bf, size: 11.5 * U, lineHeight: 1.6, color: C.muted, align: D.titleAlign, after: z.titleGap * U + (hero ? 6 * U : 0), timeOnly: D.masthead !== 'none' }
       : undefined,
     lead: D.lead
       ? { font: { ...bf, weight: 400 }, size: (z.body + 2) * U, lineHeight: Math.min(z.line, 1.8), color: C.heading, justify: D.justify, align: D.titleAlign === 'center' ? 'left' : 'left' }

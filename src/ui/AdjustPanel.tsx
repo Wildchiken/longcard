@@ -140,7 +140,7 @@ export function AdjustPanel({ onClose }: { onClose: () => void }) {
     <aside className="adjust" aria-label={t('adjust')}>
       <header className="adjust-head">
         <div>
-          <h2>{t('adjust')}</h2>
+          <h2>{t('more')}</h2>
           <p className="hint">
             {t('current', { name: name || spec.name || t('untitled') })}
             {edited && original ? ` · ${t('modified')}` : ''}

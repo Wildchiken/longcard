@@ -6,16 +6,14 @@
 
 ## 能做什么
 
-- **直接贴文字就行**：不用写任何符号。第一行短句自动当标题，空行分段；“一、”“（二）”“3、”“第四章”这类编号会自动认成小标题。序号埋在正文里时，选中它点 H2 或 H3，就会单独拆成一行小标题。
+- **所见即所得的编辑区**：看不到任何符号，标题就是标题，加粗就是加粗。直接贴文字就行：第一行短句自动当标题；“一、”“（二）”“3、”“第四章”这类编号会自动认成小标题。序号埋在正文里时，选中它点 H2 或 H3，就会单独拆成一行小标题。习惯 Markdown 的话，行首打 `## `、`> `、`- ` 也会直接变成小标题、引用、列表，贴进来的 Markdown 也会显示成排好的样子。
 - **长图为主，也能出卡片**：长图按手机阅读的比例排版；卡片可选 3:4、4:5、1:1、9:16，自动分页，标题不会落在页底，单独一行 `+++` 强制换页，可以加封面。
-- **9 套风格**，每套的标题区、页面上下、栏宽和小标题都不一样，不只是换色：
-  - 阅读：清读、书页、杂志、笔记、夜读
-  - 纸张：信笺、手账
-  - 醒目：报刊、海报
-- **样式调整**：标题、小标题、正文字号，行间距、段落间距、页边距；五种颜色；标题和正文字体；标题装饰、小标题、引用、分割线、列表符号、高亮的样式；首行缩进、两端对齐、首字下沉；纸张纹理、边框、封面、页脚、页码。
+- **5 套风格**：清读、书页、杂志、夜读、手账。每套的标题区、页面上下、栏宽和小标题都不一样，每套另配几组颜色。预览旁边一排缩略图用的就是你自己的文字，点一下就换。
+- **常用调整一眼可见**：配色、字号（小中大）、行距（紧凑 / 适中 / 宽松），换风格时字号和行距会保留。
+- **更多设置**：标题、小标题、正文字号，行间距、段落间距、页边距；五种颜色；标题和正文字体；标题装饰、小标题、引用、分割线、列表符号、高亮的样式；首行缩进、两端对齐、首字下沉；纸张纹理、边框、封面、页脚、页码。
 - **自己的模版**：调好后另存为模版，可以设为新建时的默认样式。模版能导出成 `.longcard.json` 文件发给别人，对方导入就是同一套排版。
 - **上传字体**：TTF、OTF、WOFF 都行，字体只存在这台设备上。
-- **认真处理中文排版**：标点避头尾，行首引号括号挤压，中西文之间自动留空，正文两端对齐但不硬撑开字距，段尾不留单字，标题优先在标点处断行。中文里的半角标点（`,` `:` `?`）自动换成全角，句号后多余的空格自动去掉。
+- **认真处理中文排版**：标点避头尾，行首引号括号挤压，中西文之间自动留空，行尾句号逗号的空白半格可以伸出版心、相邻标点互相挤压，正文两端对齐但不硬撑开字距，段尾不留单字，标题优先在标点处断行。中文里的半角标点（`,` `:` `?`）自动换成全角，句号后多余的空格自动去掉。
 - **Markdown**：标题、粗体、斜体、`==高亮==`、引用（可嵌套）、列表、待办、代码、分割线、表格、图片。
 - **插图**：可以粘贴、拖入或选择图片，图片存在本地。
 - **导出** PNG、JPEG、WebP、PDF，支持 1×、2×、3× 清晰度，可以直接复制图片，多张卡片可以打包成 ZIP。手机上可以直接分享或存到相册。超长图会分段绘制、逐行编码，避开手机浏览器对画布尺寸的上限。
@@ -46,7 +44,7 @@ npm run build      # 输出到 dist/
 | `src/engine/layout.ts` | 块 → 页面上的绘制指令；分页、封面、首字下沉 |
 | `src/engine/paint.ts` | 把绘制指令画到 Canvas，加页脚和水印 |
 | `src/engine/png.ts` | 分段流式 PNG 编码，用于超长图 |
-| `src/style/` | 风格是一份数据（`spec.ts`），`compile.ts` 把它编译成绘制用的主题；`presets.ts` 是内置的 9 套 |
+| `src/style/` | 风格是一份数据（`spec.ts`），`compile.ts` 把它编译成绘制用的主题；`presets.ts` 是内置的 5 套和各自的配色 |
 | `src/themes/` | 主题接口和纸纹、颗粒等绘制工具 |
 | `src/store/` | IndexedDB 存储：文稿、图片、上传的字体；模版存在 localStorage |
 | `src/ui/` | 界面（React） |
@@ -67,13 +65,14 @@ Turn writing into one easy-to-read long image, or a set of cards, for social app
 
 ## Features
 
-- **Just paste text**: no marks needed. A short first line becomes the title, blank lines split paragraphs, and toolbar buttons add headings, bold, highlights, quotes and lists.
+- **A formatted editor, no marks**: headings look like headings, bold looks bold. Just paste text: a short first line becomes the title and numbered sections become headings. Typing `## `, `> ` or `- ` at the start of a line still works, and pasted Markdown shows up formatted.
 - **Long image first, cards too**: 3:4, 4:5, 1:1 or 9:16 cards, paginated automatically, with an optional cover. A line with only `+++` forces a new card.
-- **9 styles**, each with its own title block, masthead, text width and headings.
-- **Adjust everything**: sizes, line and paragraph spacing, margins, five colours, heading and body fonts, and the look of titles, headings, quotes, dividers, lists, highlights, paper, frame, cover and footer.
+- **5 styles** (Clear, Book, Feature, Night, Journal), each with its own title block, masthead, text width and headings, and a few colour schemes. A row of thumbnails, drawn with your own text, switches style in one tap.
+- **Quick settings in sight**: colours, text size and spacing. Size and spacing carry over when you switch styles.
+- **More settings**: sizes, line and paragraph spacing, margins, five colours, heading and body fonts, and the look of titles, headings, quotes, dividers, lists, highlights, paper, frame, cover and footer.
 - **Your own templates**: save a style, make it the default, export it as a `.longcard.json` file and share it; anyone can import it.
 - **Upload fonts** (TTF, OTF, WOFF); they stay on your device.
-- **Careful CJK typesetting**: line-break rules for punctuation, squeezed opening brackets, spacing between Chinese and Latin text, justified text that never spreads letters apart, no single character left on a last line, and titles that break at punctuation. Half-width punctuation inside Chinese is turned full-width.
+- **Careful CJK typesetting**: line-break rules for punctuation, squeezed opening brackets, spacing between Chinese and Latin text, the blank half of a line-final full stop or comma hanging in the margin, adjacent punctuation squeezed, justified text that never spreads letters apart, no single character left on a last line, and titles that break at punctuation. Half-width punctuation inside Chinese is turned full-width.
 - **Markdown**: headings, bold, italic, `==highlight==`, nested quotes, lists, to-dos, code, rules, tables and images.
 - **Images**: paste, drop or pick a file. Images are stored locally.
 - **Export** to PNG, JPEG, WebP or PDF at 1×, 2× or 3×. Copy the image straight to the clipboard, download several cards as a ZIP, or use the share sheet on phones. Very long images are painted and encoded in strips, so they stay within mobile canvas limits.

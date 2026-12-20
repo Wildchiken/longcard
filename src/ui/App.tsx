@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
-import type { Ratio } from '../engine/types'
 import { useLang, useT } from '../i18n'
 import { useDocs } from '../store/docs'
 import { useStyles } from '../store/styles'
-import { presetById } from '../style/presets'
 import { AdjustPanel } from './AdjustPanel'
 import { DocMenu } from './DocMenu'
 import { Editor } from './Editor'
@@ -12,9 +10,7 @@ import { ExportPanel } from './ExportPanel'
 import { useApplyScheme, useComposition, useElementWidth, useMedia, useToast } from './hooks'
 import { Icon } from './icons'
 import { Preview } from './Preview'
-import { StyleGallery } from './StyleGallery'
-
-const RATIOS: Ratio[] = ['3:4', '4:5', '1:1', '9:16']
+import { QuickBar, StyleStrip } from './StyleStrip'
 
 function Pwa() {
   const t = useT()
@@ -54,7 +50,7 @@ function ToastView() {
 }
 
 function history(cmd: 'undo' | 'redo') {
-  const ta = document.querySelector<HTMLTextAreaElement>('.editor textarea')
+  const ta = document.querySelector<HTMLElement>('.rich')
   if (!ta) return
   ta.focus()
   document.execCommand(cmd)
@@ -62,21 +58,14 @@ function history(cmd: 'undo' | 'redo') {
 
 function Workspace() {
   const t = useT()
-  const lang = useLang((s) => s.lang)
   const doc = useDocs((s) => s.doc)!
-  const setSettings = useDocs((s) => s.setSettings)
-  const templates = useStyles((s) => s.templates)
   const narrow = useMedia('(max-width: 860px)')
   const [tab, setTab] = useState<'write' | 'preview'>('write')
   const [adjust, setAdjust] = useState(() => !narrow && localStorage.getItem('lc.adjust') === '1')
-  const [gallery, setGallery] = useState(false)
   const [exporting, setExporting] = useState(false)
   const { comp, busy } = useComposition(doc.content, doc.settings, doc.id, doc.createdAt)
   const [stageRef, stageW] = useElementWidth<HTMLDivElement>()
   const s = doc.settings
-  const styleName = s.styleId.startsWith('tpl:')
-    ? templates.find((x) => 'tpl:' + x.id === s.styleId)?.spec.name
-    : presetById(s.styleId)?.[lang]
 
   const toggleAdjust = () => {
     const v = !adjust
@@ -120,10 +109,6 @@ function Workspace() {
         <button className="btn ghost icon hide-narrow" onClick={() => history('redo')} aria-label={t('redo')} title={t('redo')}>
           <Icon.redo />
         </button>
-        <button className="btn" aria-pressed={adjust} onClick={toggleAdjust}>
-          <Icon.sliders />
-          <span className="hide-narrow">{t('adjust')}</span>
-        </button>
         <button className="btn primary" onClick={() => setExporting(true)} disabled={!comp}>
           <Icon.export />
           <span className="hide-narrow">{t('export')}</span>
@@ -136,38 +121,14 @@ function Workspace() {
         </section>
 
         <section className="pane stage" aria-label={t('preview')}>
-          <div className="stage-bar">
-            <div className="style-wrap">
-              <button className="style-chip" aria-expanded={gallery} onClick={() => setGallery(!gallery)}>
-                <i className="dot" style={{ background: s.style.colors.bg, borderColor: s.style.colors.accent }} />
-                <b>{styleName || s.style.name}</b>
-                <Icon.chevron />
-              </button>
-              {gallery && <StyleGallery onClose={() => setGallery(false)} />}
-            </div>
-            <div className="seg">
-              <button aria-pressed={s.mode === 'long'} onClick={() => setSettings({ mode: 'long' })}>
-                {t('long')}
-              </button>
-              <button aria-pressed={s.mode === 'cards'} onClick={() => setSettings({ mode: 'cards' })}>
-                {t('cards')}
-              </button>
-            </div>
-            {s.mode === 'cards' && (
-              <div className="seg" aria-label={t('ratio')}>
-                {RATIOS.map((r) => (
-                  <button key={r} aria-pressed={s.ratio === r} onClick={() => setSettings({ ratio: r })}>
-                    {r}
-                  </button>
-                ))}
-              </div>
-            )}
-            <span className="spacer" />
-            {!narrow && <span className="meta">{meta}</span>}
+          <div className="stage-tools">
+            <StyleStrip />
+            <QuickBar onMore={toggleAdjust} moreOn={adjust} />
           </div>
           <div className={'busy' + (busy ? ' on' : '')}>{t('rendering')}</div>
           <div className="scroller" ref={stageRef}>
             {comp && stageW > 0 && <Preview comp={comp} width={stageW} />}
+            {comp && <p className="meta out-size">{meta}</p>}
           </div>
         </section>
 
