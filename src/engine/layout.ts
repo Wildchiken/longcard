@@ -343,9 +343,11 @@ function layoutOnce(input: LayoutInput): Page[] {
     // centred when drawn, so a late-loading face cannot shift it
     const mark = (ctx: CanvasRenderingContext2D) => {
       ctx.font = font
-      ctx.textAlign = 'center'
+      ctx.textAlign = 'left'
       ctx.fillStyle = Q.mark.color
-      ctx.fillText('“', 0, size * 0.72)
+      // centre the ink, not the advance: a CJK fallback sets “ on the right of a full-width box
+      const m = ctx.measureText('“')
+      ctx.fillText('“', -(m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2, size * 0.72)
     }
     boxes.push({ h, mt: 0, mb: Q.space * 0.4 * Math.min(1, s), keep: true, quote: 0, ops: [{ k: 'fn', x: X + W / 2, y: 0, h, fn: mark }] })
   }

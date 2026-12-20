@@ -5,12 +5,12 @@ import { useDocs } from '../store/docs'
 import { useStyles } from '../store/styles'
 import { AdjustPanel } from './AdjustPanel'
 import { DocMenu } from './DocMenu'
-import { Editor } from './Editor'
+import { charCount, Editor } from './Editor'
 import { ExportPanel } from './ExportPanel'
-import { useApplyScheme, useComposition, useElementWidth, useMedia, useToast } from './hooks'
+import { useApplyScheme, useComposition, useElementWidth, useMedia, useToast, useVisibleHeight } from './hooks'
 import { Icon } from './icons'
 import { Preview } from './Preview'
-import { QuickBar, StyleStrip } from './StyleStrip'
+import { StageTools } from './StyleStrip'
 
 function Pwa() {
   const t = useT()
@@ -85,35 +85,61 @@ function Workspace() {
   }, [])
 
   const meta = comp ? (s.mode === 'long' ? `1080 × ${comp.pages[0].height}` : t('pages', { n: comp.pages.length })) : ''
+  const where = comp ? (s.mode === 'long' ? `${t('long')} · ${meta}` : `${t('cards')} · ${s.ratio} · ${meta}`) : ''
+  const saveLabel = comp && s.mode === 'cards' ? t('saveCards', { n: comp.pages.length }) : t('saveLong')
 
   return (
     <div className="app">
-      <header className="top">
-        <div className="brand">
-          <span className="seal" />
-          <span className="hide-narrow">Longcard</span>
-        </div>
-        <DocMenu />
-        <span className="spacer" />
-        <div className="seg mobile-tabs">
-          <button aria-pressed={tab === 'write'} onClick={() => setTab('write')}>
-            {t('write')}
+      {narrow ? (
+        // one pane at a time: write, then preview, then save at the bottom
+        <header className="top flow" data-tab={tab}>
+          {tab === 'write' ? (
+            <>
+              <div className="nav-l">
+                <DocMenu compact />
+              </div>
+              <div className="nav-c">
+                <span className="nav-sub">{t('chars', { n: charCount(doc.content) })}</span>
+              </div>
+              <div className="nav-r">
+                <button className="btn nav-btn" onClick={() => setTab('preview')}>
+                  {t('goPreview')}
+                  <Icon.forward />
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="nav-l">
+                <button className="btn nav-btn back" onClick={() => setTab('write')}>
+                  <Icon.back />
+                  {t('backWrite')}
+                </button>
+              </div>
+              <div className="nav-c">
+                <b>{t('preview')}</b>
+                <span className="nav-sub">{where}</span>
+              </div>
+              <div className="nav-r" />
+            </>
+          )}
+        </header>
+      ) : (
+        <header className="top">
+          <div className="brand">
+            <span className="seal" />
+            <span>Longcard</span>
+          </div>
+          <DocMenu />
+          <span className="spacer" />
+          <button className="btn ghost icon" onClick={() => history('undo')} aria-label={t('undo')} title={t('undo')}>
+            <Icon.undo />
           </button>
-          <button aria-pressed={tab === 'preview'} onClick={() => setTab('preview')}>
-            {t('preview')}
+          <button className="btn ghost icon" onClick={() => history('redo')} aria-label={t('redo')} title={t('redo')}>
+            <Icon.redo />
           </button>
-        </div>
-        <button className="btn ghost icon hide-narrow" onClick={() => history('undo')} aria-label={t('undo')} title={t('undo')}>
-          <Icon.undo />
-        </button>
-        <button className="btn ghost icon hide-narrow" onClick={() => history('redo')} aria-label={t('redo')} title={t('redo')}>
-          <Icon.redo />
-        </button>
-        <button className="btn primary" onClick={() => setExporting(true)} disabled={!comp}>
-          <Icon.export />
-          <span className="hide-narrow">{t('export')}</span>
-        </button>
-      </header>
+        </header>
+      )}
 
       <main className="work" data-tab={tab} data-adjust={adjust && !narrow ? '1' : '0'}>
         <section className="pane editor-pane" aria-label={t('write')}>
@@ -121,14 +147,17 @@ function Workspace() {
         </section>
 
         <section className="pane stage" aria-label={t('preview')}>
-          <div className="stage-tools">
-            <StyleStrip />
-            <QuickBar onMore={toggleAdjust} moreOn={adjust} />
-          </div>
+          <StageTools onMore={toggleAdjust} moreOn={adjust} />
           <div className={'busy' + (busy ? ' on' : '')}>{t('rendering')}</div>
           <div className="scroller" ref={stageRef}>
             {comp && stageW > 0 && <Preview comp={comp} width={stageW} />}
-            {comp && <p className="meta out-size">{meta}</p>}
+            {comp && !narrow && <p className="meta out-size">{meta}</p>}
+          </div>
+          <div className="stage-save">
+            <button className="btn primary save" onClick={() => setExporting(true)} disabled={!comp} title="⌘E">
+              <Icon.save />
+              {saveLabel}
+            </button>
           </div>
         </section>
 
@@ -140,7 +169,7 @@ function Workspace() {
         )}
       </main>
 
-      {exporting && comp && <ExportPanel comp={comp} onClose={() => setExporting(false)} />}
+      {exporting && comp && <ExportPanel comp={comp} title={saveLabel} onClose={() => setExporting(false)} />}
     </div>
   )
 }
@@ -153,6 +182,7 @@ export function App() {
   const fontsReady = useStyles((s) => s.fontsReady)
   const lang = useLang((s) => s.lang)
   useApplyScheme()
+  useVisibleHeight()
   useEffect(() => {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en'
   }, [lang])

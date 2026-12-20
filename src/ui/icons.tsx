@@ -10,6 +10,56 @@ const p = {
 }
 
 export const Icon = {
+  back: () => (
+    <svg {...p}>
+      <path d="m15 5-7 7 7 7" />
+    </svg>
+  ),
+  forward: () => (
+    <svg {...p}>
+      <path d="m9 5 7 7-7 7" />
+    </svg>
+  ),
+  docs: () => (
+    <svg {...p}>
+      <path d="M4 6h16M4 12h16M4 18h10" />
+    </svg>
+  ),
+  kbDown: () => (
+    <svg {...p}>
+      <rect x="2.5" y="3" width="19" height="12" rx="2.5" />
+      <path d="M6.5 7h1M11.5 7h1M16.5 7h1M8 11h8M9 18.5l3 2.5 3-2.5" />
+    </svg>
+  ),
+  save: () => (
+    <svg {...p}>
+      <path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" />
+    </svg>
+  ),
+  tStyle: () => (
+    <svg {...p}>
+      <rect x="3.5" y="3.5" width="7" height="10" rx="1.5" />
+      <rect x="13.5" y="3.5" width="7" height="10" rx="1.5" />
+      <path d="M3.5 17.5h17M3.5 20.5h10" />
+    </svg>
+  ),
+  tColor: () => (
+    <svg {...p}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" />
+    </svg>
+  ),
+  tText: () => (
+    <svg {...p}>
+      <path d="M3.5 19 8.5 6l5 13M5.3 14.5h6.4M14.5 19l3-7.5 3 7.5M15.6 16.5h3.8" />
+    </svg>
+  ),
+  tFrame: () => (
+    <svg {...p}>
+      <rect x="7" y="3" width="10" height="18" rx="1.5" />
+      <path d="M3 7v10M21 7v10" />
+    </svg>
+  ),
   chevron: () => (
     <svg {...p}>
       <path d="m6 9 6 6 6-6" />

@@ -4,7 +4,7 @@ import { autoTitle } from '../engine/render'
 import { useT } from '../i18n'
 import { getImageBlob, putImage } from '../store/db'
 import { useDocs } from '../store/docs'
-import { useToast } from './hooks'
+import { PHONE, useMedia, useToast } from './hooks'
 import { Icon } from './icons'
 
 // A formatted editor: headings look like headings, bold looks bold, and no
@@ -100,9 +100,16 @@ async function compress(file: File): Promise<Blob> {
 }
 
 type State = { block: string; bold: boolean; mark: boolean }
+type Tool = { key: string; label: string; icon?: () => React.ReactNode; text?: string; on?: boolean; run: () => void }
+
+export const charCount = (md: string) => md.replace(/[\s#>*=`\-[\]()!\\]/g, '').length
+
+const keep = (e: React.MouseEvent) => e.preventDefault() // keep the caret, and the keyboard, where they are
 
 export function Editor() {
   const t = useT()
+  const compact = useMedia(PHONE)
+  const [fmt, setFmt] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const docId = useDocs((s) => s.doc?.id)
@@ -142,9 +149,11 @@ export function Editor() {
       if (!r) return
       const node = r.startContainer instanceof HTMLElement ? r.startContainer : r.startContainer.parentElement
       const b = node?.closest('h1,h2,h3,blockquote,ul,ol')
+      const block = b && el.contains(b) ? b.tagName : 'P'
       setState({
-        block: b && el.contains(b) ? b.tagName : 'P',
-        bold: document.queryCommandState('bold'),
+        block,
+        // headings are bold already: B only lights up for bold text in a paragraph
+        bold: !/^H\d$/.test(block) && document.queryCommandState('bold'),
         mark: !!node?.closest('mark'),
       })
     }
@@ -203,7 +212,7 @@ export function Editor() {
     void hydrate(ref.current!)
   }
 
-  const tools: ({ key: string; label: string; icon?: () => React.ReactNode; text?: string; on?: boolean; run: () => void } | null)[] = [
+  const tools: (Tool | null)[] = [
     { key: 'h1', label: t('heading') + ' 1', text: 'H1', on: state.block === 'H1', run: () => heading('H1') },
     { key: 'h2', label: t('heading') + ' 2', text: 'H2', on: state.block === 'H2', run: () => heading('H2') },
     { key: 'h3', label: t('heading') + ' 3', text: 'H3', on: state.block === 'H3', run: () => heading('H3') },
@@ -224,43 +233,45 @@ export function Editor() {
     },
   ]
 
-  const chars = content.replace(/[\s#>*=`\-[\]()!\\]/g, '').length
+  const chars = charCount(content)
   const empty = !content.trim()
   // the first short line becomes the title in the picture; show it that way here too
   const firstIsTitle = !empty && autoTitle(content) !== content
 
   return (
     <div className="writer">
-      <div className="toolbar" role="toolbar">
-        {tools.map((tool, i) =>
-          tool ? (
-            <button
-              key={tool.key}
-              className="tool"
-              title={tool.label}
-              aria-label={tool.label}
-              aria-pressed={tool.on ?? undefined}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={tool.run}
-            >
-              {tool.icon ? <tool.icon /> : tool.text}
-            </button>
-          ) : (
-            <span className="tool-sep" key={'s' + i} />
-          ),
-        )}
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          onChange={(e) => {
-            void addImages(Array.from(e.target.files ?? []))
-            e.target.value = ''
-          }}
-        />
-      </div>
+      {!compact && (
+        <div className="toolbar" role="toolbar">
+          {tools.map((tool, i) =>
+            tool ? (
+              <button
+                key={tool.key}
+                className="tool"
+                title={tool.label}
+                aria-label={tool.label}
+                aria-pressed={tool.on ?? undefined}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={tool.run}
+              >
+                {tool.icon ? <tool.icon /> : tool.text}
+              </button>
+            ) : (
+              <span className="tool-sep" key={'s' + i} />
+            ),
+          )}
+        </div>
+      )}
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={(e) => {
+          void addImages(Array.from(e.target.files ?? []))
+          e.target.value = ''
+        }}
+      />
       <div className="rich-scroll">
         <div
           ref={ref}
@@ -340,10 +351,76 @@ export function Editor() {
           }}
         />
       </div>
-      <div className="editor-foot">
-        <span>{t('chars', { n: chars })}</span>
-        <span className="hide-narrow">{t('editorHint')}</span>
-      </div>
+      {compact ? (
+        <div className="ptools">
+          {fmt && (
+            <div className="fmt-tray" role="toolbar" aria-label={t('format2')}>
+              <div className="seg fmt-blocks">
+                {(
+                  [
+                    ['P', t('body')],
+                    ['H1', t('h1')],
+                    ['H2', t('h2')],
+                    ['H3', t('h3')],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    aria-pressed={state.block === k}
+                    onMouseDown={keep}
+                    onClick={() => {
+                      if (state.block === k) return
+                      if (k === 'P') run(() => cmd('formatBlock', 'p'))
+                      else heading(k)
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="fmt-marks">
+                {tools
+                  .filter((x): x is Tool => !!x && ['b', 'm', 'q', 'hr'].includes(x.key))
+                  .map((x) => (
+                    <button key={x.key} className="tool" aria-label={x.label} aria-pressed={x.on ?? undefined} onMouseDown={keep} onClick={x.run}>
+                      {x.icon ? <x.icon /> : x.text}
+                      <span>{x.label}</span>
+                    </button>
+                  ))}
+              </div>
+            </div>
+          )}
+          <div className="pbar" role="toolbar">
+            <button className="tool aa" aria-label={t('format2')} aria-pressed={fmt} onMouseDown={keep} onClick={() => setFmt(!fmt)}>
+              Aa
+            </button>
+            {tools
+              .filter((x): x is Tool => !!x && ['l', 'img', 'pb'].includes(x.key))
+              .map((x) => (
+                <button key={x.key} className="tool" aria-label={x.label} title={x.label} aria-pressed={x.on ?? undefined} onMouseDown={keep} onClick={x.run}>
+                  {x.icon && <x.icon />}
+                </button>
+              ))}
+            <span className="pbar-gap" />
+            <button
+              className="tool kb-only"
+              aria-label={t('hideKb')}
+              onMouseDown={keep}
+              onClick={() => {
+                ref.current?.blur()
+                setFmt(false)
+              }}
+            >
+              <Icon.kbDown />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="editor-foot">
+          <span>{t('chars', { n: chars })}</span>
+          <span>{t('editorHint')}</span>
+        </div>
+      )}
     </div>
   )
 }

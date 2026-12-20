@@ -106,16 +106,30 @@ function Swatch({ p, on, onClick, label }: { p: Palette; on: boolean; onClick: (
         <b style={{ background: p.colors.accent }} />
         <u style={{ background: p.colors.text }} />
       </i>
+      <span className="pal-name">{label}</span>
     </button>
   )
 }
 
-/** The few adjustments people actually make: colours, size, spacing, output. */
-export function QuickBar({ onMore, moreOn }: { onMore: () => void; moreOn: boolean }) {
+type ToolTab = 'style' | 'color' | 'text' | 'output'
+const TABS: ToolTab[] = ['style', 'color', 'text', 'output']
+const TAB_ICON = { style: Icon.tStyle, color: Icon.tColor, text: Icon.tText, output: Icon.tFrame }
+
+/**
+ * Everything people adjust in the preview: style, colours, text, output.
+ *
+ * One component, three arrangements, chosen by CSS:
+ * - desktop and tablet: the styles in a row, the rest in a labelled grid;
+ * - phones upright: a tab bar under the thumb and one group above it at a
+ *   time, so the picture keeps the screen (tap the open tab to fold it away);
+ * - phones on their side: every group stacked in a column beside the picture.
+ */
+export function StageTools({ onMore, moreOn }: { onMore: () => void; moreOn: boolean }) {
   const t = useT()
   const lang = useLang((s) => s.lang)
   const doc = useDocs((s) => s.doc)!
   const setSettings = useDocs((s) => s.setSettings)
+  const [tab, setTab] = useState<ToolTab | null>('style')
   const s = doc.settings
   const spec = s.style
   const base = originalOf(s.styleId)
@@ -124,58 +138,112 @@ export function QuickBar({ onMore, moreOn }: { onMore: () => void; moreOn: boole
   const set = (style: StyleSpec) => setSettings({ style })
 
   return (
-    <div className="quick">
-      {preset && (
-        <div className="q-group" aria-label={t('qPalette')}>
-          {preset.palettes.map((p) => (
-            <Swatch
-              key={p.en}
-              p={p}
-              label={p[lang]}
-              on={sameSpec({ ...spec, colors: p.colors }, spec)}
-              onClick={() => set({ ...spec, colors: p.colors })}
-            />
-          ))}
-        </div>
-      )}
-      {base && (
-        <div className="seg" aria-label={t('qSize')}>
-          {SIZE_STEPS.map((x) => (
-            <button key={x.id} aria-pressed={steps.size?.id === x.id} title={t('qSize')} onClick={() => set({ ...spec, size: sized(spec, base, x.k) })}>
-              <span className={'aa aa-' + x.id}>{lang === 'zh' ? '字' : 'A'}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {base && (
-        <div className="seg" aria-label={t('qSpace')}>
-          {SPACE_STEPS.map((x) => (
-            <button key={x.id} aria-pressed={steps.space?.id === x.id} onClick={() => set({ ...spec, size: spaced(spec, base, x) })}>
-              {x[lang]}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="seg">
-        <button aria-pressed={s.mode === 'long'} onClick={() => setSettings({ mode: 'long' })}>
-          {t('long')}
-        </button>
-        <button aria-pressed={s.mode === 'cards'} onClick={() => setSettings({ mode: 'cards' })}>
-          {t('cards')}
-        </button>
+    <div className="stage-tools" data-open={tab ?? 'none'}>
+      <div className="tool-panes">
+        <section className="tp tp-style" aria-label={t('tabStyle')}>
+          <h3 className="tp-label">{t('tabStyle')}</h3>
+          <StyleStrip />
+        </section>
+
+        <section className="tp tp-color" aria-label={t('qPalette')}>
+          {preset ? (
+            <div className="q-cell">
+              <span className="q-label">{t('qPalette')}</span>
+              <div className="q-group">
+                {preset.palettes.map((p) => (
+                  <Swatch
+                    key={p.en}
+                    p={p}
+                    label={p[lang]}
+                    on={sameSpec({ ...spec, colors: p.colors }, spec)}
+                    onClick={() => set({ ...spec, colors: p.colors })}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="q-cell">
+              <span className="q-label">{t('qPalette')}</span>
+              <button className="btn sm" onClick={onMore}>
+                {t('more')}
+              </button>
+            </div>
+          )}
+        </section>
+
+        <section className="tp tp-text" aria-label={t('tabText')}>
+          {base && (
+            <div className="q-cell">
+              <span className="q-label">{t('qSize')}</span>
+              <div className="seg">
+                {SIZE_STEPS.map((x) => (
+                  <button key={x.id} aria-pressed={steps.size?.id === x.id} aria-label={x[lang]} onClick={() => set({ ...spec, size: sized(spec, base, x.k) })}>
+                    <span className={'aa aa-' + x.id}>{lang === 'zh' ? '字' : 'A'}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {base && (
+            <div className="q-cell">
+              <span className="q-label">{t('qSpace')}</span>
+              <div className="seg">
+                {SPACE_STEPS.map((x) => (
+                  <button key={x.id} aria-pressed={steps.space?.id === x.id} onClick={() => set({ ...spec, size: spaced(spec, base, x) })}>
+                    {x[lang]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+
+        <section className="tp tp-output" aria-label={t('tabOutput')}>
+          <div className="q-cell">
+            <span className="q-label">{t('outShape')}</span>
+            <div className="seg">
+              <button aria-pressed={s.mode === 'long'} onClick={() => setSettings({ mode: 'long' })}>
+                {t('long')}
+              </button>
+              <button aria-pressed={s.mode === 'cards'} onClick={() => setSettings({ mode: 'cards' })}>
+                {t('cards')}
+              </button>
+            </div>
+          </div>
+          {s.mode === 'cards' && (
+            <div className="q-cell q-ratio">
+              <span className="q-label">{t('ratio')}</span>
+              <div className="seg">
+                {(['3:4', '4:5', '1:1', '9:16'] as const).map((r) => (
+                  <button key={r} aria-pressed={s.ratio === r} onClick={() => setSettings({ ratio: r })}>
+                    {r}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
       </div>
-      {s.mode === 'cards' && (
-        <div className="seg" aria-label={t('ratio')}>
-          {(['3:4', '4:5', '1:1', '9:16'] as const).map((r) => (
-            <button key={r} aria-pressed={s.ratio === r} onClick={() => setSettings({ ratio: r })}>
-              {r}
-            </button>
-          ))}
-        </div>
-      )}
-      <button className="btn sm more" aria-pressed={moreOn} onClick={onMore} aria-label={t('more')} title={t('more')}>
-        <Icon.sliders /> <span className="hide-narrow">{t('more')}</span>
+
+      <button className="btn sm more more-desk" aria-pressed={moreOn} onClick={onMore}>
+        <Icon.sliders /> <span>{t('more')}</span>
       </button>
+
+      <nav className="tool-tabs" aria-label={t('preview')}>
+        {TABS.map((k) => {
+          const I = TAB_ICON[k]
+          return (
+            <button key={k} aria-pressed={tab === k} onClick={() => setTab(tab === k ? null : k)}>
+              <I />
+              <span>{t(('tab' + k[0].toUpperCase() + k.slice(1)) as 'tabStyle')}</span>
+            </button>
+          )
+        })}
+        <button className="tt-more" aria-pressed={moreOn} onClick={onMore}>
+          <Icon.sliders />
+          <span>{t('moreShort')}</span>
+        </button>
+      </nav>
     </div>
   )
 }

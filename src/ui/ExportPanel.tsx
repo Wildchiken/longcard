@@ -11,7 +11,7 @@ import { PageCanvas } from './Preview'
 const FORMATS: ExportFormat[] = ['png', 'jpeg', 'webp', 'pdf']
 const SCALES = [1, 2, 3]
 
-export function ExportPanel({ comp, onClose }: { comp: Composition; onClose: () => void }) {
+export function ExportPanel({ comp, title, onClose }: { comp: Composition; title: string; onClose: () => void }) {
   const t = useT()
   const doc = useDocs((s) => s.doc)!
   const toast = useToast((s) => s.show)
@@ -71,7 +71,7 @@ export function ExportPanel({ comp, onClose }: { comp: Composition; onClose: () 
 
   return (
     <Panel
-      title={t('export')}
+      title={title}
       onClose={onClose}
       footer={
         files ? (
@@ -103,7 +103,7 @@ export function ExportPanel({ comp, onClose }: { comp: Composition; onClose: () 
           </div>
         ) : (
           <button className="btn primary" style={{ flex: 1, height: 44 }} disabled={progress !== null} onClick={run}>
-            {progress !== null ? t('exporting') : t('export')}
+            {progress !== null ? t('exporting') : t('makeImages')}
           </button>
         )
       }

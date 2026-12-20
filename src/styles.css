@@ -78,7 +78,8 @@ button {
 /* ── shell ─────────────────────────────────────────── */
 
 .app {
-  height: 100%;
+  /* the visible height: on iPhones it shrinks when the keyboard is up */
+  height: var(--vvh, 100%);
   display: grid;
   grid-template-rows: auto 1fr;
   grid-template-columns: minmax(0, 1fr);
@@ -850,9 +851,6 @@ button {
 
 /* ── narrow screens ────────────────────────────────── */
 
-.mobile-tabs {
-  display: none;
-}
 
 @media (max-width: 860px) {
   .top {
@@ -861,9 +859,6 @@ button {
   }
 
 
-  .mobile-tabs {
-    display: flex;
-  }
 
   .work {
     grid-template-columns: 1fr;
@@ -1142,13 +1137,6 @@ button.doc-title {
   color: var(--ink);
 }
 
-.quick {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding: 0 16px;
-}
 
 .q-group {
   display: inline-flex;
@@ -1209,15 +1197,7 @@ button.doc-title {
   font-size: 16px;
 }
 
-.quick .more {
-  margin-left: auto;
-}
 
-.quick .more[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--bg);
-  border-color: var(--ink);
-}
 
 .out-size {
   text-align: center;
@@ -1434,7 +1414,8 @@ select.input {
     border-top: 1px solid var(--line);
     border-radius: 18px 18px 0 0;
     box-shadow: var(--shadow);
-    z-index: 25;
+    /* above the scrim (40), or every tap on the sheet closes it */
+    z-index: 45;
     animation: slide-up 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
@@ -1466,34 +1447,6 @@ select.input {
     width: auto;
   }
 
-  /* on phones the styles sit under the thumb, below the picture */
-  .stage-tools {
-    order: 3;
-    border-bottom: 0;
-    border-top: 1px solid var(--line);
-    padding: 10px 0 calc(8px + var(--safe-b));
-    gap: 8px;
-  }
-
-  .thumb {
-    width: 62px;
-    height: 80px;
-    border-radius: 6px;
-  }
-
-  .style-card {
-    font-size: 12px;
-    gap: 4px;
-  }
-
-  .quick {
-    gap: 6px 8px;
-    padding: 0 12px;
-  }
-
-  .quick .seg button {
-    padding: 0 10px;
-  }
 }
 
 @media (min-width: 861px) {
@@ -1509,17 +1462,533 @@ select.input {
   }
 }
 
-/* phones: every editor button fits on one row, spread across it */
-@media (max-width: 520px) {
-  .toolbar {
-    padding: 6px 6px;
-    gap: 0;
-    justify-content: space-between;
+/* ── preview tools: desktop and tablet ─────────────────────────────── */
+
+.stage-tools {
+  position: relative;
+  padding: 14px 0 12px;
+  gap: 0;
+}
+
+.tool-tabs,
+.tp-label,
+.pal-name {
+  display: none;
+}
+
+.tool-panes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  padding: 0 16px;
+}
+
+.tp {
+  display: contents;
+}
+
+/* the styles get their own row, edge to edge */
+.tool-panes .strip-row {
+  flex: 0 0 calc(100% + 32px);
+  margin: 0 -16px 2px;
+  padding-right: 150px;
+}
+
+/* every other control is a labelled cell, read left to right */
+.q-cell {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.q-label {
+  flex: none;
+  min-width: 2.2em;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.q-cell .seg button {
+  padding: 0 10px;
+}
+
+.more-desk {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+}
+
+.more-desk[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+
+/* tablets in one pane: the same tools, a little more air */
+@media (max-width: 860px) and (min-width: 601px) {
+  .stage-tools {
+    padding-top: 16px;
   }
-  .tool {
+}
+
+/* ── save: always the last step, at the bottom of the preview ─────── */
+
+.stage-save {
+  display: flex;
+  justify-content: center;
+  padding: 12px 16px calc(12px + var(--safe-b));
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.save {
+  height: 44px;
+  min-width: 260px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 600;
+  gap: 8px;
+}
+
+.save svg {
+  width: 19px;
+  height: 19px;
+}
+
+/* ── one pane at a time (phones, tablets upright): a flow, not a switch ── */
+
+.top.flow {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: calc(8px + var(--safe-t)) 16px 8px;
+  border-bottom: 0;
+  background: var(--panel);
+}
+
+.top.flow[data-tab='preview'] {
+  background: var(--desk);
+}
+
+.nav-l {
+  justify-self: start;
+}
+
+.nav-r {
+  justify-self: end;
+}
+
+.nav-c {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.25;
+  min-width: 0;
+  text-align: center;
+}
+
+.nav-c b {
+  font-size: 15px;
+}
+
+.nav-sub {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.nav-btn {
+  height: 40px;
+  border-radius: 20px;
+  padding: 0 12px 0 16px;
+  gap: 2px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.nav-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+.nav-btn.back {
+  padding: 0 16px 0 10px;
+}
+
+.nav-btn.icon {
+  width: 40px;
+  padding: 0;
+}
+
+/* ── phones (upright, and on their side) ───────────────────────────── */
+
+.ptools,
+.kb-only {
+  display: none;
+}
+
+@media (max-width: 600px), (max-width: 960px) and (max-height: 520px) and (orientation: landscape) {
+  .rich {
+    font-size: 17px;
+    padding: 14px 24px 30vh;
+  }
+
+  /* writing: a short bar that rides on the keyboard; the rest is behind Aa */
+  .ptools {
+    display: block;
+    padding: 6px 10px calc(8px + var(--safe-b));
+    background: var(--panel);
+  }
+  :root[data-kb] .ptools {
+    padding-bottom: 6px;
+  }
+  :root[data-kb] .kb-only {
+    display: inline-flex;
+  }
+  .pbar,
+  .fmt-tray {
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: 0 1px 1px rgba(40, 30, 10, 0.04), 0 8px 20px -12px rgba(40, 30, 10, 0.3);
+  }
+  .pbar {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 52px;
+    padding: 0 6px;
+  }
+  .pbar .tool {
+    width: 48px;
+    height: 42px;
+    border-radius: 12px;
+  }
+  .pbar .tool svg {
+    width: 21px;
+    height: 21px;
+  }
+  .pbar .aa {
+    font: 600 18px/1 var(--ui);
+  }
+  .pbar-gap {
+    flex: 1;
+  }
+  .fmt-tray {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+    margin-bottom: 8px;
+  }
+  .fmt-blocks {
+    display: flex;
+  }
+  .fmt-blocks button {
+    flex: 1;
+    height: 38px;
+    font-size: 14px;
+  }
+  .fmt-marks {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+  .fmt-marks .tool {
+    height: 58px;
+    flex-direction: column;
+    gap: 5px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+  }
+  .fmt-marks .tool span {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .fmt-marks .tool[aria-pressed='true'] {
+    background: var(--ink);
+    color: var(--bg);
+  }
+  .fmt-marks .tool[aria-pressed='true'] span {
+    color: inherit;
+  }
+
+  .more-desk {
+    display: none;
+  }
+
+  /* rows: a label, then the choice across the rest of the width */
+  .tp-text,
+  .tp-output {
+    flex-direction: column;
+    gap: 10px;
+    padding: 0 16px;
+  }
+  .q-cell {
+    flex: none;
+    width: 100%;
+    gap: 12px;
+  }
+  .q-label {
+    min-width: 2.6em;
+    font-size: 13px;
+  }
+  .q-cell .seg {
+    flex: 1;
+  }
+  .q-cell .seg button {
+    flex: 1;
+    height: 34px;
+    padding: 0 6px;
+  }
+
+  /* colours: bigger swatches, with their names */
+  .tp-color .q-label {
+    display: none;
+  }
+  .tp-color .q-cell {
+    justify-content: center;
+  }
+  .tp-color .q-group {
+    gap: 18px;
+    padding: 0;
+  }
+  .pal {
+    width: auto;
+    height: auto;
+    padding: 0;
+    border-radius: 0;
+    box-shadow: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .pal i {
+    width: 38px;
+    height: 38px;
+    outline: 2px solid transparent;
+    outline-offset: 3px;
+  }
+  .pal[aria-pressed='true'] {
+    box-shadow: none;
+  }
+  .pal[aria-pressed='true'] i {
+    outline-color: var(--ink);
+  }
+  .pal-name {
+    display: block;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .pal[aria-pressed='true'] .pal-name {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .thumb {
+    width: 58px;
+    height: 75px;
+    border-radius: 5px;
+    outline-offset: 2px;
+  }
+  .style-card {
+    font-size: 11.5px;
+    gap: 5px;
+  }
+}
+
+/* phones upright: the picture fills the screen; one card of tools floats
+   over its lower edge, and the save button sits under the thumb */
+@media (max-width: 600px) and (min-height: 521px), (max-width: 600px) and (orientation: portrait) {
+  .stage .scroller {
+    padding: 14px 32px calc(300px + var(--safe-b));
+  }
+  .stage:has(.stage-tools[data-open='none']) .scroller {
+    padding-bottom: calc(176px + var(--safe-b));
+  }
+  /* the desk fades in under the tools, so the page slides beneath them */
+  .stage::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 150px;
+    background: linear-gradient(to top, var(--desk) 55%, color-mix(in srgb, var(--desk) 0%, transparent));
+    pointer-events: none;
+    z-index: 3;
+  }
+  .stage-tools {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: calc(76px + var(--safe-b));
+    z-index: 4;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: var(--raised);
+    box-shadow: var(--paper-shadow);
+    overflow: hidden;
+  }
+  .tool-panes {
+    display: block;
+    height: 112px;
+    padding: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .stage-tools[data-open='none'] .tool-panes {
+    display: none;
+  }
+  .tp {
+    display: none;
+    height: 100%;
+  }
+  .stage-tools[data-open='style'] .tp-style,
+  .stage-tools[data-open='color'] .tp-color,
+  .stage-tools[data-open='text'] .tp-text,
+  .stage-tools[data-open='output'] .tp-output {
+    display: flex;
+  }
+  .tp-style,
+  .tp-color {
+    align-items: center;
+  }
+  .tp-text,
+  .tp-output {
+    justify-content: center;
+  }
+  .tool-panes .strip-row {
+    flex: 1;
+    margin: 0;
+    padding: 2px 16px;
+    justify-content: safe center;
+    gap: 16px;
+  }
+
+  .tool-tabs {
+    display: flex;
     padding: 0 4px;
   }
-  .tool-sep {
-    margin: 0 2px;
+  .tool-tabs button {
+    flex: 1;
+    height: 58px;
+    border: 0;
+    background: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .tool-tabs svg {
+    width: 21px;
+    height: 21px;
+  }
+  .tool-tabs button[aria-pressed='true'] {
+    color: var(--ink);
+    font-weight: 700;
+  }
+
+  .stage-save {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: calc(12px + var(--safe-b));
+    z-index: 4;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .save {
+    width: 100%;
+    height: 52px;
+    border-radius: 16px;
+    font-size: 16px;
+  }
+}
+
+/* phones on their side: picture on the left, a column of tools on the right */
+@media (max-width: 960px) and (max-height: 520px) and (orientation: landscape) {
+  .stage {
+    flex-direction: row;
+  }
+  .stage .scroller {
+    order: 1;
+    padding-top: 14px;
+  }
+  .stage-tools {
+    order: 2;
+    width: 290px;
+    flex: none;
+    overflow-y: auto;
+    border-bottom: 0;
+    border-left: 1px solid var(--line);
+    padding: 6px 0 84px;
+  }
+  .tool-panes {
+    display: block;
+    padding: 0;
+  }
+  .tp {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 14px;
+  }
+  .tp-label {
+    display: block;
+    margin: 8px 16px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .tp-text .tp-label,
+  .tp-output .tp-label {
+    display: none;
+  }
+  .tool-panes .strip-row {
+    margin: 0;
+    padding: 2px 16px;
+  }
+  .tp-color .q-cell {
+    justify-content: flex-start;
+    padding: 0 16px;
+  }
+  .more-desk {
+    display: flex;
+    position: static;
+    margin: 4px 16px 0;
+    justify-content: center;
+  }
+  .stage-save {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 290px;
+    border-left: 1px solid var(--line);
+    padding: 10px 14px calc(10px + var(--safe-b));
+    z-index: 2; /* flex order would paint the column over it */
+  }
+  .save {
+    width: 100%;
+    min-width: 0;
+  }
+  .adjust {
+    top: 0;
+    left: auto;
+    width: min(360px, 100vw);
+    max-height: none;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    border-radius: 0;
   }
 }

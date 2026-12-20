@@ -34,6 +34,9 @@ export function useComposition(content: string, settings: DocSettings, docId: st
   return { comp, busy }
 }
 
+/** Phones, upright or on their side. */
+export const PHONE = '(max-width: 600px), (max-width: 960px) and (max-height: 520px) and (orientation: landscape)'
+
 export function useMedia(query: string) {
   const [m, setM] = useState(() => window.matchMedia(query).matches)
   useEffect(() => {
@@ -96,4 +99,33 @@ export function useApplyScheme() {
   useEffect(() => {
     document.documentElement.dataset.scheme = dark ? 'dark' : 'light'
   }, [dark])
+}
+
+/**
+ * Follow the visible part of the screen. On iPhones the keyboard covers the
+ * page instead of shrinking it, so the app is sized to what is left and the
+ * formatting bar ends up right above the keys. `data-kb` marks the keyboard
+ * as up.
+ */
+export function useVisibleHeight() {
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const root = document.documentElement
+    const fit = () => {
+      root.style.setProperty('--vvh', `${Math.round(vv.height)}px`)
+      root.toggleAttribute('data-kb', window.innerHeight - vv.height > 120)
+      // iOS scrolls the whole page to reach the caret; the editor scrolls itself
+      if (window.scrollY) window.scrollTo(0, 0)
+    }
+    fit()
+    vv.addEventListener('resize', fit)
+    vv.addEventListener('scroll', fit)
+    return () => {
+      vv.removeEventListener('resize', fit)
+      vv.removeEventListener('scroll', fit)
+      root.style.removeProperty('--vvh')
+      root.removeAttribute('data-kb')
+    }
+  }, [])
 }
