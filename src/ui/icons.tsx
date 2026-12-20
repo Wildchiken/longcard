@@ -38,26 +38,24 @@ export const Icon = {
   ),
   tStyle: () => (
     <svg {...p}>
-      <rect x="3.5" y="3.5" width="7" height="10" rx="1.5" />
-      <rect x="13.5" y="3.5" width="7" height="10" rx="1.5" />
-      <path d="M3.5 17.5h17M3.5 20.5h10" />
+      <rect x="4" y="7" width="11" height="14" rx="2" />
+      <path d="M9 3.5h9a2 2 0 0 1 2 2V17" />
     </svg>
   ),
   tColor: () => (
     <svg {...p}>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" />
+      <path d="M12 3.5c3.2 3.8 6 7.1 6 10.4a6 6 0 0 1-12 0c0-3.3 2.8-6.6 6-10.4Z" />
+      <path d="M9.2 14.6a2.9 2.9 0 0 0 2.4 2.6" />
     </svg>
   ),
   tText: () => (
     <svg {...p}>
-      <path d="M3.5 19 8.5 6l5 13M5.3 14.5h6.4M14.5 19l3-7.5 3 7.5M15.6 16.5h3.8" />
+      <path d="M5 7V4.5h14V7M12 4.5v15M9 19.5h6" />
     </svg>
   ),
   tFrame: () => (
     <svg {...p}>
-      <rect x="7" y="3" width="10" height="18" rx="1.5" />
-      <path d="M3 7v10M21 7v10" />
+      <path d="M7 3v14h14M3 7h14v14" />
     </svg>
   ),
   chevron: () => (
@@ -87,10 +85,9 @@ export const Icon = {
   ),
   sliders: () => (
     <svg {...p}>
-      <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
-      <circle cx="16" cy="6" r="2" />
-      <circle cx="10" cy="12" r="2" />
-      <circle cx="18" cy="18" r="2" />
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="9" cy="17" r="2" />
     </svg>
   ),
   copy: () => (

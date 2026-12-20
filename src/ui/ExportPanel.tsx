@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { canShareFiles, downloadFile, MAX_CANVAS_AREA, shareFiles, type ExportFormat } from '../engine/share'
 import type { Composition } from '../engine/render'
 import { useT } from '../i18n'
@@ -25,35 +25,47 @@ export function ExportPanel({ comp, title, onClose }: { comp: Composition; title
   const h = Math.round(first.height * scale)
   const tooBig = format !== 'png' && format !== 'pdf' && w * h > MAX_CANVAS_AREA
 
-  const run = async () => {
-    localStorage.setItem('lc.format', format)
-    localStorage.setItem('lc.scale', String(scale))
+  // Make the files as soon as the sheet opens, and again when a choice
+  // changes, so saving is one tap. (Sharing needs the tap itself: it cannot
+  // wait for the files to be made after it.)
+  useEffect(() => {
+    let live = true
     setFiles(null)
-    setProgress(0)
-    try {
-      const { exportComposition } = await import('../engine/export')
-      const r = await exportComposition(comp, { format, scale, title: doc.title }, setProgress)
-      if (r.scale < scale) toast(t('imageTooBig', { s: r.scale.toFixed(1) }))
-      setFiles(r.files)
-    } catch (e) {
-      toast(t('failed', { msg: (e as Error).message }))
-    } finally {
-      setProgress(null)
+    const timer = setTimeout(async () => {
+      localStorage.setItem('lc.format', format)
+      localStorage.setItem('lc.scale', String(scale))
+      setProgress(0)
+      try {
+        const { exportComposition } = await import('../engine/export')
+        const r = await exportComposition(comp, { format, scale, title: doc.title }, (p) => live && setProgress(p))
+        if (!live) return
+        if (r.scale < scale) toast(t('imageTooBig', { s: r.scale.toFixed(1) }))
+        setFiles(r.files)
+      } catch (e) {
+        if (live) toast(t('failed', { msg: (e as Error).message }))
+      } finally {
+        if (live) setProgress(null)
+      }
+    }, 200)
+    return () => {
+      live = false
+      clearTimeout(timer)
     }
-  }
+  }, [comp, format, scale]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const share = async () => {
     if (!files) return
-    if (!canShareFiles(files)) {
-      toast(t('shareUnsupported'))
-      files.forEach(downloadFile)
-      return
-    }
     try {
       await shareFiles(files, doc.title)
     } catch (e) {
       toast(t('failed', { msg: (e as Error).message }))
     }
+  }
+
+  const download = async () => {
+    if (!files) return
+    if (files.length > 1) downloadFile(await (await import('../engine/export')).zipFiles(files, doc.title))
+    else downloadFile(files[0])
   }
 
   const canShare = files ? canShareFiles(files) : false
@@ -69,48 +81,53 @@ export function ExportPanel({ comp, title, onClose }: { comp: Composition; title
     }
   }
 
+  const sizeMB = files ? (files.reduce((a, f) => a + f.size, 0) / 1024 / 1024).toFixed(1) : ''
+  const busy = !files
+  const cards = comp.settings.mode === 'cards'
+  const shown = cards ? comp.pages.slice(0, 3) : comp.pages.slice(0, 1)
+  const more = comp.pages.length - shown.length
+
   return (
     <Panel
       title={title}
       onClose={onClose}
+      className="save-sheet"
       footer={
-        files ? (
-          <div className="result" style={{ flex: 1 }}>
-            {canCopy && !canShare && (
-              <button className="btn accent" onClick={copy}>
-                <Icon.copy /> {t('copyImage')}
-              </button>
-            )}
-            {canShare && (
-              <button className="btn accent" onClick={share}>
-                <Icon.share /> {t('share')}
-              </button>
-            )}
-            {files.length > 1 ? (
+        <div className="save-actions">
+          <button className="btn primary save-go" disabled={busy} onClick={canShare ? share : download}>
+            {busy ? (
               <>
-                <button className={'btn' + (canShare ? '' : ' primary')} onClick={async () => downloadFile(await (await import('../engine/export')).zipFiles(files, doc.title))}>
-                  <Icon.download /> {t('zip')}
-                </button>
-                <button className="btn ghost" onClick={() => files.forEach((f, i) => setTimeout(() => downloadFile(f), i * 250))}>
-                  {t('download')} × {files.length}
-                </button>
+                {t('exporting')} {progress !== null ? `${Math.round(progress * 100)}%` : ''}
+              </>
+            ) : canShare ? (
+              <>
+                <Icon.share /> {t('share')}
               </>
             ) : (
-              <button className={'btn' + (canShare ? '' : ' primary')} onClick={() => downloadFile(files[0])}>
-                <Icon.download /> {t('download')} · {(files[0].size / 1024 / 1024).toFixed(1)} MB
-              </button>
+              <>
+                <Icon.download /> {files!.length > 1 ? t('zip') : t('download')} · {sizeMB} MB
+              </>
             )}
-          </div>
-        ) : (
-          <button className="btn primary" style={{ flex: 1, height: 44 }} disabled={progress !== null} onClick={run}>
-            {progress !== null ? t('exporting') : t('makeImages')}
           </button>
-        )
+          {!busy && canShare && (
+            <button className="btn ghost" onClick={download}>
+              <Icon.download /> {files!.length > 1 ? t('zip') : t('download')} · {sizeMB} MB
+            </button>
+          )}
+          {!busy && !canShare && canCopy && (
+            <button className="btn ghost" onClick={copy}>
+              <Icon.copy /> {t('copyImage')}
+            </button>
+          )}
+        </div>
       }
     >
-      <div className="export-preview">
-        {comp.pages.slice(0, 12).map((p) => (
-          <PageCanvas key={p.index} comp={comp} page={p} width={comp.settings.mode === 'long' ? 90 : 112} eager />
+      <div className={'export-preview' + (cards ? ' is-cards' : '')}>
+        {shown.map((p, i) => (
+          <div className="ep" key={p.index}>
+            <PageCanvas comp={comp} page={p} y1={cards ? p.height : Math.min(p.height, p.width * 1.25)} width={cards ? 120 : 220} eager />
+            {more > 0 && i === shown.length - 1 && <span className="ep-more">+{more}</span>}
+          </div>
         ))}
       </div>
       <div className="field">
@@ -138,18 +155,9 @@ export function ExportPanel({ comp, title, onClose }: { comp: Composition; title
           {comp.pages.length > 1 ? ` · ${t('pages', { n: comp.pages.length })}` : ''}
           {tooBig ? ` · ${t('imageTooBig', { s: Math.sqrt(MAX_CANVAS_AREA / (first.width * first.height)).toFixed(1) })}` : ''}
         </p>
-        {format === 'png' && w * h * comp.pages.length > 14_000_000 && <p className="hint">{t('pngLarge')}</p>}
+        {/* warn from the pixel count only until the real size is known */}
+        {format === 'png' && w * h * comp.pages.length > 14_000_000 && (!files || Number(sizeMB) > 8) && <p className="hint">{t('pngLarge')}</p>}
       </div>
-      {progress !== null && (
-        <div className="progress" aria-label={t('exporting')}>
-          <i style={{ width: `${Math.round(progress * 100)}%` }} />
-        </div>
-      )}
-      {files && (
-        <p className="hint" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          <Icon.check /> {files.map((f) => f.name).join(', ').slice(0, 120)}
-        </p>
-      )}
     </Panel>
   )
 }

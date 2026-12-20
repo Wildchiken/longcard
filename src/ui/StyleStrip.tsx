@@ -7,6 +7,7 @@ import { useDocs } from '../store/docs'
 import { originalOf, useStyles } from '../store/styles'
 import { PRESETS, SIZE_STEPS, SPACE_STEPS, presetById, sized, spaced, type Palette } from '../style/presets'
 import { sameSpec, type StyleSpec } from '../style/spec'
+import { useMedia } from './hooks'
 import { Icon } from './icons'
 import { PageCanvas } from './Preview'
 
@@ -99,11 +100,13 @@ export function StyleStrip() {
   )
 }
 
-function Swatch({ p, on, onClick, label }: { p: Palette; on: boolean; onClick: () => void; label: string }) {
+function Swatch({ p, on, onClick, label, solid }: { p: Palette; on: boolean; onClick: () => void; label: string; solid?: boolean }) {
+  // the cover style is seen as its colour block, so show that colour, not the paper
+  const [face, dot] = solid ? [p.colors.accent, p.colors.bg] : [p.colors.bg, p.colors.accent]
   return (
     <button className="pal" aria-pressed={on} aria-label={label} title={label} onClick={onClick}>
-      <i style={{ background: p.colors.bg }}>
-        <b style={{ background: p.colors.accent }} />
+      <i style={{ background: face }}>
+        <b style={{ background: dot }} />
         <u style={{ background: p.colors.text }} />
       </i>
       <span className="pal-name">{label}</span>
@@ -129,7 +132,20 @@ export function StageTools({ onMore, moreOn }: { onMore: () => void; moreOn: boo
   const lang = useLang((s) => s.lang)
   const doc = useDocs((s) => s.doc)!
   const setSettings = useDocs((s) => s.setSettings)
-  const [tab, setTab] = useState<ToolTab | null>('style')
+  // phones start with the picture: tools stay folded until a tab is tapped
+  const [tab, setTab] = useState<ToolTab | null>(null)
+  const phone = useMedia('(max-width: 600px)')
+
+  // and fold again once the picture is being read
+  useEffect(() => {
+    if (!phone || !tab) return
+    const el = document.querySelector<HTMLElement>('.stage .scroller')
+    if (!el) return
+    const from = el.scrollTop
+    const f = () => Math.abs(el.scrollTop - from) > 48 && setTab(null)
+    el.addEventListener('scroll', f, { passive: true })
+    return () => el.removeEventListener('scroll', f)
+  }, [phone, tab])
   const s = doc.settings
   const spec = s.style
   const base = originalOf(s.styleId)
@@ -155,6 +171,7 @@ export function StageTools({ onMore, moreOn }: { onMore: () => void; moreOn: boo
                     key={p.en}
                     p={p}
                     label={p[lang]}
+                    solid={preset.spec.detail.layout === 'cover'}
                     on={sameSpec({ ...spec, colors: p.colors }, spec)}
                     onClick={() => set({ ...spec, colors: p.colors })}
                   />

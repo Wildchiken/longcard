@@ -26,9 +26,9 @@ Set a piece of writing as one long image, or a set of cards.
 
 ## Made for phones
 
-<img src="docs/readme/phones.jpg" alt="Writing, preview and cards on a phone" />
+<img src="docs/readme/phones.jpg" alt="Writing, previewing and saving on a phone" />
 
-The editor shows formatting, not markup. Switch to preview and style, colour and size are a tap away.
+The editor shows formatting, not markup; the formatting lives behind **Aa** above the keyboard. Tap “Preview ›” and style, colour, text and frame sit in one row at the bottom, one group open at a time; the last step, “Save”, is right under your thumb.
 
 ## One article, a set of cards
 
@@ -39,6 +39,8 @@ Split automatically, headings never stranded at the foot of a card, with an opti
 ## Side by side on a computer
 
 <img src="docs/readme/desktop.jpg" alt="The desktop layout" />
+
+Write on the left, watch it change on the right; save sits under the preview, or press ⌘E.
 
 <br />
 
