@@ -14,6 +14,8 @@ const SCALES = [1, 2, 3]
 export function ExportPanel({ comp, title, onClose }: { comp: Composition; title: string; onClose: () => void }) {
   const t = useT()
   const doc = useDocs((s) => s.doc)!
+  const settings = useDocs((s) => s.doc!.settings)
+  const setSettings = useDocs((s) => s.setSettings)
   const toast = useToast((s) => s.show)
   const [format, setFormat] = useState<ExportFormat>(() => (localStorage.getItem('lc.format') as ExportFormat) || 'png')
   const [scale, setScale] = useState(() => Number(localStorage.getItem('lc.scale')) || 2)
@@ -46,7 +48,7 @@ export function ExportPanel({ comp, title, onClose }: { comp: Composition; title
       } finally {
         if (live) setProgress(null)
       }
-    }, 200)
+    }, 350)
     return () => {
       live = false
       clearTimeout(timer)
@@ -129,6 +131,35 @@ export function ExportPanel({ comp, title, onClose }: { comp: Composition; title
             {more > 0 && i === shown.length - 1 && <span className="ep-more">+{more}</span>}
           </div>
         ))}
+      </div>
+      <div className="field sign">
+        <div className="sign-head">
+          <label className="label" htmlFor="sig">
+            {t('signature')}
+          </label>
+          <input
+            className="switch"
+            type="checkbox"
+            role="switch"
+            aria-label={t('showSignature')}
+            checked={settings.showSignature}
+            onChange={(e) => setSettings({ showSignature: e.target.checked })}
+          />
+        </div>
+        <input
+          className="input"
+          id="sig"
+          value={settings.signature}
+          placeholder={t('signaturePh')}
+          disabled={!settings.showSignature}
+          onChange={(e) => setSettings({ signature: e.target.value })}
+        />
+      </div>
+      <div className="field">
+        <label className="label" htmlFor="wm">
+          {t('watermark')}
+        </label>
+        <input className="input" id="wm" value={settings.watermark} placeholder={t('watermarkPh')} onChange={(e) => setSettings({ watermark: e.target.value })} />
       </div>
       <div className="field">
         <span className="label">{t('format')}</span>

@@ -243,23 +243,11 @@ export function AdjustPanel({ onClose }: { onClose: () => void }) {
           <Choice label={t('dNumber')} k="number" spec={spec} set={set} />
         </Section>
 
-        <Section title={t('secSign')}>
-          <div className="field">
-            <label className="label" htmlFor="sig">
-              {t('signature')}
-            </label>
-            <input className="input" id="sig" value={s.signature} placeholder={t('signaturePh')} onChange={(e) => setSettings({ signature: e.target.value })} />
-          </div>
-          <Toggle label={t('showSignature')} on={s.showSignature} set={(v) => setSettings({ showSignature: v })} />
+        {/* signature and watermark live in the save sheet, the last look before the image leaves */}
+        <Section title={t('secMeta')}>
           <Toggle label={t('date')} on={s.showDate} set={(v) => setSettings({ showDate: v })} />
           <Toggle label={t('pageNumbers')} on={s.pageNumbers} set={(v) => setSettings({ pageNumbers: v })} />
           <Toggle label={t('cover')} on={s.cover} set={(v) => setSettings({ cover: v })} />
-          <div className="field">
-            <label className="label" htmlFor="wm">
-              {t('watermark')}
-            </label>
-            <input className="input" id="wm" value={s.watermark} placeholder={t('watermarkPh')} onChange={(e) => setSettings({ watermark: e.target.value })} />
-          </div>
         </Section>
 
         <Section title={t('secTemplate')} open>
