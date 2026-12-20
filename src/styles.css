@@ -810,6 +810,21 @@ button {
   font-weight: 600;
 }
 
+.sign-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.sign-head .label {
+  margin: 0;
+}
+
+.sign .input:disabled {
+  opacity: 0.45;
+}
+
 .save-sheet .panel-head h2 {
   font-size: 20px;
 }
