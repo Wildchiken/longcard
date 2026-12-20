@@ -1508,3 +1508,18 @@ select.input {
     transition: none !important;
   }
 }
+
+/* phones: every editor button fits on one row, spread across it */
+@media (max-width: 520px) {
+  .toolbar {
+    padding: 6px 6px;
+    gap: 0;
+    justify-content: space-between;
+  }
+  .tool {
+    padding: 0 4px;
+  }
+  .tool-sep {
+    margin: 0 2px;
+  }
+}
