@@ -7,10 +7,10 @@ import { AdjustPanel } from './AdjustPanel'
 import { DocMenu } from './DocMenu'
 import { Editor } from './Editor'
 import { ExportPanel } from './ExportPanel'
-import { useApplyScheme, useComposition, useElementWidth, useMedia, useToast } from './hooks'
+import { useApplyScheme, useComposition, useElementWidth, useMedia, useToast, useVisibleHeight } from './hooks'
 import { Icon } from './icons'
 import { Preview } from './Preview'
-import { QuickBar, StyleStrip } from './StyleStrip'
+import { StageTools } from './StyleStrip'
 
 function Pwa() {
   const t = useT()
@@ -121,10 +121,7 @@ function Workspace() {
         </section>
 
         <section className="pane stage" aria-label={t('preview')}>
-          <div className="stage-tools">
-            <StyleStrip />
-            <QuickBar onMore={toggleAdjust} moreOn={adjust} />
-          </div>
+          <StageTools onMore={toggleAdjust} moreOn={adjust} />
           <div className={'busy' + (busy ? ' on' : '')}>{t('rendering')}</div>
           <div className="scroller" ref={stageRef}>
             {comp && stageW > 0 && <Preview comp={comp} width={stageW} />}
@@ -153,6 +150,7 @@ export function App() {
   const fontsReady = useStyles((s) => s.fontsReady)
   const lang = useLang((s) => s.lang)
   useApplyScheme()
+  useVisibleHeight()
   useEffect(() => {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en'
   }, [lang])

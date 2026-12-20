@@ -78,7 +78,8 @@ button {
 /* ── shell ─────────────────────────────────────────── */
 
 .app {
-  height: 100%;
+  /* the visible height: on iPhones it shrinks when the keyboard is up */
+  height: var(--vvh, 100%);
   display: grid;
   grid-template-rows: auto 1fr;
   grid-template-columns: minmax(0, 1fr);
@@ -1142,13 +1143,6 @@ button.doc-title {
   color: var(--ink);
 }
 
-.quick {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding: 0 16px;
-}
 
 .q-group {
   display: inline-flex;
@@ -1209,15 +1203,7 @@ button.doc-title {
   font-size: 16px;
 }
 
-.quick .more {
-  margin-left: auto;
-}
 
-.quick .more[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--bg);
-  border-color: var(--ink);
-}
 
 .out-size {
   text-align: center;
@@ -1467,34 +1453,6 @@ select.input {
     width: auto;
   }
 
-  /* on phones the styles sit under the thumb, below the picture */
-  .stage-tools {
-    order: 3;
-    border-bottom: 0;
-    border-top: 1px solid var(--line);
-    padding: 10px 0 calc(8px + var(--safe-b));
-    gap: 8px;
-  }
-
-  .thumb {
-    width: 62px;
-    height: 80px;
-    border-radius: 6px;
-  }
-
-  .style-card {
-    font-size: 12px;
-    gap: 4px;
-  }
-
-  .quick {
-    gap: 6px 8px;
-    padding: 0 12px;
-  }
-
-  .quick .seg button {
-    padding: 0 10px;
-  }
 }
 
 @media (min-width: 861px) {
@@ -1510,92 +1468,290 @@ select.input {
   }
 }
 
-/* phones: every editor button fits on one row, spread across it */
-@media (max-width: 520px) {
-  .toolbar {
-    padding: 6px 6px;
-    gap: 0;
-    justify-content: space-between;
-  }
-  .tool {
-    padding: 0 4px;
-  }
-  .tool-sep {
-    margin: 0 2px;
+/* ── preview tools: desktop and tablet ─────────────────────────────── */
+
+.stage-tools {
+  position: relative;
+  padding: 14px 0 12px;
+  gap: 0;
+}
+
+.tool-tabs,
+.tp-label,
+.pal-name {
+  display: none;
+}
+
+.tool-panes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  padding: 0 16px;
+}
+
+.tp {
+  display: contents;
+}
+
+/* the styles get their own row, edge to edge */
+.tool-panes .strip-row {
+  flex: 0 0 calc(100% + 32px);
+  margin: 0 -16px 2px;
+  padding-right: 150px;
+}
+
+/* every other control is a labelled cell, read left to right */
+.q-cell {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.q-label {
+  flex: none;
+  min-width: 2.2em;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.q-cell .seg button {
+  padding: 0 10px;
+}
+
+.more-desk {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+}
+
+.more-desk[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+
+/* tablets in one pane: the same tools, a little more air */
+@media (max-width: 860px) and (min-width: 601px) {
+  .stage-tools {
+    padding-top: 16px;
   }
 }
 
-/* ── phones: a short dock, so the picture keeps most of the screen ── */
-@media (max-width: 860px) {
-  .stage-tools {
-    padding: 8px 0 calc(6px + var(--safe-b));
+/* ── phones (upright, and on their side) ───────────────────────────── */
+
+@media (max-width: 600px), (max-width: 960px) and (max-height: 520px) and (orientation: landscape) {
+  /* writing: the formatting bar sits at the bottom, just above the keyboard */
+  .writer .toolbar {
+    order: 3;
+    border-bottom: 0;
+    border-top: 1px solid var(--line);
+    padding: 4px 6px calc(4px + var(--safe-b));
+    gap: 0;
+    justify-content: space-between;
+    background: var(--panel);
+  }
+  .writer .tool {
+    height: 42px;
+    min-width: 34px;
+    padding: 0 4px;
+  }
+  .writer .tool-sep {
+    margin: 0 2px;
+  }
+  .editor-foot {
+    order: 2;
+    border-top: 0;
+    padding: 4px 18px 6px;
+  }
+  :root[data-kb] .editor-foot {
+    display: none;
+  }
+  :root[data-kb] .writer .toolbar {
+    padding-bottom: 4px;
+  }
+
+  .more-desk {
+    display: none;
+  }
+
+  /* rows: a label, then the choice across the rest of the width */
+  .tp-text,
+  .tp-output {
+    flex-direction: column;
+    gap: 10px;
+    padding: 0 16px;
+  }
+  .q-cell {
+    flex: none;
+    width: 100%;
+    gap: 12px;
+  }
+  .q-label {
+    min-width: 2.6em;
+    font-size: 13px;
+  }
+  .q-cell .seg {
+    flex: 1;
+  }
+  .q-cell .seg button {
+    flex: 1;
+    height: 34px;
+    padding: 0 6px;
+  }
+
+  /* colours: bigger swatches, with their names */
+  .tp-color .q-label {
+    display: none;
+  }
+  .tp-color .q-cell {
+    justify-content: center;
+  }
+  .tp-color .q-group {
+    gap: 18px;
+    padding: 0;
+  }
+  .pal {
+    width: auto;
+    height: auto;
+    padding: 0;
+    border-radius: 0;
+    box-shadow: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     gap: 6px;
   }
-  .strip-row {
-    gap: 10px;
-    padding: 2px 14px 2px;
+  .pal i {
+    width: 38px;
+    height: 38px;
+    outline: 2px solid transparent;
+    outline-offset: 3px;
   }
+  .pal[aria-pressed='true'] {
+    box-shadow: none;
+  }
+  .pal[aria-pressed='true'] i {
+    outline-color: var(--ink);
+  }
+  .pal-name {
+    display: block;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .pal[aria-pressed='true'] .pal-name {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
   .thumb {
-    width: 50px;
-    height: 65px;
+    width: 58px;
+    height: 75px;
     border-radius: 5px;
     outline-offset: 2px;
   }
   .style-card {
-    font-size: 11px;
-    gap: 3px;
+    font-size: 11.5px;
+    gap: 5px;
   }
-  /* quick settings stay on one line and scroll sideways; "more" stays put */
-  .quick {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    padding: 0 0 0 12px;
-    gap: 6px;
+}
+
+/* phones upright: a tab bar under the thumb, one group open above it */
+@media (max-width: 600px) and (min-height: 521px), (max-width: 600px) and (orientation: portrait) {
+  .stage-tools {
+    order: 3;
+    padding: 0;
+    border-bottom: 0;
+    border-top: 1px solid var(--line);
   }
-  .quick::-webkit-scrollbar {
+  .tool-panes {
+    display: block;
+    height: 116px;
+    padding: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .stage-tools[data-open='none'] .tool-panes {
     display: none;
   }
-  .quick .more {
-    position: sticky;
-    right: 0;
+  .tp {
+    display: none;
+    height: 100%;
+  }
+  .stage-tools[data-open='style'] .tp-style,
+  .stage-tools[data-open='color'] .tp-color,
+  .stage-tools[data-open='text'] .tp-text,
+  .stage-tools[data-open='output'] .tp-output {
+    display: flex;
+  }
+  .tp-style,
+  .tp-color {
+    align-items: center;
+  }
+  .tp-text,
+  .tp-output {
+    justify-content: center;
+  }
+  .tool-panes .strip-row {
+    flex: 1;
+    margin: 0;
+    padding: 2px 16px;
+    justify-content: safe center;
+    gap: 14px;
+  }
+
+  .tool-tabs {
+    display: flex;
+    padding: 0 4px var(--safe-b);
+  }
+  .tool-tabs button {
+    flex: 1;
+    height: 50px;
+    border: 0;
+    background: none;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--muted);
+    position: relative;
+  }
+  .tool-tabs button[aria-pressed='true'] {
+    color: var(--ink);
+  }
+  .tool-tabs button[aria-pressed='true']:not(.tt-more)::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 22px;
+    height: 2.5px;
+    margin-left: -11px;
+    border-radius: 0 0 3px 3px;
+    background: var(--ink);
+  }
+  .tool-tabs .tt-more {
     flex: none;
-    margin-left: auto;
-    box-shadow: -14px 0 12px -4px var(--panel);
-    border-radius: 10px 0 0 10px;
-    border-right: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 14px;
   }
-  .quick .q-group {
-    padding: 0;
+  .tt-more::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 15px;
+    bottom: 15px;
+    width: 1px;
+    background: var(--line);
   }
-  /* long image / cards first: it is the one choice that must not scroll away */
-  .quick .q-mode {
-    order: -1;
-  }
-  .pal {
-    width: 28px;
-    height: 28px;
-  }
-  .seg button {
-    height: 28px;
-  }
-}
-
-/* very small phones */
-@media (max-width: 360px) {
-  .tool {
-    min-width: 28px;
-    padding: 0 2px;
-  }
-  .tool-sep {
-    margin: 0 1px;
-  }
-  .mobile-tabs button {
-    padding: 0 9px;
+  .tt-more svg {
+    width: 16px;
+    height: 16px;
   }
 }
 
-/* phones on their side: picture on the left, settings in a column on the right */
+/* phones on their side: picture on the left, every group in a column on the right */
 @media (max-width: 960px) and (max-height: 520px) and (orientation: landscape) {
   .stage {
     flex-direction: row;
@@ -1606,24 +1762,46 @@ select.input {
   }
   .stage-tools {
     order: 2;
-    width: 300px;
+    width: 290px;
     flex: none;
     overflow-y: auto;
-    border-top: 0;
+    border-bottom: 0;
     border-left: 1px solid var(--line);
-    padding: 12px 0 calc(12px + var(--safe-b));
-    gap: 10px;
+    padding: 6px 0 calc(12px + var(--safe-b));
   }
-  .quick {
-    flex-wrap: wrap;
-    overflow: visible;
-    padding: 0 12px;
+  .tool-panes {
+    display: block;
+    padding: 0;
   }
-  .quick .more {
+  .tp {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 14px;
+  }
+  .tp-label {
+    display: block;
+    margin: 8px 16px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .tp-text .tp-label,
+  .tp-output .tp-label {
+    display: none;
+  }
+  .tool-panes .strip-row {
+    margin: 0;
+    padding: 2px 16px;
+  }
+  .tp-color .q-cell {
+    justify-content: flex-start;
+    padding: 0 16px;
+  }
+  .more-desk {
+    display: flex;
     position: static;
-    box-shadow: none;
-    border-radius: 10px;
-    border-right: 1px solid var(--line-2);
+    margin: 4px 16px 0;
+    justify-content: center;
   }
   .adjust {
     top: 0;
@@ -1634,7 +1812,18 @@ select.input {
     border-left: 1px solid var(--line);
     border-radius: 0;
   }
-  .rich {
-    padding-bottom: 30vh;
+}
+
+/* very small phones */
+@media (max-width: 360px) {
+  .writer .tool {
+    min-width: 28px;
+    padding: 0 2px;
+  }
+  .writer .tool-sep {
+    margin: 0 1px;
+  }
+  .mobile-tabs button {
+    padding: 0 9px;
   }
 }
