@@ -10,6 +10,7 @@ export function Panel({
   footer,
   wide,
   tabs,
+  className,
 }: {
   title: string
   onClose: () => void
@@ -17,6 +18,7 @@ export function Panel({
   footer?: ReactNode
   wide?: boolean
   tabs?: ReactNode
+  className?: string
 }) {
   const t = useT()
   useEffect(() => {
@@ -27,7 +29,7 @@ export function Panel({
   return (
     <>
       <div className="scrim" onClick={onClose} />
-      <section className={'panel' + (wide ? ' wide' : '')} role="dialog" aria-modal="true" aria-label={title}>
+      <section className={'panel' + (wide ? ' wide' : '') + (className ? ' ' + className : '')} role="dialog" aria-modal="true" aria-label={title}>
         <header className="panel-head">
           <h2>{title}</h2>
           <button className="btn ghost icon" onClick={onClose} aria-label={t('close')}>

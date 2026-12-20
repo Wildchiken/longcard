@@ -154,7 +154,7 @@ function Workspace() {
             {comp && !narrow && <p className="meta out-size">{meta}</p>}
           </div>
           <div className="stage-save">
-            <button className="btn primary save" onClick={() => setExporting(true)} disabled={!comp} title="⌘E">
+            <button className="btn primary save" onClick={() => setExporting(true)} disabled={!comp} aria-keyshortcuts="Meta+E">
               <Icon.save />
               {saveLabel}
             </button>

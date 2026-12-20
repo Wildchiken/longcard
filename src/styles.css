@@ -582,7 +582,7 @@ button {
 .scrim {
   position: fixed;
   inset: 0;
-  background: rgba(20, 18, 14, 0.34);
+  background: rgba(46, 36, 22, 0.26);
   z-index: 40;
   animation: fade 0.18s ease-out;
 }
@@ -769,18 +769,67 @@ button {
 
 .export-preview {
   display: flex;
-  gap: 10px;
-  overflow-x: auto;
-  padding: 4px 2px 14px;
-  margin-bottom: 8px;
+  justify-content: center;
+  gap: 12px;
+  padding: 6px 0 18px;
+  margin-bottom: 6px;
 }
 
-.export-preview canvas {
-  height: 150px;
-  width: auto;
+/* cards: the first three, side by side, each whole */
+.export-preview.is-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ep {
+  position: relative;
+  min-width: 0;
+}
+
+.ep canvas {
+  display: block;
+  width: 100%;
+  height: auto;
   box-shadow: var(--paper-shadow);
   border-radius: 2px;
-  flex: none;
+}
+
+.export-preview:not(.is-cards) .ep {
+  width: min(220px, 60%);
+}
+
+.ep-more {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(27, 26, 23, 0.78);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.save-sheet .panel-head h2 {
+  font-size: 20px;
+}
+
+.save-actions {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.save-go {
+  height: 50px;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.save-actions .btn.ghost {
+  height: 42px;
 }
 
 .progress {
@@ -1637,6 +1686,11 @@ select.input {
     font-size: 17px;
     padding: 14px 24px 30vh;
   }
+  .editor-pane,
+  .ptools,
+  .top.flow[data-tab='write'] {
+    background: var(--bg);
+  }
 
   /* writing: a short bar that rides on the keyboard; the rest is behind Aa */
   .ptools {
@@ -1650,41 +1704,38 @@ select.input {
   :root[data-kb] .kb-only {
     display: inline-flex;
   }
-  .pbar,
-  .fmt-tray {
+  /* one card: the format panel opens on top of the bar, never as a second card */
+  .pcard {
     background: var(--raised);
     border: 1px solid var(--line);
-    border-radius: 16px;
+    border-radius: 18px;
     box-shadow: 0 1px 1px rgba(40, 30, 10, 0.04), 0 8px 20px -12px rgba(40, 30, 10, 0.3);
+    overflow: hidden;
   }
   .pbar {
     display: flex;
     align-items: center;
-    gap: 2px;
     height: 52px;
-    padding: 0 6px;
+    padding: 0 4px;
   }
   .pbar .tool {
-    width: 48px;
-    height: 42px;
+    flex: 1;
+    height: 44px;
     border-radius: 12px;
   }
   .pbar .tool svg {
-    width: 21px;
-    height: 21px;
+    width: 22px;
+    height: 22px;
   }
   .pbar .aa {
     font: 600 18px/1 var(--ui);
   }
-  .pbar-gap {
-    flex: 1;
-  }
   .fmt-tray {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 12px;
-    margin-bottom: 8px;
+    gap: 10px;
+    padding: 12px 12px 12px;
+    border-bottom: 1px solid var(--line);
   }
   .fmt-blocks {
     display: flex;
@@ -1792,8 +1843,8 @@ select.input {
   }
 
   .thumb {
-    width: 58px;
-    height: 75px;
+    width: 52px;
+    height: 67px;
     border-radius: 5px;
     outline-offset: 2px;
   }
@@ -1807,10 +1858,10 @@ select.input {
    over its lower edge, and the save button sits under the thumb */
 @media (max-width: 600px) and (min-height: 521px), (max-width: 600px) and (orientation: portrait) {
   .stage .scroller {
-    padding: 14px 32px calc(300px + var(--safe-b));
+    padding: 14px 32px calc(250px + var(--safe-b));
   }
   .stage:has(.stage-tools[data-open='none']) .scroller {
-    padding-bottom: calc(176px + var(--safe-b));
+    padding-bottom: calc(150px + var(--safe-b));
   }
   /* the desk fades in under the tools, so the page slides beneath them */
   .stage::after {
@@ -1839,7 +1890,7 @@ select.input {
   }
   .tool-panes {
     display: block;
-    height: 112px;
+    height: 100px;
     padding: 0;
     border-bottom: 1px solid var(--line);
   }
@@ -1878,21 +1929,21 @@ select.input {
   }
   .tool-tabs button {
     flex: 1;
-    height: 58px;
+    height: 52px;
     border: 0;
     background: none;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: 3px;
     font-size: 11px;
     font-weight: 500;
     color: var(--muted);
   }
   .tool-tabs svg {
-    width: 21px;
-    height: 21px;
+    width: 22px;
+    height: 22px;
   }
   .tool-tabs button[aria-pressed='true'] {
     color: var(--ink);

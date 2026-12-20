@@ -353,6 +353,7 @@ export function Editor() {
       </div>
       {compact ? (
         <div className="ptools">
+          <div className={'pcard' + (fmt ? ' open' : '')}>
           {fmt && (
             <div className="fmt-tray" role="toolbar" aria-label={t('format2')}>
               <div className="seg fmt-blocks">
@@ -401,7 +402,6 @@ export function Editor() {
                   {x.icon && <x.icon />}
                 </button>
               ))}
-            <span className="pbar-gap" />
             <button
               className="tool kb-only"
               aria-label={t('hideKb')}
@@ -413,6 +413,7 @@ export function Editor() {
             >
               <Icon.kbDown />
             </button>
+          </div>
           </div>
         </div>
       ) : (
