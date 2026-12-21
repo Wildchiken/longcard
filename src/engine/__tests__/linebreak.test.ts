@@ -97,3 +97,37 @@ describe('finishing touches', () => {
     expect(lines[0]).toBe('当城市开始收缩：')
   })
 })
+
+describe('titles', () => {
+  const title = (t: string, em: number, runs: Run[] = [{ text: t }]) =>
+    breakBalanced(runs, opt(em * 10)).map((l) => l.atoms.map((a) => a.text).join(''))
+
+  it.each([
+    ['新 Mac 到手，我会先做的 8 件事', 7, ['新 Mac 到手，', '我会先做的', '8 件事']],
+    ['用 Claude Code 重构一个五年没有维护的老项目', 7, ['用 Claude Code', '重构一个五年', '没有维护的', '老项目']],
+    ['为什么越来越多的年轻人开始逃离北上广深', 9, ['为什么越来越多的', '年轻人开始', '逃离北上广深']],
+  ])('keeps words whole and breaks at pauses: %s', (t, em, want) => {
+    expect(title(t, em)).toEqual(want)
+  })
+
+  it('never loses or adds a character, and never overflows', () => {
+    const all = ['读完《人类简史》之后，我对“进步”这个词有了新的理解', '杭州周末两日游｜不赶路版本 🍵', 'How to write a great README in 10 minutes', '一二三四五六七八九十甲乙']
+    for (const t of all)
+      for (let em = 3; em <= 14; em++) {
+        const lines = breakBalanced([{ text: t }], opt(em * 10))
+        expect(lines.map((l) => l.atoms.map((a) => a.text).join('')).join('').replace(/ /g, '')).toBe(t.replace(/ /g, ''))
+        for (const l of lines) expect(l.width).toBeLessThanOrEqual(em * 10 + 0.01)
+        expect(lines.map((l) => l.last)).toEqual(lines.map((_, i) => i === lines.length - 1))
+      }
+  })
+
+  it('does not split a book title or start a line with ｜', () => {
+    expect(title('读完《人类简史》之后，我对“进步”这个词有了新的理解', 9).some((l) => l.includes('《') && !l.includes('》'))).toBe(false)
+    expect(title('杭州周末两日游｜不赶路版本', 7).some((l) => l.startsWith('｜'))).toBe(false)
+  })
+
+  it('breaks the same whether or not part of the title is bold', () => {
+    const t = '新 Mac 到手，我会先做的 8 件事'
+    expect(title(t, 7, [{ text: '新 Mac 到手，我会' }, { text: '先做的 8 件', bold: true }, { text: '事' }] as Run[])).toEqual(title(t, 7))
+  })
+})

@@ -8,7 +8,7 @@ import type { Measurer, Run } from './types'
 
 const NO_START = new Set(
   Array.from(
-    '，。、；：！？）」』》】〕〉’”…—～·,.;:!?)]}%‰ぁぃぅぇぉっゃゅょァィゥェォッャュョー々〜・％',
+    '，。、；：！？）」』》】〕〉’”…—～·,.;:!?)]}%‰ぁぃぅぇぉっゃゅょァィゥェォッャュョー々〜・％｜|',
   ),
 )
 const NO_END = new Set(Array.from('（「『《【〔〈‘“([{$￥'))
@@ -298,10 +298,15 @@ function place(atoms: Atom[], fullWidth: number, last: boolean, max: number, ind
   return { atoms: placed, width: x - indent - (fullWidth - width), last }
 }
 
-const BREAK_AFTER = new Set(Array.from('，。、；：！？）」』》】—｜|:;!?,·'))
-const BREAK_BEFORE = new Set(Array.from('（「『《【“'))
-/** particles that end a phrase: a soft place to break a short title */
-const BREAK_SOFT = new Set(Array.from('的之与和及'))
+const PAUSE = new Set(Array.from('，。、；：！？）」』》】—｜|:;!?,·'))
+const PHRASE_START = new Set(Array.from('（「『《【“'))
+/** particles lean on the word before them: fine at a line end, wrong at a line start */
+const PARTICLE = new Set(Array.from('的地得了着过吗呢吧啊们之上下里中'))
+/** little words that lean on the word after them */
+const LEANS_ON_NEXT = /^(a|an|the|of|to|in|on|at|for|and|or|with|my|your|is)$/i
+
+const words =
+  typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter('zh', { granularity: 'word' }) : null
 
 /** Split runs into two parts at character offset `at`. */
 function splitRuns(runs: Run[], at: number): [Run[], Run[]] {
@@ -330,20 +335,114 @@ function splitRuns(runs: Run[], at: number): [Run[], Run[]] {
   return [head, tail]
 }
 
-const evenness = (ls: Line[]) => {
-  const ws = ls.map((l) => l.width)
-  return Math.min(...ws) / Math.max(...ws)
+/** from here on a break is a mistake (a split word, "8 / 件事"), not a matter of taste */
+const BAD = 0.8
+
+/** Every place a title may break, with how much it hurts to break there. */
+function titleBreaks(runs: Run[], opt: BreakOptions): { at: number; cost: number }[] {
+  const text = runs.map((r) => r.text).join('')
+  const wordStart = new Set<number>()
+  // a particle on its own ("的"), not the first half of a word ("的确", "下午")
+  const particle = new Set<number>()
+  if (words)
+    for (const w of words.segment(text)) {
+      wordStart.add(w.index)
+      if (PARTICLE.has(w.segment)) particle.add(w.index)
+    }
+  const atoms = atomize(runs, opt)
+  const out: { at: number; cost: number }[] = []
+  let at = 0
+  let inTitle = false
+  const mixed = CJK_RE.test(text)
+  for (let i = 0; i < atoms.length - 1; i++) {
+    at += atoms[i].text.length
+    if (atoms[i].text === '《') inTitle = true
+    if (atoms[i].text === '》') inTitle = false
+    const next = atoms[i + 1]
+    if (next.glue || next.kind === 'space') continue
+    const spaced = atoms[i].kind === 'space'
+    const prev = spaced ? atoms[i - 1] : atoms[i]
+    if (!prev) continue
+    const end = Array.from(prev.text).pop()!
+    const start = Array.from(next.text)[0]
+    const latin = prev.kind === 'word' && next.kind === 'word'
+    let cost = 0.16
+    if (inTitle) cost = BAD
+    else if (PAUSE.has(end)) cost = -0.25
+    else if (PHRASE_START.has(start)) cost = 0
+    // inside a Chinese title, Latin words in a row are usually one name
+    else if (latin) cost = mixed ? 0.4 : LEANS_ON_NEXT.test(prev.text) ? 0.2 : 0.05
+    // "8 件事": a number stays with what it counts
+    else if (/\d$/.test(prev.text) && next.kind === 'cjk') cost = BAD
+    else if (particle.has(at)) cost = BAD
+    // a space typed between Chinese words is a pause
+    else if (spaced && prev.kind === 'cjk' && next.kind === 'cjk') cost = -0.2
+    else if (words && !wordStart.has(at)) cost = 1
+    else if (PARTICLE.has(end)) cost = 0.04
+    out.push({ at, cost })
+  }
+  return out
 }
 
+/** Past this a "title" is really a paragraph: even lines are enough. */
+const TITLE_LINES = 6
+
 /**
- * Wrap a title so its lines come out about equally long, instead of leaving
- * one lonely character on the last line. Where a break after punctuation
- * ("……：" / "｜") gives the same number of fairly even lines, prefer it, so
- * words like “收缩” are not cut in half.
+ * Wrap a title. Among all ways to set it in the fewest lines (or one more, if a
+ * word would be split), take the one that keeps words whole, breaks at pauses, and has lines about equally long.
  */
 export function breakBalanced(runs: Run[], opt: BreakOptions): Line[] {
   const lines = breakRaw(runs, opt, opt.maxWidth)
-  if (lines.length < 2 || lines.some((l, i) => l.last && i < lines.length - 1)) return lines
+  const n = lines.length
+  if (n < 2 || lines.some((l, i) => l.last && i < n - 1)) return lines
+  if (n > TITLE_LINES) return breakEven(runs, opt, lines)
+  const way = breakTitle(runs, opt, n)
+  if (way && !way.bad) return way.lines
+  // one more line is a fair price for not splitting a word
+  const longer = breakTitle(runs, opt, n + 1)
+  if (longer && !longer.bad) return longer.lines
+  return way?.lines ?? breakEven(runs, opt, lines)
+}
+
+function breakTitle(runs: Run[], opt: BreakOptions, n: number): { lines: Line[]; bad: boolean } | null {
+  const total = runs.reduce((s, r) => s + r.text.length, 0)
+  const stops = [{ at: 0, cost: 0 }, ...titleBreaks(runs, opt), { at: total, cost: 0 }]
+  const end = stops.length - 1
+  const whole = breakRaw(runs, opt, Infinity)[0].width
+  const target = whole / n
+  // best[k][i]: the cheapest way to set the text up to stop i in k lines
+  type Way = { cost: number; from: number; line: Line | null }
+  const best: Way[][] = Array.from({ length: n + 1 }, () => stops.map(() => ({ cost: Infinity, from: -1, line: null })))
+  best[0][0].cost = 0
+  for (let i = 0; i < end; i++) {
+    if (best.every((row) => row[i].cost === Infinity)) continue
+    const rest = splitRuns(runs, stops[i].at)[1]
+    for (let j = i + 1; j <= end; j++) {
+      const [piece] = splitRuns(rest, stops[j].at - stops[i].at)
+      const set = breakRaw(piece, opt, opt.maxWidth)
+      if (set.length !== 1) break
+      const off = (set[0].width - target) / target
+      const cost = off * off + stops[j].cost
+      for (let k = 0; k < n; k++) {
+        const c = best[k][i].cost + cost
+        if (c < best[k + 1][j].cost - 1e-9) best[k + 1][j] = { cost: c, from: i, line: set[0] }
+      }
+    }
+  }
+  if (best[n][end].cost === Infinity) return null
+  const out: Line[] = []
+  let bad = false
+  for (let k = n, i = end; k > 0; k--) {
+    const way = best[k][i]
+    bad ||= stops[i].cost >= BAD
+    out.unshift({ ...way.line!, last: k === n })
+    i = way.from
+  }
+  return { lines: out, bad }
+}
+
+/** The narrowest measure that still gives the same number of lines. */
+function breakEven(runs: Run[], opt: BreakOptions, lines: Line[]): Line[] {
   let lo = opt.maxWidth / lines.length
   let hi = opt.maxWidth
   let best = lines
@@ -355,29 +454,5 @@ export function breakBalanced(runs: Run[], opt: BreakOptions): Line[] {
       hi = mid
     } else lo = mid
   }
-
-  const text = runs.map((r) => r.text).join('')
-  const chars = Array.from(text)
-  let off = 0
-  let pick: { lines: Line[]; score: number } | null = null
-  for (let i = 0; i < chars.length - 1; i++) {
-    off += chars[i].length
-    const after = BREAK_AFTER.has(chars[i]) || chars[i] === ' '
-    const before = BREAK_BEFORE.has(chars[i + 1]) && !BREAK_AFTER.has(chars[i]) && chars[i] !== ' '
-    const soft = !after && !before && BREAK_SOFT.has(chars[i]) && i >= 2
-    if (!after && !before && !soft) continue
-    if (i < 1 || chars.length - i < 3) continue
-    const [head, tail] = splitRuns(runs, off)
-    const first = breakRaw(head, opt, opt.maxWidth)
-    if (first.length !== 1) continue
-    // the rest may wrap again: balance it on its own
-    const ls = [{ ...first[0], last: false }, ...breakBalanced(tail, opt)]
-    if (ls.length > lines.length) continue
-    const e = evenness(ls)
-    if (e < 0.4) continue
-    // after "：" or "，" reads better than before an opening quote
-    const score = e + (after ? 0.3 : soft ? 0.15 : 0)
-    if (!pick || ls.length < pick.lines.length || (ls.length === pick.lines.length && score > pick.score)) pick = { lines: ls, score }
-  }
-  return pick?.lines ?? best
+  return best
 }
