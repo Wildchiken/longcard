@@ -2,6 +2,7 @@ import type { Theme, TextStyle, FontSpec } from '../themes/types'
 import { fontString } from './fonts'
 import { breakBalanced, breakLines, type Line } from './linebreak'
 import { drawOps } from './paint'
+import { layoutVertical, suitsVertical } from './vertical'
 import {
   PAGE_WIDTH,
   RATIO_HEIGHT,
@@ -93,6 +94,7 @@ function shift(ops: Op[], dy: number): Op[] {
 }
 
 export function layout(input: LayoutInput): Page[] {
+  if (input.theme.vertical && suitsVertical(input.blocks)) return layoutVertical(input)
   const pages = layoutOnce(input)
   const { theme: T, settings } = input
   // a quote card is one page: longer text is set smaller until it fits

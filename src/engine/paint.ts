@@ -25,6 +25,35 @@ export function drawOps(ctx: CanvasRenderingContext2D, ops: Op[], y0 = -Infinity
         ctx.fillText(op.text, op.x, op.y)
         break
       }
+      case 'glyph': {
+        // a sideways word can be long: its centre may be far from its ends
+        if (op.y < y0 - 900 || op.y > y1 + 900) break
+        if (op.font !== font) {
+          ctx.font = op.font
+          font = op.font
+        }
+        ctx.fillStyle = op.color
+        // the middle of the em box sits this far above the baseline
+        const mid = op.size * 0.38
+        ctx.textAlign = 'center'
+        if (op.as === 'up') ctx.fillText(op.text, op.x, op.y + mid)
+        else if (op.as === 'side') {
+          ctx.save()
+          ctx.translate(op.x, op.y)
+          ctx.rotate(Math.PI / 2)
+          ctx.fillText(op.text, 0, mid)
+          ctx.restore()
+        } else {
+          // horizontal fonts set these marks low and left: move their ink
+          const m = ctx.measureText(op.text)
+          const ix = (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2
+          const iy = (m.actualBoundingBoxDescent - m.actualBoundingBoxAscent) / 2
+          const d = op.as === 'corner' ? op.size * 0.3 : 0
+          ctx.fillText(op.text, op.x + d - ix, op.y - d - iy)
+        }
+        ctx.textAlign = 'left'
+        break
+      }
       case 'rect':
         if (op.y + op.h < y0 || op.y > y1) break
         ctx.fillStyle = op.color

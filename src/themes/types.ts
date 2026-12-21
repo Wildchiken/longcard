@@ -142,6 +142,19 @@ export interface Theme {
     /** steps: node fill and size */
     node?: { color: string; size: number }
   }
+  /** columns that run down and from right to left, on a ruled grid */
+  vertical?: {
+    /** column rules and frame */
+    line: string
+    ruled: boolean
+    frame: 'none' | 'border' | 'double'
+    /** the cover of a stitched book: its paper, thread and title slip */
+    cover: string
+    thread: string
+    slip: string
+    slipInk: string
+    seal: string
+  }
   /** long images shorter than width × this are padded out and centred */
   minAspect?: number
 

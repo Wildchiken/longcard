@@ -29,7 +29,7 @@ const c = (zh: string, en: string, bg: string, text: string, heading: string, ac
   colors: { bg, text, heading, accent, muted },
 })
 
-// Three kinds of page. Each is a different structure, not a different colour;
+// Six kinds of page. Each is a different structure, not a different colour;
 // colour variations live inside a style as palettes.
 export const PRESETS: Preset[] = [
   // A printed book: serif on warm paper, centred title with an ornament,
@@ -136,6 +136,28 @@ export const PRESETS: Preset[] = [
       c('橙', 'Orange', '#FFFFFF', '#2B2B2B', '#111111', '#E8590C', '#8E8E8E'),
       c('靛蓝', 'Indigo', '#F4F5F8', '#25283A', '#141726', '#4453C9', '#8A8DA0'),
       c('夜', 'Night', '#141615', '#CFD4CF', '#F0F3EF', '#5FB79A', '#7A807C'),
+    ],
+  ),
+  // Vertical columns on ruled letter paper, read from right to left, signed
+  // with a seal; as cards, the cover is a stitched book. For essays and poems.
+  p(
+    'vertical',
+    '竖排',
+    'Vertical',
+    {
+      fonts: { heading: 'serif', body: 'serif' },
+      size: { title: 27, h2: 18, body: 16, line: 1.95, para: 0, padX: 26, padY: 44, titleGap: 20 },
+      detail: {
+        layout: 'vertical', titleAlign: 'center', titleDeco: 'none', h2: 'plain', quote: 'note', hr: 'ornament', list: 'cn',
+        mark: 'under', paper: 'ruled', frame: 'double', indent: true, cover: 'center', footer: 'center', number: 'dash',
+      },
+    },
+    [
+      // accent is the colour of the rules and of the book cover
+      c('靛蓝', 'Indigo', '#F7F3E9', '#26282B', '#15181D', '#2F4A6D', '#8B8779'),
+      c('朱砂', 'Cinnabar', '#FAF5EA', '#2C2622', '#1C1612', '#A63A2B', '#978B7C'),
+      c('松烟', 'Soot', '#F3F1EB', '#262624', '#121211', '#3B3B38', '#8B8983'),
+      c('夜', 'Night', '#17191C', '#CBC5B8', '#EDE7DA', '#8E9BB0', '#7B786F'),
     ],
   ),
 ]

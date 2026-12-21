@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { compose, type Composition } from '../engine/render'
 import { DEFAULT_SETTINGS } from '../engine/types'
 import { useLang, useT } from '../i18n'
@@ -72,6 +72,18 @@ export function StyleStrip() {
     return () => clearTimeout(t)
   }, [doc.content])
 
+  // the chosen style may be past the edge of the row
+  const row = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = row.current
+    const on = el?.querySelector<HTMLElement>('[aria-selected="true"]')
+    if (!el || !on) return
+    const a = on.getBoundingClientRect()
+    const b = el.getBoundingClientRect()
+    if (a.left < b.left) el.scrollLeft -= b.left - a.left + 16
+    else if (a.right > b.right) el.scrollLeft += a.right - b.right + 16
+  }, [current])
+
   const pick = (styleId: string, style: StyleSpec) => {
     if (styleId === current) return
     // keep the size and spacing the user chose
@@ -89,7 +101,7 @@ export function StyleStrip() {
   ]
 
   return (
-    <div className="strip-row" role="listbox" aria-label="style">
+    <div className="strip-row" ref={row} role="listbox" aria-label="style">
       {items.map((x) => (
         <button key={x.id} className="style-card" role="option" aria-selected={current === x.id} onClick={() => pick(x.id, x.spec)}>
           <Thumb id={x.id} spec={current === x.id ? doc.settings.style : x.spec} content={content} />
@@ -240,11 +252,11 @@ export function StageTools({ onMore, moreOn }: { onMore: () => void; moreOn: boo
             </div>
           )}
         </section>
-      </div>
 
-      <button className="btn sm more more-desk" aria-pressed={moreOn} onClick={onMore}>
-        <Icon.sliders /> <span>{t('more')}</span>
-      </button>
+        <button className="btn sm more more-desk" aria-pressed={moreOn} onClick={onMore}>
+          <Icon.sliders /> <span>{t('more')}</span>
+        </button>
+      </div>
 
       <nav className="tool-tabs" aria-label={t('preview')}>
         {TABS.map((k) => {

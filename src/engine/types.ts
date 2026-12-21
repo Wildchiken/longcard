@@ -83,6 +83,9 @@ export type Op =
       font: string
       color: string
     }
+  /** one piece of a vertical column: (x, y) is its centre. `up` stands, `side` lies
+   *  along the column, `mid` centres its ink, `corner` puts it top right (，。、) */
+  | { k: 'glyph'; x: number; y: number; text: string; font: string; size: number; color: string; as: 'up' | 'side' | 'mid' | 'corner' }
   | { k: 'rect'; x: number; y: number; w: number; h: number; color: string; r?: number }
   | { k: 'image'; x: number; y: number; w: number; h: number; src: string; r?: number }
   | { k: 'fn'; x: number; y: number; h: number; fn: (ctx: CanvasRenderingContext2D) => void }
