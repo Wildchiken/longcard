@@ -1,7 +1,5 @@
 import type { Page } from '../engine/types'
 
-export type Family = 'magazine' | 'handmade' | 'minimal' | 'experimental'
-
 export interface FontSpec {
   /** one family, or a list: Latin face first, Chinese fallback after */
   family: string | string[]
@@ -21,7 +19,6 @@ export interface TextStyle {
 export interface HeadingStyle extends TextStyle {
   before: number
   after: number
-  upper?: boolean
   /** extra drawing around a heading; (x, y) is the top-left of the heading box */
   paint?: (ctx: CanvasRenderingContext2D, box: HeadingBox) => void
 }
@@ -45,6 +42,8 @@ export interface PageInfo {
   page: Page
   mode: 'long' | 'cards'
   seed: number
+  /** the document's title, for running heads */
+  title: string
   /** device pixels per page unit */
   scale: number
   signature: string
@@ -56,9 +55,6 @@ export interface PageInfo {
 
 export interface Theme {
   id: string
-  family: Family
-  name: { zh: string; en: string }
-  blurb: { zh: string; en: string }
   swatch: [string, string, string]
   ink: string
   padding: { x: number; top: number; bottom: number }
@@ -81,6 +77,8 @@ export interface Theme {
   }
   list: {
     indent: number
+    /** space above and below each item */
+    gap: number
     color: string
     marker: (ordered: boolean, index: number, depth: number) => string
     task?: (ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number, done: boolean) => void
@@ -99,48 +97,49 @@ export interface Theme {
   meta?: TextStyle & { after: number; /** the masthead already shows author and date */ timeOnly?: boolean }
   /** the first paragraph after the title, set larger */
   lead?: TextStyle
+  /** blank space above the title, like the opening of a chapter */
+  sink?: number
   /** mark at the very end of the text */
   endMark?: { kind: 'square' | 'fin'; color: string; font: FontSpec }
 
-  /** a full-width colour block with the title at the top of the page */
+  /** a poster: a sheet of colour with the title filling it */
   hero?: {
     color: string
     title: string
-    rule: string
-    height: number
     kicker: TextStyle
     meta: TextStyle
-    /** space inside the block, from its top and bottom edges */
+    /** space inside the sheet, from its top and bottom edges */
     inset: number
   }
-  /** a centred card: a big quote mark on top, the title moves to a source line at the end */
+  /** words between two corner brackets; the title moves to a source line at the end */
   quoteCard?: {
-    mark: { font: FontSpec; size: number; color: string }
+    color: string
+    /** stroke of the brackets */
+    thick: number
     attribution: TextStyle
     source: TextStyle
-    rule: string
-    space: number
   }
   /**
-   * Sections laid out as structure, not just a styled heading. After the first
-   * section heading, text moves into a column:
-   *  - rail: the heading and a big number sit in a narrow left column
-   *  - steps: each heading is a numbered node on a line that runs down the page
+   * Sections as structure, not just a styled heading:
+   *  - rail: numbers, date and author hang in a narrow left column under heavy
+   *    rules, and all text stands in the column beside it
+   *  - bands: each section is a band across the page (or a card of its own)
+   *    with a very large number
    */
   section?: {
-    kind: 'rail' | 'steps'
-    /** rail: width of the left column. steps: room for the line and its nodes */
+    kind: 'rail' | 'bands'
+    /** rail: width of the left column, and the space beside it */
     inset: number
-    /** space between that and the text */
     gap: number
-    /** "01" in the rail, the digit inside a node */
     number: { font: FontSpec; size: number; color: string }
-    /** the heading text in the rail (steps use headings[2]) */
-    heading: TextStyle
-    /** rail: hairline between sections. steps: the line */
     line: string
-    /** steps: node fill and size */
-    node?: { color: string; size: number }
+    /** rail: thickness of the rules */
+    rule: number
+    /** rail: author, date and reading time beside the opening */
+    meta?: TextStyle
+    /** bands: every other one has this colour, and this much room above and below */
+    tint?: string
+    pad: number
   }
   /** columns that run down and from right to left, on a ruled grid */
   vertical?: {
@@ -159,10 +158,13 @@ export interface Theme {
   minAspect?: number
 
   cover: {
+    /** what the first card is: a title page, a grid, a list of steps, or just the title */
+    kind: 'plain' | 'titlepage' | 'grid' | 'contents'
     title: TextStyle
     sub: TextStyle
+    /** author and date */
+    small: TextStyle
     valign: 'top' | 'center' | 'bottom'
-    upper?: boolean
     paint?: (ctx: CanvasRenderingContext2D, w: number, h: number, info: PageInfo) => void
   }
 
@@ -178,5 +180,9 @@ export interface Theme {
     numberStyle?: 'slash' | 'dash' | 'roman' | 'plain'
     /** author and date are already shown at the top: only page numbers here */
     hideMeta?: boolean
+    /** cards: the title stands where the author would */
+    running?: boolean
+    /** the page number is already in the running head */
+    hidden?: boolean
   }
 }

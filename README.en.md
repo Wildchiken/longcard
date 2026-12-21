@@ -10,9 +10,9 @@ Set a piece of writing as one long image, or a set of cards.
 
 <br />
 
-<img src="docs/readme/hero.jpg" alt="Book, Cover, Quote, Vertical, Rail and Steps pages" />
+<img src="docs/readme/hero.jpg" alt="Book, Poster, Quote, Vertical, Rail and Steps pages" />
 
-<sub>Book　·　Cover　·　Quote<br />Vertical　·　Rail　·　Steps</sub>
+<sub>Book　·　Poster　·　Quote<br />Vertical　·　Rail　·　Steps</sub>
 
 </div>
 
@@ -34,7 +34,7 @@ The editor shows formatting, not markup; the formatting lives behind **Aa** abov
 
 <img src="docs/readme/cards.jpg" alt="Cards split automatically" />
 
-Split automatically, headings never stranded at the foot of a card, with an optional cover.
+Split automatically, headings never stranded at the foot of a card, the title sized to fill the cover.
 
 ## Side by side on a computer
 
@@ -61,7 +61,7 @@ Write on the left, watch it change on the right; save sits under the preview, or
 - Suggestions: after a paste, the style that suits the text is pointed out, such as Steps for a how-to or Vertical for a Chinese poem.
 - Documents: saved in the browser as you type; search titles and text, or duplicate one; deleted ones can be restored for 30 days; back up every text, picture, template and font to one file and restore it on any device.
 - Formats: headings, bold, italic, `==highlight==`, quotes, lists, to-dos, code, rules, tables and images. A line with only `+++` starts a new card.
-- Pages: **Book** (serif, centred title, indented paragraphs), **Cover** (a block of colour with a large title, then a drop cap), **Quote** (a big quote mark and centred lines; a line starting with “——” is the speaker), **Rail** (numbers and headings in a left column, text beside them), **Steps** (each heading is a numbered node on a line down the page), **Vertical** (Chinese set in columns on ruled letter paper, read from right to left and signed with a seal; as cards, the cover is a stitched book).
+- Pages: **Book** (an open book with page edges, a running head and indented paragraphs), **Poster** (a sheet of colour, every title line filling the width), **Quote** (solid colour and heavy corner brackets; a line starting with “——” is the speaker), **Rail** (heavy rules between sections, numbers in a left column, text beside them), **Steps** (giant numbers; as cards, one step each and a contents cover), **Vertical** (Chinese set in columns on ruled letter paper, read from right to left and signed with a seal; as cards, the cover is a stitched book).
 - More settings: sizes, spacing, margins, colours, fonts, the look of titles and quotes, paper, footer, page numbers.
 - Export: PNG, JPEG, WebP, PDF at 1× to 3×; copy to the clipboard; several cards as a ZIP; the share sheet on phones.
 - Signature, date and watermark; recent documents in the menu by the title; Chinese or English interface, light and dark.

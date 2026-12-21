@@ -6,10 +6,10 @@ type L = { zh: string; en: string }
 export const OPTION_LABELS: { [K in keyof typeof DETAIL_OPTIONS]: Record<(typeof DETAIL_OPTIONS)[K][number], L> } = {
   layout: {
     article: { zh: '文章', en: 'Article' },
-    cover: { zh: '封面色块', en: 'Cover block' },
+    cover: { zh: '海报', en: 'Poster' },
     quote: { zh: '引文卡', en: 'Quote card' },
-    rail: { zh: '左栏小标题', en: 'Side rail' },
-    steps: { zh: '步骤线', en: 'Steps' },
+    rail: { zh: '左侧边栏', en: 'Side rail' },
+    steps: { zh: '分步', en: 'Steps' },
     vertical: { zh: '竖排', en: 'Vertical' },
   },
   titleAlign: { left: { zh: '左对齐', en: 'Left' }, center: { zh: '居中', en: 'Centre' } },
@@ -23,11 +23,13 @@ export const OPTION_LABELS: { [K in keyof typeof DETAIL_OPTIONS]: Record<(typeof
     stamp: { zh: '色块', en: 'Stamp' },
     ornament: { zh: '花饰', en: 'Ornament' },
     hero: { zh: '通栏色块', en: 'Colour band' },
+    sunk: { zh: '上方留白', en: 'Space above' },
   },
   masthead: {
     none: { zh: '无', en: 'None' },
     line: { zh: '细线刊头', en: 'Hairline' },
     band: { zh: '色带刊头', en: 'Band' },
+    running: { zh: '书页', en: 'Bound book' },
   },
   endMark: {
     none: { zh: '无', en: 'None' },

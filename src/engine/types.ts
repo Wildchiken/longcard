@@ -107,6 +107,8 @@ export interface Page {
   /** the break in the text that started this card */
   manual?: string
   vertical?: boolean
+  /** shows its place in the set some other way than with a number */
+  bare?: boolean
   /** card number shown in the footer (a cover is not counted) */
   num: number
   numTotal: number

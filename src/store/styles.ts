@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { customFamily } from '../style/compile'
+import { moveOn } from '../style/legacy'
 import { PRESETS, presetById } from '../style/presets'
 import { sanitizeSpec, type StyleSpec } from '../style/spec'
 import { deleteFont, listFontBlobs, putFont, uid } from './db'
@@ -39,7 +40,7 @@ export function defaultStyle(): { styleId: string; style: StyleSpec } {
   try {
     const raw = JSON.parse(localStorage.getItem(DEFAULT_KEY) || 'null')
     const spec = raw && sanitizeSpec(raw.style)
-    if (spec) return { styleId: String(raw.styleId ?? ''), style: spec }
+    if (spec) return { styleId: String(raw.styleId ?? ''), style: moveOn(String(raw.styleId ?? ''), spec) }
   } catch {
     /* fall through */
   }

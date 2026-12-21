@@ -5,7 +5,7 @@ import { imageInfo, loadImages, type BlobResolver } from './images'
 import { layout } from './layout'
 import { canvasMeasurer } from './measure'
 import { paintPage } from './paint'
-import { parseMarkdown, plainText } from './parse'
+import { docTitle, parseMarkdown, plainText } from './parse'
 import { autoHeadings } from './structure'
 import { tidyBlocks } from './tidy'
 import type { Block, DocSettings, Measurer, Page } from './types'
@@ -72,6 +72,7 @@ export async function compose(
     info: {
       mode: settings.mode,
       seed: opts.seed,
+      title: blocks[0]?.type === 'heading' && blocks[0].level === 1 ? docTitle(content) : '',
       signature: settings.signature.trim(),
       showSignature: settings.showSignature,
       pageNumbers: settings.pageNumbers,
