@@ -330,6 +330,8 @@ function build(S: StyleSpec, id: string): Theme {
         break
       }
       case 'ruled': {
+        // a vertical page rules its own columns
+        if (isVertical) break
         // a rule under every written line, like handwriting on notebook paper
         if (info.page.cover) break
         ctx.fillStyle = hexA(C.accent, 0.22)
@@ -382,6 +384,7 @@ function build(S: StyleSpec, id: string): Theme {
     if (D.paper === 'grain' || D.paper === 'kraft' || D.paper === 'newsprint')
       grain(ctx, w, h, info.scale, { alpha: D.paper === 'grain' ? 0.05 : 0.08, light: dark, seed: 5, coarse: D.paper === 'newsprint' ? 1.6 : 1 })
     const f = 10 * U
+    if (isVertical) return
     switch (D.frame) {
       case 'border':
         ctx.strokeStyle = hexA(C.heading, 0.55)
@@ -419,7 +422,7 @@ function build(S: StyleSpec, id: string): Theme {
     sub: { font: bf, size: (z.body + 0.5) * U, lineHeight: 1.75, color: C.muted, align: D.titleAlign },
     valign: D.cover === 'bottom' ? 'bottom' : D.cover === 'top' || poster ? 'top' : 'center',
     paint(ctx, w, h, info) {
-      if (D.layout === 'cover') return
+      if (D.layout === 'cover' || (D.layout === 'vertical' && info.page.ops[0]?.k === 'rect')) return
       const x = cardPadding.x
       ctx.fillStyle = C.muted
       ctx.font = fontString(bf, 11 * U)
@@ -481,10 +484,25 @@ function build(S: StyleSpec, id: string): Theme {
           }
         : undefined
 
+  const isVertical = D.layout === 'vertical'
+  const vertical: Theme['vertical'] = isVertical
+    ? {
+        line: hexA(C.accent, dark ? 0.4 : 0.42),
+        ruled: D.paper === 'ruled',
+        frame: D.frame === 'inset' ? 'border' : D.frame,
+        cover: dark ? '#22262C' : C.accent,
+        thread: hexA('#F6EFDF', 0.72),
+        slip: dark ? '#E9E1CF' : C.bg,
+        slipInk: dark ? '#1C1A17' : C.heading,
+        seal: '#B23A2A',
+      }
+    : undefined
+
   return {
     id,
     family: 'minimal',
     section,
+    vertical,
     hero: heroBlock,
     quoteCard,
     minAspect: isQuote ? 1.78 : undefined,
@@ -528,7 +546,7 @@ function build(S: StyleSpec, id: string): Theme {
       color: C.muted,
       layout: D.footer,
       numberStyle: D.number,
-      hideMeta: D.masthead !== 'none' || D.meta || isCover || isQuote,
+      hideMeta: D.masthead !== 'none' || D.meta || isCover || isQuote || isVertical,
     },
   }
 }

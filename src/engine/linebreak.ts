@@ -17,12 +17,16 @@ const OPENERS = new Set(Array.from('（「『《【〔〈‘“'))
 // a line the blank right half may sit in the margin
 const CLOSERS = new Set(Array.from('，。、；：！？）」』》】〕〉’”'))
 
+// in a column ！？：； fill their cell; only these leave half of it blank
+const CLOSERS_V = new Set(Array.from('，。、）」』》】〕〉'))
+const closers = (opt: BreakOptions) => (opt.vertical ? CLOSERS_V : CLOSERS)
+
 // curly quotes sit outside the CJK blocks, so go by the character and its width
 const fullMark = (a: Atom | undefined, set: Set<string>, size: number) => !!a && set.has(a.text) && a.w > size * 0.8
 
 /** How much of an atom's width may hang past the line end. */
-function hang(a: Atom | undefined, size: number) {
-  return a && fullMark(a, CLOSERS, size) ? a.w * 0.5 : 0
+function hang(a: Atom | undefined, opt: BreakOptions) {
+  return a && fullMark(a, closers(opt), opt.size) ? a.w * 0.5 : 0
 }
 
 const CJK_RE =
@@ -78,6 +82,8 @@ export interface BreakOptions {
   size: number
   fontOf: (run: Run) => string
   measure: Measurer
+  /** set in columns: widths are heights */
+  vertical?: boolean
 }
 
 function classify(g: string): Kind {
@@ -85,6 +91,23 @@ function classify(g: string): Kind {
   if (SPACE_RE.test(g)) return 'space'
   if (CJK_RE.test(g)) return 'cjk'
   return 'word'
+}
+
+/** The pieces a stretch of text is measured in: CJK characters, spaces, whole words. */
+export function tokens(text: string): string[] {
+  const out: string[] = []
+  let word = ''
+  for (const g of graphemes(text)) {
+    if (classify(g) === 'word') {
+      word += g
+      continue
+    }
+    if (word) out.push(word)
+    word = ''
+    out.push(g)
+  }
+  if (word) out.push(word)
+  return out
 }
 
 function atomize(runs: Run[], opt: BreakOptions): Atom[] {
@@ -126,7 +149,7 @@ function atomize(runs: Run[], opt: BreakOptions): Atom[] {
       (a.kind === 'cjk' && !CJK_PUNCT_RE.test(firstChar) && prev.kind === 'word' && ALNUM_RE.test(prevLast))
     if (cjkLatin) a.gap = opt.size * 0.22
     // two marks side by side ("。”", "，“"): the first gives up its blank half
-    if (fullMark(prev, CLOSERS, opt.size) && (fullMark(a, CLOSERS, opt.size) || fullMark(a, OPENERS, opt.size))) {
+    if (fullMark(prev, closers(opt), opt.size) && (fullMark(a, closers(opt), opt.size) || fullMark(a, OPENERS, opt.size))) {
       prev.w *= 0.5
       prev.squeezed = true
     }
@@ -219,7 +242,7 @@ function breakRaw(runs: Run[], opt: BreakOptions, fit: number | ((line: number) 
     }
     let w = groupW(group, cur.length === 0)
     // "了。" may still fit when the full stop's blank half hangs in the margin
-    if (cur.length && curW + w > lineMax && curW + w - hang(group[group.length - 1], opt.size) <= lineMax + 0.01) {
+    if (cur.length && curW + w > lineMax && curW + w - hang(group[group.length - 1], opt) <= lineMax + 0.01) {
       for (const g of group) {
         curW += g.w + g.gap
         cur.push(g)
@@ -264,7 +287,7 @@ function breakRaw(runs: Run[], opt: BreakOptions, fit: number | ((line: number) 
 
 function place(atoms: Atom[], fullWidth: number, last: boolean, max: number, indent: number, opt: BreakOptions): Line {
   // measure to the ink: a closing mark's blank half does not count
-  const width = fullWidth - (last ? 0 : hang(atoms[atoms.length - 1], opt.size))
+  const width = fullWidth - (last ? 0 : hang(atoms[atoms.length - 1], opt))
   let extra = 0
   if (opt.justify && !last && atoms.length > 1) {
     const slack = max - width

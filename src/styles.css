@@ -1556,7 +1556,21 @@ select.input {
 .tool-panes .strip-row {
   flex: 0 0 calc(100% + 32px);
   margin: 0 -16px 2px;
-  padding-right: 150px;
+  gap: 8px;
+}
+
+/* on a wide screen the thumbnails give a little so that every style is in
+   view; with many saved templates the row scrolls */
+@media (min-width: 601px) {
+  .tool-panes .style-card {
+    flex: 0 1 84px;
+    min-width: 52px;
+  }
+  .tool-panes .thumb {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 84 / 109;
+  }
 }
 
 /* every other control is a labelled cell, read left to right */
@@ -1580,9 +1594,7 @@ select.input {
 }
 
 .more-desk {
-  position: absolute;
-  top: 14px;
-  right: 16px;
+  margin-left: auto;
 }
 
 .more-desk[aria-pressed='true'] {
@@ -1933,9 +1945,10 @@ select.input {
   .tool-panes .strip-row {
     flex: 1;
     margin: 0;
-    padding: 2px 16px;
+    /* six styles fit a 393 px phone; narrower ones show part of the last */
+    padding: 2px 8px;
     justify-content: safe center;
-    gap: 16px;
+    gap: 7px;
   }
 
   .tool-tabs {

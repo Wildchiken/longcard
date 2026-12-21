@@ -52,7 +52,7 @@ export function loadFontFaces() {
 export async function ensureFonts(theme: Theme, text: string, extra = ''): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return
   await loadFontFaces()
-  const chars = Array.from(new Set(Array.from(text + extra + '0123456789/·—“”年月日 ABCabc')))
+  const chars = Array.from(new Set(Array.from(text + extra + '0123456789/·—“”年月日 ABCabc「」『』，！？：；〇一二三四五六七八九十')))
   const jobs: Promise<unknown>[] = []
   for (const f of themeFonts(theme)) {
     const key = `${f.family}|${f.weight}|${f.italic ? 1 : 0}`
