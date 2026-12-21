@@ -2,9 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { domToMd, mdToHtml, pastedHtml, pastedText } from '../editor/md'
 import { autoTitle } from '../engine/render'
 import { IMAGE_SIZES } from '../engine/imageref'
-import { useT } from '../i18n'
+import { useLang, useT } from '../i18n'
 import { getImageBlob, putImage } from '../store/db'
 import { useDocs } from '../store/docs'
+import { sampleFor } from '../store/sample'
 import { PHONE, useMedia, useToast } from './hooks'
 import { Icon } from './icons'
 
@@ -269,6 +270,27 @@ export function Editor() {
     run(() => (md.includes('\n') ? cmd('insertHTML', mdToHtml(md)) : cmd('insertText', md)))
   }
 
+  /** The button on an empty page: read the clipboard, formatting included. */
+  const pasteFromButton = async () => {
+    const data = new DataTransfer()
+    try {
+      if (navigator.clipboard.read) {
+        for (const item of await navigator.clipboard.read())
+          for (const type of item.types) {
+            const blob = await item.getType(type)
+            if (type.startsWith('text/')) data.setData(type, await blob.text())
+            else if (type.startsWith('image/')) data.items.add(new File([blob], 'image', { type }))
+          }
+      } else data.setData('text/plain', await navigator.clipboard.readText())
+    } catch {
+      ref.current?.focus()
+      toast(t('pasteByKey'))
+      return
+    }
+    if (!data.getData('text/plain').trim() && !data.getData('text/html').trim() && !data.files.length) return toast(t('clipEmpty'))
+    await paste(data)
+  }
+
   const setData = (img: HTMLImageElement, key: 'size' | 'cap', value: string) => {
     if (value) img.dataset[key] = value
     else delete img.dataset[key]
@@ -469,6 +491,16 @@ export function Editor() {
             }
           }}
         />
+        {empty && (
+          <div className="start">
+            <button className="btn primary" onClick={() => void pasteFromButton()}>
+              {t('pasteHere')}
+            </button>
+            <button className="btn" onClick={() => setContent(sampleFor(useLang.getState().lang))}>
+              {t('useSample')}
+            </button>
+          </div>
+        )}
         {!compact && picTools}
       </div>
       {compact ? (

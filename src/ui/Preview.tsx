@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { paintPage } from '../engine/paint'
 import type { Composition } from '../engine/render'
-import type { Page } from '../engine/types'
+import { RATIO_HEIGHT, type DocSettings, type Page } from '../engine/types'
+import { useT } from '../i18n'
 
 const STRIP = 1400
 
@@ -47,6 +48,25 @@ export function PageCanvas({
     paintPage(ctx, page, comp.theme, { scale, y0, y1, info: comp.info })
   }, [comp, page, y0, y1, width, visible])
   return <canvas ref={ref} className={className} style={{ aspectRatio: `${page.width} / ${y1 - y0}` }} />
+}
+
+/** The page before its fonts are here: the right paper, with lines where the words will be. */
+export function PagePlaceholder({ settings, width }: { settings: DocSettings; width: number }) {
+  const t = useT()
+  const cards = settings.mode === 'cards'
+  const w = Math.min(cards ? 360 : width >= 760 ? 440 : 390, width)
+  const { bg, text } = settings.style.colors
+  return (
+    <div className="page-wait" role="status">
+      <div className="page-wait-sheet" style={{ width: w, aspectRatio: cards ? `1080 / ${RATIO_HEIGHT[settings.ratio]}` : '3 / 4', background: bg, color: text }}>
+        <i className="t" />
+        {[100, 96, 100, 62, 0, 100, 92, 78].map((n, i) => (
+          <i key={i} style={{ width: `${n}%` }} />
+        ))}
+      </div>
+      <p>{t('firstLoad')}</p>
+    </div>
+  )
 }
 
 export function Preview({ comp, width }: { comp: Composition; width: number }) {

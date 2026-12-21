@@ -51,3 +51,5 @@ The first bowl of winter is always the best one. Fog on the window, the next tab
 
 I moved away later. When I pass that street I still stop when I see the steam at the door.
 `
+
+export const sampleFor = (lang: 'zh' | 'en') => (lang === 'zh' ? SAMPLE_ZH : SAMPLE_EN)
