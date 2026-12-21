@@ -96,6 +96,48 @@ export const PRESETS: Preset[] = [
       c('夜', 'Night', '#16181B', '#E6E1D6', '#E6E1D6', '#C9A86A', '#7C7A74'),
     ],
   ),
+  // Sections in a left rail: a big number and the heading on the left, the
+  // text in a column beside it. For guides, notes and anything with parts.
+  p(
+    'rail',
+    '边栏',
+    'Rail',
+    {
+      fonts: { heading: 'sans', body: 'serif' },
+      size: { title: 30, h2: 18, body: 15, line: 1.9, para: 10, padX: 22, padY: 40, titleGap: 18 },
+      detail: {
+        layout: 'rail', masthead: 'line', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'marks', hr: 'line', list: 'dash',
+        mark: 'under', lead: true, endMark: 'square', cover: 'top', footer: 'split', number: 'slash',
+      },
+    },
+    [
+      c('朱红', 'Vermilion', '#FBFAF7', '#262626', '#111111', '#D33A26', '#8A8A8A'),
+      c('普蓝', 'Prussian', '#F7F6F2', '#24262B', '#121722', '#1F4E8C', '#8A8C91'),
+      c('墨绿', 'Ink green', '#F4F3EE', '#262B28', '#141815', '#2F5D4C', '#888C88'),
+      c('夜', 'Night', '#161616', '#D6D2C9', '#F3EFE6', '#FF6B4A', '#807C74'),
+    ],
+  ),
+  // Sections as steps: each heading is a numbered node on a line that runs
+  // down the page. For how-tos, checklists, itineraries and reviews.
+  p(
+    'steps',
+    '步骤',
+    'Steps',
+    {
+      fonts: { heading: 'sans', body: 'sans' },
+      size: { title: 26, h2: 18, body: 15, line: 1.85, para: 10, padX: 26, padY: 48, titleGap: 20 },
+      detail: {
+        layout: 'steps', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'short', list: 'dot',
+        mark: 'band', meta: true, justify: false, footer: 'split', number: 'slash', cover: 'center',
+      },
+    },
+    [
+      c('松绿', 'Pine', '#F6F4EE', '#262A27', '#161A17', '#2F6F5E', '#8A8E89'),
+      c('橙', 'Orange', '#FFFFFF', '#2B2B2B', '#111111', '#E8590C', '#8E8E8E'),
+      c('靛蓝', 'Indigo', '#F4F5F8', '#25283A', '#141726', '#4453C9', '#8A8DA0'),
+      c('夜', 'Night', '#141615', '#CFD4CF', '#F0F3EF', '#5FB79A', '#7A807C'),
+    ],
+  ),
 ]
 
 export const presetById = (id: string) => PRESETS.find((x) => x.id === id)

@@ -8,6 +8,8 @@ export const OPTION_LABELS: { [K in keyof typeof DETAIL_OPTIONS]: Record<(typeof
     article: { zh: '文章', en: 'Article' },
     cover: { zh: '封面色块', en: 'Cover block' },
     quote: { zh: '引文卡', en: 'Quote card' },
+    rail: { zh: '左栏小标题', en: 'Side rail' },
+    steps: { zh: '步骤线', en: 'Steps' },
   },
   titleAlign: { left: { zh: '左对齐', en: 'Left' }, center: { zh: '居中', en: 'Centre' } },
   titleDeco: {
