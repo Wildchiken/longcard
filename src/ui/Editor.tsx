@@ -7,7 +7,9 @@ import { getImageBlob, putImage } from '../store/db'
 import { useDocs } from '../store/docs'
 import { sampleFor } from '../store/sample'
 import { PHONE, useMedia, useToast } from './hooks'
+import { presetById } from '../style/presets'
 import { Icon } from './icons'
+import { pickStyle, styleFor } from './StyleStrip'
 
 // A formatted editor: headings look like headings, bold looks bold, and no
 // Markdown marks are ever shown. Every change goes through the browser's own
@@ -239,7 +241,19 @@ export function Editor() {
     void hydrate(ref.current!)
   }
 
+  /** A text just arrived on an empty page: say so if another style is made for it. */
+  const offerStyle = () =>
+    setTimeout(() => {
+      const d = useDocs.getState().doc
+      const id = d && styleFor(d.content, d.settings.styleId)
+      const p = id && presetById(id)
+      if (!p) return
+      const why = t(({ steps: 'whySteps', rail: 'whyRail', vertical: 'whyVertical', quote: 'whyQuote', book: 'whyBook' } as const)[id])
+      toast(t('tryStyle', { why, name: p[useLang.getState().lang] }), { label: t('useIt'), run: () => pickStyle(p.id, p.spec) })
+    }, 200)
+
   const paste = async (data: DataTransfer) => {
+    const fresh = empty
     const files = Array.from(data.files)
     const text = data.getData('text/plain')
     const from = data.getData('text/html')
@@ -260,6 +274,7 @@ export function Editor() {
       run(() => cmd('insertHTML', html))
       void hydrate(ref.current!)
       if (lost) toast(t('pasteLost', { n: lost }))
+      else if (fresh) offerStyle()
       return
     }
     // Word and Excel add a picture of the text: take it only when there is no text
@@ -268,6 +283,7 @@ export function Editor() {
     const md = pastedText(text)
     // one line stays inline; anything longer comes in as paragraphs
     run(() => (md.includes('\n') ? cmd('insertHTML', mdToHtml(md)) : cmd('insertText', md)))
+    if (fresh) offerStyle()
   }
 
   /** The button on an empty page: read the clipboard, formatting included. */

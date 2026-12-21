@@ -44,6 +44,8 @@ interface Box {
   quote: number
   ops: Op[]
   brk?: boolean
+  /** the first box of a block: its place in the text */
+  at?: string
   /** shrink to fit a page (images) */
   fit?: (maxH: number) => Box
   /** the column this box sits in, for quote marks that span boxes */
@@ -797,6 +799,7 @@ function layoutOnce(input: LayoutInput): Page[] {
       boxes[k].cw ??= col.w
     }
     if (bi === closing && boxes[from]) boxes[from].clear = true
+    if (b.at && boxes[from]) boxes[from].at = b.at
   }
 
   if (Q) {
@@ -841,8 +844,15 @@ function layoutOnce(input: LayoutInput): Page[] {
     }
   }
 
-  const pages: { ops: Op[]; under: Op[]; bottom: number }[] = []
-  let cur = { ops: [] as Op[], under: [] as Op[], bottom: top }
+  interface Sheet {
+    ops: Op[]
+    under: Op[]
+    bottom: number
+    marks: { at: string; pos: number }[]
+    manual?: string
+  }
+  const pages: Sheet[] = []
+  let cur: Sheet = { ops: [], under: [], bottom: top, marks: [] }
   let y = top
   let prevMb = 0
   let prevQuote = 0
@@ -894,7 +904,7 @@ function layoutOnce(input: LayoutInput): Page[] {
     railEnd = 0
     cur.bottom = y
     pages.push(cur)
-    cur = { ops: [], under: [], bottom: top }
+    cur = { ops: [], under: [], bottom: top, marks: [] }
     y = top
     prevMb = 0
     empty = true
@@ -904,6 +914,7 @@ function layoutOnce(input: LayoutInput): Page[] {
     let box = boxes[i]
     if (box.brk) {
       if (cards && !empty) newPage()
+      if (cards) cur.manual = box.at
       continue
     }
     // the text beside a rail starts level with its number
@@ -962,6 +973,9 @@ function layoutOnce(input: LayoutInput): Page[] {
       if (spans[d]) spans[d].end = y + box.h
       else spans[d] = { start: y, end: y + box.h, x: box.cx ?? X, w: box.cw ?? W }
     }
+    // not between a heading and its text
+    const at = boxes[i].at
+    if (cards && at && !empty && !boxes[i - 1].keep) cur.marks.push({ at, pos: y - gap / 2 })
     cur.ops.push(...shift(box.ops, y))
     y += box.h
     prevMb = box.mb
@@ -988,6 +1002,7 @@ function layoutOnce(input: LayoutInput): Page[] {
       const dy = Math.max(0, (limit - p.bottom) / 2)
       p.ops = shift(p.ops, dy)
       p.under = shift(p.under, dy)
+      p.marks = p.marks.map((m) => ({ ...m, pos: m.pos + dy }))
     }
   }
   const out: Page[] = []
@@ -1003,6 +1018,8 @@ function layoutOnce(input: LayoutInput): Page[] {
       contentTop: top,
       contentBottom: cards ? limit : y,
       cover: false,
+      marks: p.marks,
+      manual: p.manual,
       num: out.length + 1 - (coverPage ? 1 : 0),
       numTotal: pages.length,
     })

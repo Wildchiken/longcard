@@ -2,7 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { paintPage } from '../engine/paint'
 import type { Composition } from '../engine/render'
 import { RATIO_HEIGHT, type DocSettings, type Page } from '../engine/types'
+import { addBreak, removeBreak } from '../engine/breaks'
 import { useT } from '../i18n'
+import { useDocs } from '../store/docs'
+import { Icon } from './icons'
 
 const STRIP = 1400
 
@@ -69,7 +72,34 @@ export function PagePlaceholder({ settings, width }: { settings: DocSettings; wi
   )
 }
 
+/** Lines over a card where the next one could start. */
+function BreakLines({ page, onBreak }: { page: Page; onBreak: (at: string) => void }) {
+  const t = useT()
+  return (
+    <div className={'breaks' + (page.vertical ? ' is-v' : '')}>
+      {(page.marks ?? []).map((m) => (
+        <button
+          key={m.at}
+          title={t('breakHere')}
+          aria-label={t('breakHere')}
+          style={page.vertical ? { left: `${(m.pos / page.width) * 100}%` } : { top: `${(m.pos / page.height) * 100}%` }}
+          onClick={() => onBreak(m.at)}
+        >
+          <Icon.pagebreak />
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function Preview({ comp, width }: { comp: Composition; width: number }) {
+  const t = useT()
+  const [breaking, setBreaking] = useState(false)
+  // addresses belong to the text that was laid out, not to one typed since
+  const edit = (f: (src: string) => string) => {
+    const { doc, setContent } = useDocs.getState()
+    if (doc && doc.content === comp.content) setContent(f(doc.content))
+  }
   const cards = comp.settings.mode === 'cards'
   if (!cards) {
     const page = comp.pages[0]
@@ -89,15 +119,31 @@ export function Preview({ comp, width }: { comp: Composition; width: number }) {
   const cols = width >= 1100 ? 3 : width >= 700 ? 2 : 1
   const cardW = Math.min(narrowRatio ? 300 : 360, (width - (cols - 1) * 24) / cols)
   return (
+    <>
+    <div className="break-bar">
+      <button className="btn sm" aria-pressed={breaking} onClick={() => setBreaking(!breaking)}>
+        <Icon.pagebreak /> {breaking ? t('breaksDone') : t('setBreaks')}
+      </button>
+      {breaking && <span>{t('breaksHint')}</span>}
+    </div>
     <div className="cards" style={{ ['--card-w' as string]: `${cardW}px`, maxWidth: cols * cardW + (cols - 1) * 24 }}>
       {comp.pages.map((p) => (
         <figure className="card" key={p.index}>
-          <PageCanvas comp={comp} page={p} width={cardW} />
+          <div className="card-face">
+            <PageCanvas comp={comp} page={p} width={cardW} />
+            {breaking && <BreakLines page={p} onBreak={(at) => edit((src) => addBreak(src, at))} />}
+          </div>
           <figcaption>
             {String(p.index + 1).padStart(2, '0')} / {String(p.total).padStart(2, '0')}
+            {p.manual && (
+              <button onClick={() => edit((src) => removeBreak(src, p.manual!))}>
+                {t('breakUndo')} <Icon.close />
+              </button>
+            )}
           </figcaption>
         </figure>
       ))}
     </div>
+    </>
   )
 }

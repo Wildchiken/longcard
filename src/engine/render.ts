@@ -21,6 +21,8 @@ function getMeasurer() {
 }
 
 export interface Composition {
+  /** the text this was made from */
+  content: string
   pages: Page[]
   theme: Theme
   blocks: Block[]
@@ -54,7 +56,7 @@ export async function compose(
   settings: DocSettings,
   opts: { date: number; seed: number; resolveBlob: BlobResolver },
 ): Promise<Composition> {
-  const blocks = autoHeadings(tidyBlocks(parseMarkdown(autoTitle(content))))
+  const blocks = autoHeadings(tidyBlocks(parseMarkdown(autoTitle(content), true)))
   const theme = compileStyle(settings.style, settings.styleId)
   await Promise.all([
     ensureFonts(theme, plainText(blocks), settings.signature + settings.watermark),
@@ -62,6 +64,7 @@ export async function compose(
   ])
   const pages = layout({ blocks, theme, settings, measure: getMeasurer(), image: imageInfo, date: formatDate(opts.date) })
   return {
+    content,
     pages,
     theme,
     blocks,

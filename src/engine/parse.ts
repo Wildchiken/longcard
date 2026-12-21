@@ -1,11 +1,7 @@
 import type { Token, Tokens } from 'marked'
 import { parseImageRef } from './imageref'
-import { markdown } from './markdown'
+import { isBreak, lexDocument } from './breaks'
 import type { Block, Run } from './types'
-
-/** A line holding only `+++` forces a new card. */
-const PAGEBREAK_RE = /^[ \t]*\+\+\+[ \t]*$/gm
-const PAGEBREAK_HTML = '<!--longcard:pagebreak-->'
 
 type Style = Omit<Run, 'text'>
 
@@ -174,7 +170,7 @@ function walk(tokens: Token[], quote: number, out: Block[], depth = 0) {
         out.push({ type: 'hr', quote })
         break
       case 'html':
-        if ((t as Tokens.HTML).text.includes('longcard:pagebreak')) out.push({ type: 'pagebreak', quote })
+        if (isBreak(t)) out.push({ type: 'pagebreak', quote })
         break
       case 'table': {
         const tb = t as Tokens.Table
@@ -198,11 +194,25 @@ function walk(tokens: Token[], quote: number, out: Block[], depth = 0) {
   }
 }
 
-export function parseMarkdown(src: string): Block[] {
-  const prepared = src.replace(/\r\n?/g, '\n').replace(PAGEBREAK_RE, `\n${PAGEBREAK_HTML}\n`)
-  const tokens = markdown.lexer(prepared)
+/** With `addresses`, the first block of every paragraph, list item and so on knows its place in the text. */
+export function parseMarkdown(src: string, addresses = false): Block[] {
+  const { tokens } = lexDocument(src)
   const out: Block[] = []
-  walk(tokens, 0, out)
+  tokens.forEach((t, i) => {
+    if (addresses && t.type === 'list') {
+      const list = t as Tokens.List
+      const start = typeof list.start === 'number' ? list.start : 1
+      list.items.forEach((item, k) => {
+        const from = out.length
+        walk([{ ...list, items: [item], start: list.ordered ? start + k : '' } as Token], 0, out)
+        if (out[from]) out[from].at = k ? `${i}.${k}` : String(i)
+      })
+      return
+    }
+    const from = out.length
+    walk([t], 0, out)
+    if (addresses && out[from]) out[from].at = String(i)
+  })
   return out
 }
 

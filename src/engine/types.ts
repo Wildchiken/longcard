@@ -14,7 +14,8 @@ export interface Run {
   mark?: boolean
 }
 
-export type Block =
+/** `at`: where the block starts in the text, for card breaks (see breaks.ts) */
+export type Block = { at?: string } & (
   | { type: 'heading'; level: 1 | 2 | 3; runs: Run[]; quote: number }
   | { type: 'paragraph'; runs: Run[]; quote: number }
   | {
@@ -30,6 +31,7 @@ export type Block =
   | { type: 'hr'; quote: number }
   | { type: 'image'; src: string; alt: string; quote: number; size?: number; caption?: string }
   | { type: 'pagebreak'; quote: number }
+)
 
 export type Mode = 'long' | 'cards'
 export type Ratio = '3:4' | '1:1' | '9:16' | '4:5'
@@ -100,6 +102,11 @@ export interface Page {
   contentTop: number
   contentBottom: number
   cover: boolean
+  /** places where a new card could start: the block, and how far down (or, on vertical pages, across) */
+  marks?: { at: string; pos: number }[]
+  /** the break in the text that started this card */
+  manual?: string
+  vertical?: boolean
   /** card number shown in the footer (a cover is not counted) */
   num: number
   numTotal: number

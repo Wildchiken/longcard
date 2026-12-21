@@ -1,19 +1,45 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLang, useT } from '../i18n'
+import type { Doc } from '../store/db'
 import { useDocs } from '../store/docs'
 import { useStyles } from '../store/styles'
 import { downloadFile } from '../engine/share'
 import { useToast } from './hooks'
 import { Icon } from './icons'
 import { relTime } from './labels'
+import { snippet, Thumb } from './StyleStrip'
+
+/** A small picture of a text in its own style, made once it scrolls into view. */
+function DocThumb({ doc }: { doc: Doc }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [seen, setSeen] = useState(false)
+  useEffect(() => {
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && setSeen(true))
+    io.observe(ref.current!)
+    return () => io.disconnect()
+  }, [])
+  return (
+    <div className="doc-thumb" ref={ref}>
+      <Thumb id={doc.settings.styleId} spec={doc.settings.style} content={snippet(doc.content)} go={seen && !!doc.content.trim()} />
+    </div>
+  )
+}
+
+/** The words around the first match, when the title does not show it. */
+function excerpt(d: Doc, q: string) {
+  const text = d.content.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/[#>*=`\\]/g, '').replace(/\s+/g, ' ')
+  const i = text.toLowerCase().indexOf(q)
+  return i < 0 ? '' : (i > 8 ? '…' : '') + text.slice(Math.max(0, i - 8), i + 40)
+}
 
 /** The title in the header opens recent documents, like the original's dropdown. */
 export function DocMenu({ compact }: { compact?: boolean }) {
   const t = useT()
   const lang = useLang((s) => s.lang)
-  const { doc, docs, bin, dirty, open, create, remove, restore, erase, reload, flush } = useDocs()
+  const { doc, docs, bin, dirty, open, create, remove, duplicate, restore, erase, reload, flush } = useDocs()
   const toast = useToast((s) => s.show)
   const [showBin, setShowBin] = useState(false)
+  const [find, setFind] = useState('')
   const [working, setWorking] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   const last = Number(localStorage.getItem('lc.lastBackup')) || 0
@@ -57,7 +83,7 @@ export function DocMenu({ compact }: { compact?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (!on) return
+    if (!on) return setFind('')
     const c = (e: PointerEvent) => ref.current && !ref.current.contains(e.target as Node) && setOn(false)
     const k = (e: KeyboardEvent) => e.key === 'Escape' && setOn(false)
     window.addEventListener('pointerdown', c)
@@ -69,6 +95,10 @@ export function DocMenu({ compact }: { compact?: boolean }) {
   }, [on])
 
   if (!doc) return null
+  const q = find.trim().toLowerCase()
+  // the open text is newer than its copy in the list
+  const all = docs.map((d) => (d.id === doc.id ? doc : d))
+  const shown = q ? all.filter((d) => d.title.toLowerCase().includes(q) || excerpt(d, q)) : all
   return (
     <div className="doc-menu" ref={ref}>
       {compact ? (
@@ -94,9 +124,14 @@ export function DocMenu({ compact }: { compact?: boolean }) {
           >
             <Icon.plus /> {t('newDoc')}
           </button>
-          <div className="menu-label">{t('recent')}</div>
+          {docs.length > 4 ? (
+            <input className="input menu-find" type="search" value={find} placeholder={t('search')} aria-label={t('search')} onChange={(e) => setFind(e.target.value)} />
+          ) : (
+            <div className="menu-label">{t('recent')}</div>
+          )}
+          {!shown.length && <p className="menu-foot">{t('noMatch')}</p>}
           <ul>
-            {docs.map((d) => (
+            {shown.map((d) => (
               <li key={d.id} className={d.id === doc.id ? 'on' : ''}>
                 <button
                   className="menu-item"
@@ -106,9 +141,22 @@ export function DocMenu({ compact }: { compact?: boolean }) {
                     void open(d.id)
                   }}
                 >
-                  <i className="dot" style={{ background: d.settings.style?.colors.bg, borderColor: d.settings.style?.colors.accent }} />
-                  <span className="name">{d.title || t('untitled')}</span>
-                  <span className="when">{relTime(d.updatedAt, lang, t)}</span>
+                  <DocThumb doc={d} />
+                  <span className="doc-lines">
+                    <span className="name">{d.title || t('untitled')}</span>
+                    <span className="when">{(q && !d.title.toLowerCase().includes(q) && excerpt(d, q)) || relTime(d.updatedAt, lang, t)}</span>
+                  </span>
+                </button>
+                <button
+                  className="btn ghost icon sm"
+                  title={t('duplicate')}
+                  aria-label={`${t('duplicate')} ${d.title || t('untitled')}`}
+                  onClick={() => {
+                    setOn(false)
+                    void duplicate(d.id).then(() => toast(t('duplicated')))
+                  }}
+                >
+                  <Icon.copy />
                 </button>
                 <button
                   className="btn ghost icon sm"

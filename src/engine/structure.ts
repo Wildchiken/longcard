@@ -137,8 +137,11 @@ export function autoHeadings(blocks: Block[]): Block[] {
     const h = byIndex.get(i)
     if (!h || b.type !== 'paragraph') return void out.push(b)
     const [head, tail] = splitRuns(b.runs, h.cut, h.drop)
-    out.push({ type: 'heading', level: level(h.kind), runs: head.map((r) => ({ ...r, bold: false, italic: false })), quote: 0 })
-    if (tail.length) out.push({ ...b, runs: tail })
+    out.push({ type: 'heading', level: level(h.kind), runs: head.map((r) => ({ ...r, bold: false, italic: false })), quote: 0, ...(b.at ? { at: b.at } : {}) })
+    if (tail.length) {
+      const { at: _, ...body } = b
+      out.push({ ...body, runs: tail })
+    }
   })
   return out
 }

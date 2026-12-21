@@ -615,6 +615,103 @@ button {
   border-radius: 2px;
 }
 
+.card-face {
+  position: relative;
+}
+
+.break-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 12px;
+  margin: -14px 0 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* stays in reach while the cards scroll under it */
+.break-bar:has([aria-pressed='true']) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 5px 14px 5px 5px;
+  border-radius: 14px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+
+.break-bar .btn[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+
+/* the places a new card can start: a dashed line, easy to hit */
+.breaks button {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 26px;
+  width: 100%;
+  transform: translateY(-50%);
+  padding: 0;
+  border: 0;
+  background: linear-gradient(to right, var(--accent) 60%, transparent 0) 0 50% / 9px 1.5px repeat-x;
+}
+
+.breaks svg {
+  position: absolute;
+  right: 6px;
+  top: 2px;
+  width: 22px;
+  height: 22px;
+  padding: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+}
+
+.breaks.is-v button {
+  top: 0;
+  bottom: 0;
+  right: auto;
+  width: 26px;
+  height: 100%;
+  transform: translateX(-50%);
+  background: linear-gradient(to bottom, var(--accent) 60%, transparent 0) 50% 0 / 1.5px 9px repeat-y;
+}
+
+.breaks.is-v svg {
+  right: 2px;
+  top: 6px;
+  rotate: 90deg;
+}
+
+.breaks button:hover {
+  background-color: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.card figcaption button {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 6px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.card figcaption svg {
+  width: 13px;
+  height: 13px;
+}
+
 .card figcaption {
   margin-top: 8px;
   text-align: center;
@@ -973,6 +1070,13 @@ button {
   max-width: calc(100vw - 32px);
 }
 
+/* clear of the save button */
+@media (min-width: 601px) {
+  .toast {
+    bottom: calc(88px + var(--safe-b));
+  }
+}
+
 .toast button {
   border: 0;
   background: none;
@@ -1158,6 +1262,37 @@ button.doc-title {
   padding: 10px 10px 4px;
 }
 
+/* a text in the list: its page, its name, and when or where */
+.menu li .menu-item:has(.doc-thumb) {
+  min-height: 60px;
+}
+
+.doc-thumb .thumb {
+  width: 34px;
+  height: 44px;
+  border-radius: 4px;
+  outline: 0;
+}
+
+.doc-lines {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.menu-item .doc-lines > span {
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-find {
+  margin: 4px 0 6px;
+}
+
 .menu-bin {
   border-top: 1px solid var(--line);
   margin-top: 6px;
@@ -1298,6 +1433,24 @@ button.doc-title {
 .thumb canvas {
   display: block;
   width: 100%;
+}
+
+.style-card {
+  position: relative;
+}
+
+.fits {
+  position: absolute;
+  top: 5px;
+  right: 4px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 .style-card:hover .thumb {
