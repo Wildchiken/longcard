@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS } from '../engine/types'
 import { useLang, useT } from '../i18n'
 import { getImageBlob } from '../store/db'
 import { useDocs } from '../store/docs'
+import { sampleFor } from '../store/sample'
 import { originalOf, useStyles } from '../store/styles'
 import { PRESETS, SIZE_STEPS, SPACE_STEPS, presetById, sized, spaced, type Palette } from '../style/presets'
 import { sameSpec, type StyleSpec } from '../style/spec'
@@ -19,12 +20,14 @@ function snippet(content: string) {
     if (/^!\[/.test(l.trim())) continue
     out += l + '\n'
   }
-  return out
+  return out.trim() ? out : ''
 }
 
-function Thumb({ id, spec, content }: { id: string; spec: StyleSpec; content: string }) {
+function Thumb({ id, spec, content, go }: { id: string; spec: StyleSpec; content: string; go: boolean }) {
   const [comp, setComp] = useState<Composition | null>(null)
   useEffect(() => {
+    // the big picture gets its fonts first
+    if (!go) return
     let live = true
     const t = setTimeout(() => {
       void compose(
@@ -37,7 +40,7 @@ function Thumb({ id, spec, content }: { id: string; spec: StyleSpec; content: st
       live = false
       clearTimeout(t)
     }
-  }, [id, spec, content])
+  }, [id, spec, content, go])
   if (!comp) return <div className="thumb" style={{ background: spec.colors.bg }} />
   const page = comp.pages[0]
   return (
@@ -58,17 +61,17 @@ export function stepsOf(spec: StyleSpec, base: StyleSpec) {
 }
 
 /** Every style as a thumbnail of the user's own text: one tap to switch. */
-export function StyleStrip() {
+export function StyleStrip({ go }: { go: boolean }) {
   const lang = useLang((s) => s.lang)
   const doc = useDocs((s) => s.doc)!
   const setSettings = useDocs((s) => s.setSettings)
   const templates = useStyles((s) => s.templates)
-  const [content, setContent] = useState(() => snippet(doc.content) || '# Longcard\n\n')
+  const [content, setContent] = useState(() => snippet(doc.content))
   const current = doc.settings.styleId
 
   // follow the text, slowly: thumbnails only need its opening
   useEffect(() => {
-    const t = setTimeout(() => setContent(snippet(doc.content) || '# Longcard\n\n'), 800)
+    const t = setTimeout(() => setContent(snippet(doc.content)), 800)
     return () => clearTimeout(t)
   }, [doc.content])
 
@@ -104,7 +107,7 @@ export function StyleStrip() {
     <div className="strip-row" ref={row} role="listbox" aria-label="style">
       {items.map((x) => (
         <button key={x.id} className="style-card" role="option" aria-selected={current === x.id} onClick={() => pick(x.id, x.spec)}>
-          <Thumb id={x.id} spec={current === x.id ? doc.settings.style : x.spec} content={content} />
+          <Thumb id={x.id} spec={current === x.id ? doc.settings.style : x.spec} content={content || snippet(sampleFor(lang))} go={go} />
           <span>{x.name}</span>
         </button>
       ))}
@@ -139,7 +142,7 @@ const TAB_ICON = { style: Icon.tStyle, color: Icon.tColor, text: Icon.tText, out
  *   time, so the picture keeps the screen (tap the open tab to fold it away);
  * - phones on their side: every group stacked in a column beside the picture.
  */
-export function StageTools({ onMore, moreOn }: { onMore: () => void; moreOn: boolean }) {
+export function StageTools({ onMore, moreOn, ready }: { onMore: () => void; moreOn: boolean; ready: boolean }) {
   const t = useT()
   const lang = useLang((s) => s.lang)
   const doc = useDocs((s) => s.doc)!
@@ -170,7 +173,7 @@ export function StageTools({ onMore, moreOn }: { onMore: () => void; moreOn: boo
       <div className="tool-panes">
         <section className="tp tp-style" aria-label={t('tabStyle')}>
           <h3 className="tp-label">{t('tabStyle')}</h3>
-          <StyleStrip />
+          <StyleStrip go={ready} />
         </section>
 
         <section className="tp tp-color" aria-label={t('qPalette')}>

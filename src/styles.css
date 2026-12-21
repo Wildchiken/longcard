@@ -545,6 +545,10 @@ button {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
 }
 
+:root[data-scheme='dark'] .seg button[aria-pressed='true'] {
+  background: #45433d;
+}
+
 .swatch {
   display: inline-flex;
   width: 22px;
@@ -620,11 +624,13 @@ button {
 }
 
 .busy {
+  /* just above the save button, never on it */
   position: absolute;
-  bottom: 22px;
+  bottom: calc(100% + 12px);
   left: 50%;
   transform: translateX(-50%);
   padding: 6px 12px;
+  white-space: nowrap;
   border-radius: 99px;
   background: var(--ink);
   color: var(--bg);
@@ -1008,11 +1014,6 @@ button {
     padding: 18px 14px calc(30px + var(--safe-b));
   }
 
-  .busy {
-    top: 14px;
-    bottom: auto;
-  }
-
   .panel {
     top: auto;
     left: 0;
@@ -1225,6 +1226,24 @@ button.doc-title {
   margin-top: 8px;
 }
 
+/* an empty page offers the two ways to begin, under the first line */
+.start {
+  position: absolute;
+  top: 104px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(680px, 100%);
+  padding: 0 clamp(20px, 4vw, 44px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.start .btn {
+  pointer-events: auto;
+}
+
 .btn.dashed {
   border-style: dashed;
 }
@@ -1327,6 +1346,10 @@ button.doc-title {
   position: relative;
 }
 
+:root[data-scheme='dark'] .pal i {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+
 .pal b {
   width: 9px;
   height: 9px;
@@ -1361,10 +1384,105 @@ button.doc-title {
   margin: 14px 0 0;
 }
 
+/* nothing to lay out yet */
+.stage-empty {
+  height: 100%;
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.stage-empty svg {
+  width: 28px;
+  height: 28px;
+  opacity: 0.6;
+}
+
+.stage-empty p {
+  margin: 0;
+  max-width: 17em;
+  line-height: 1.7;
+  text-wrap: balance;
+}
+
+/* the paper, waiting for its fonts */
+.page-wait-sheet {
+  margin: 0 auto;
+  max-width: 100%;
+  padding: 14% 10%;
+  box-shadow: var(--paper-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.page-wait-sheet i {
+  height: 9px;
+  border-radius: 5px;
+  background: currentColor;
+  opacity: 0.1;
+  animation: wait 1.6s ease-in-out infinite;
+}
+
+.page-wait-sheet .t {
+  width: 56%;
+  height: 22px;
+  align-self: center;
+  margin-bottom: 26px;
+}
+
+.page-wait p {
+  margin: 16px 0 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+  opacity: 0;
+  animation: fade 0.3s 1.2s forwards;
+}
+
+@keyframes wait {
+  50% {
+    opacity: 0.05;
+  }
+}
+
 /* ── adjust panel ────────────────────────────────────── */
 
 .work[data-adjust='1'] {
   grid-template-columns: minmax(0, 1fr) minmax(430px, 0.82fr) 330px;
+}
+
+/* no room for three columns: the settings lie over the text, next to the
+   picture they change, and nothing else moves */
+@media (min-width: 861px) and (max-width: 1439px) {
+  .work[data-adjust='1'] {
+    grid-template-columns: minmax(0, 1fr) minmax(430px, 0.82fr);
+  }
+  .work > .editor-pane,
+  .work > .adjust,
+  .work > .drawer-scrim {
+    grid-area: 1 / 1;
+  }
+  .work > .stage {
+    grid-area: 1 / 2;
+  }
+  .drawer-scrim {
+    z-index: 6;
+    background: rgba(46, 36, 22, 0.2);
+    animation: fade 0.18s ease-out;
+  }
+  .work > .adjust {
+    z-index: 7;
+    justify-self: end;
+    width: min(360px, 100%);
+    border-right: 1px solid var(--line);
+    box-shadow: -10px 0 30px -12px rgba(40, 30, 10, 0.25);
+  }
 }
 
 .adjust {
@@ -1623,7 +1741,7 @@ select.input {
 
 .stage-tools {
   position: relative;
-  padding: 14px 0 12px;
+  padding: 9px 0 12px;
   gap: 0;
 }
 
@@ -1649,6 +1767,7 @@ select.input {
 .tool-panes .strip-row {
   flex: 0 0 calc(100% + 32px);
   margin: 0 -16px 2px;
+  padding-top: 7px; /* room for the frame round the chosen one */
   gap: 8px;
 }
 
@@ -1699,13 +1818,14 @@ select.input {
 /* tablets in one pane: the same tools, a little more air */
 @media (max-width: 860px) and (min-width: 601px) {
   .stage-tools {
-    padding-top: 16px;
+    padding-top: 11px;
   }
 }
 
 /* ── save: always the last step, at the bottom of the preview ─────── */
 
 .stage-save {
+  position: relative;
   display: flex;
   justify-content: center;
   padding: 12px 16px calc(12px + var(--safe-b));
@@ -1802,6 +1922,20 @@ select.input {
 }
 
 @media (max-width: 600px), (max-width: 960px) and (max-height: 520px) and (orientation: landscape) {
+  /* the tools float above the button here: say it at the top instead */
+  .busy {
+    position: fixed;
+    top: calc(68px + var(--safe-t));
+    bottom: auto;
+  }
+  .start {
+    top: 104px;
+    padding: 0 24px;
+  }
+  .start .btn {
+    height: 44px;
+    border-radius: 12px;
+  }
   .rich {
     font-size: 17px;
     padding: 14px 24px 30vh;
@@ -2048,7 +2182,7 @@ select.input {
     flex: 1;
     margin: 0;
     /* six styles fit a 393 px phone; narrower ones show part of the last */
-    padding: 2px 8px;
+    padding: 7px 8px 2px;
     justify-content: safe center;
     gap: 7px;
   }
@@ -2138,7 +2272,7 @@ select.input {
   }
   .tool-panes .strip-row {
     margin: 0;
-    padding: 2px 16px;
+    padding: 6px 16px 2px;
   }
   .tp-color .q-cell {
     justify-content: flex-start;

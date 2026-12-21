@@ -9,7 +9,7 @@ import { charCount, Editor } from './Editor'
 import { ExportPanel } from './ExportPanel'
 import { useApplyScheme, useComposition, useElementWidth, useMedia, useToast, useVisibleHeight } from './hooks'
 import { Icon } from './icons'
-import { Preview } from './Preview'
+import { PagePlaceholder, Preview } from './Preview'
 import { StageTools } from './StyleStrip'
 
 function Pwa() {
@@ -61,11 +61,16 @@ function Workspace() {
   const doc = useDocs((s) => s.doc)!
   const narrow = useMedia('(max-width: 860px)')
   const [tab, setTab] = useState<'write' | 'preview'>('write')
-  const [adjust, setAdjust] = useState(() => !narrow && localStorage.getItem('lc.adjust') === '1')
+  // on most desktops the settings slide over the text, so that the picture
+  // stays where it is; only very wide windows have room for a third column
+  const roomy = useMedia('(min-width: 1440px)')
+  const drawer = !narrow && !roomy
+  const [adjust, setAdjust] = useState(() => roomy && localStorage.getItem('lc.adjust') === '1')
   const [exporting, setExporting] = useState(false)
   const { comp, busy } = useComposition(doc.content, doc.settings, doc.id, doc.createdAt)
   const [stageRef, stageW] = useElementWidth<HTMLDivElement>()
   const s = doc.settings
+  const empty = !doc.content.trim()
   const saveFailed = useDocs((x) => x.saveFailed)
   const toast = useToast((x) => x.show)
   useEffect(() => {
@@ -75,23 +80,25 @@ function Workspace() {
   const toggleAdjust = () => {
     const v = !adjust
     setAdjust(v)
-    if (!narrow) localStorage.setItem('lc.adjust', v ? '1' : '0')
+    if (roomy) localStorage.setItem('lc.adjust', v ? '1' : '0')
   }
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'e') {
         e.preventDefault()
-        setExporting(true)
+        if (!empty) setExporting(true)
+      } else if (e.key === 'Escape' && drawer) {
+        setAdjust(false)
       }
     }
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
-  }, [])
+  }, [empty, drawer])
 
-  const meta = comp ? (s.mode === 'long' ? `1080 × ${comp.pages[0].height}` : t('pages', { n: comp.pages.length })) : ''
-  const where = comp ? (s.mode === 'long' ? `${t('long')} · ${meta}` : `${t('cards')} · ${s.ratio} · ${meta}`) : ''
-  const saveLabel = comp && s.mode === 'cards' ? t('saveCards', { n: comp.pages.length }) : t('saveLong')
+  const meta = comp && !empty ? (s.mode === 'long' ? `1080 × ${comp.pages[0].height}` : t('pages', { n: comp.pages.length })) : ''
+  const where = comp && !empty ? (s.mode === 'long' ? `${t('long')} · ${meta}` : `${t('cards')} · ${s.ratio} · ${meta}`) : ''
+  const saveLabel = comp && !empty && s.mode === 'cards' ? t('saveCards', { n: comp.pages.length }) : t('saveLong')
 
   return (
     <div className="app">
@@ -152,14 +159,23 @@ function Workspace() {
         </section>
 
         <section className="pane stage" aria-label={t('preview')}>
-          <StageTools onMore={toggleAdjust} moreOn={adjust} />
-          <div className={'busy' + (busy ? ' on' : '')}>{t('rendering')}</div>
+          <StageTools onMore={toggleAdjust} moreOn={adjust} ready={!!comp} />
           <div className="scroller" ref={stageRef}>
-            {comp && stageW > 0 && <Preview comp={comp} width={stageW} />}
-            {comp && !narrow && <p className="meta out-size">{meta}</p>}
+            {empty ? (
+              <div className="stage-empty">
+                <Icon.tText />
+                <p>{t('emptyStage')}</p>
+              </div>
+            ) : comp ? (
+              stageW > 0 && <Preview comp={comp} width={stageW} />
+            ) : (
+              stageW > 0 && <PagePlaceholder settings={s} width={stageW} />
+            )}
+            {comp && !empty && !narrow && <p className="meta out-size">{meta}</p>}
           </div>
           <div className="stage-save">
-            <button className="btn primary save" onClick={() => setExporting(true)} disabled={!comp} aria-keyshortcuts="Meta+E">
+            <div className={'busy' + (busy && comp && !empty ? ' on' : '')}>{t('rendering')}</div>
+            <button className="btn primary save" onClick={() => setExporting(true)} disabled={!comp || empty} aria-keyshortcuts="Meta+E">
               <Icon.save />
               {saveLabel}
             </button>
@@ -168,7 +184,7 @@ function Workspace() {
 
         {adjust && (
           <>
-            {narrow && <div className="scrim" onClick={toggleAdjust} />}
+            {!roomy && <div className={narrow ? 'scrim' : 'drawer-scrim'} onClick={toggleAdjust} />}
             <AdjustPanel onClose={toggleAdjust} />
           </>
         )}
