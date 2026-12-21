@@ -36,6 +36,24 @@ describe('layout', () => {
     }
   })
 
+  it('scales a picture and keeps its caption with it', () => {
+    const cap = encodeURIComponent('图注文字')
+    for (const id of ['book', 'rail', 'steps', 'vertical']) {
+      const width = (md: string) => {
+        const o = run(md, { mode: 'long' }, id)[0].ops.find((x) => x.k === 'image')!
+        return 'w' in o ? o.w : 0
+      }
+      expect(width('正文。\n\n![](lc:a?w=50)') / width('正文。\n\n![](lc:a)')).toBeCloseTo(0.5, 1)
+      for (let n = 1; n < 14; n++) {
+        const pages = run('短句。\n\n'.repeat(n) + `![](lc:a?c=${cap})`, { mode: 'cards', cover: false }, id)
+        const at = pages.filter((p) => p.ops.some((o) => o.k === 'image'))
+        expect(at).toHaveLength(1)
+        const words = at[0].ops.map((o) => ('text' in o ? o.text : '')).join('')
+        for (const ch of '图注文字') expect(words).toContain(ch)
+      }
+    }
+  })
+
   it('never leaves a heading alone at the bottom of a card', () => {
     const md = Array.from({ length: 12 }, (_, i) => `## 小标题${i}\n\n` + '正文内容，'.repeat(30)).join('\n\n')
     const pages = run(md, { mode: 'cards', cover: false })

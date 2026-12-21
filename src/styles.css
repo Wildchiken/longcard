@@ -296,6 +296,7 @@ button {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  position: relative;
 }
 
 /* The writing surface: formatted text, no marks. */
@@ -414,6 +415,67 @@ button {
   max-height: 360px;
   border-radius: 8px;
   margin: 0 auto;
+}
+
+.rich img[data-lc] {
+  cursor: pointer;
+}
+
+.rich img[data-size='50'] {
+  max-width: 50%;
+}
+
+.rich img[data-size='75'] {
+  max-width: 75%;
+}
+
+.rich img[data-on] {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* the caption is drawn, not typed: it is changed in the picture's tools */
+.rich [data-below]::after {
+  content: attr(data-below);
+  display: block;
+  margin-top: 8px;
+  text-align: center;
+  font-size: 0.8em;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.pic-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+}
+
+.pic-tools.floating {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(380px, calc(100% - 32px));
+  background: var(--raised);
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  z-index: 5;
+}
+
+.pic-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pic-row .seg {
+  flex: 1;
+}
+
+.pic-row .seg button {
+  flex: 1;
 }
 
 .rich img:not([src]),
@@ -1095,6 +1157,37 @@ button.doc-title {
   padding: 10px 10px 4px;
 }
 
+.menu-bin {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding-top: 6px;
+}
+
+.menu-bin > .menu-item {
+  width: 100%;
+}
+
+.menu-item.gone {
+  color: var(--muted);
+}
+
+.menu-item.gone:hover {
+  background: none;
+}
+
+.menu-backup {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding: 10px 10px 8px;
+}
+
+.menu-backup p {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
 .menu-foot {
   font-size: 12px;
   color: var(--muted);
@@ -1738,6 +1831,15 @@ select.input {
     border-radius: 18px;
     box-shadow: 0 1px 1px rgba(40, 30, 10, 0.04), 0 8px 20px -12px rgba(40, 30, 10, 0.3);
     overflow: hidden;
+  }
+  /* finger-sized */
+  .pic-row .btn {
+    height: 40px;
+    min-width: 40px;
+  }
+  .pic-row .seg button {
+    height: 34px;
+    padding: 0 6px;
   }
   .pbar {
     display: flex;

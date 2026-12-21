@@ -1,4 +1,5 @@
-import { marked } from 'marked'
+import { formatImageRef, parseImageRef } from '../engine/imageref'
+import { markdown } from '../engine/markdown'
 
 // The editor shows formatted text, the document is stored as Markdown.
 // mdToHtml builds the editor's DOM from a document; domToMd reads it back.
@@ -14,10 +15,9 @@ const KEEP = new Set([
 /** Turn pasted or stored Markdown into clean editor HTML. */
 export function mdToHtml(md: string, imageUrl: (id: string) => string = () => ''): string {
   const src = md.replace(/\r\n?/g, '\n').replace(PAGEBREAK_RE, '\n<hr data-break="1">\n')
-  const html = marked.parse(src, { gfm: true, breaks: true, async: false }) as string
+  const html = markdown.parse(src, { async: false }) as string
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html')
   clean(doc.body, imageUrl)
-  marks(doc.body)
   // the newlines marked puts between blocks would become empty paragraphs
   for (const box of [doc.body, ...Array.from(doc.body.querySelectorAll('blockquote,ul,ol,li'))]) {
     for (const n of Array.from(box.childNodes)) if (n.nodeType === Node.TEXT_NODE && !n.textContent!.trim()) n.remove()
@@ -53,12 +53,14 @@ function clean(el: Element, imageUrl: (id: string) => string) {
       if (tag === 'A' && a.name === 'href' && !/^\s*javascript:/i.test(a.value)) continue
       if (tag === 'HR' && a.name === 'data-break') continue
       if (tag === 'LI' && a.name === 'data-task') continue
-      if (tag === 'IMG' && a.name === 'alt') continue
+      if (tag === 'IMG' && /^(alt|data-(lc|size|cap))$/.test(a.name)) continue
       if (tag === 'IMG' && a.name === 'src') {
-        const m = /^lc:([\w-]+)$/.exec(a.value)
-        if (m) {
-          out.setAttribute('data-lc', m[1])
-          out.setAttribute('src', imageUrl(m[1]))
+        const ref = parseImageRef(a.value)
+        if (ref) {
+          out.setAttribute('data-lc', ref.id)
+          if (ref.size) out.setAttribute('data-size', String(ref.size))
+          if (ref.caption) out.setAttribute('data-cap', ref.caption)
+          out.setAttribute('src', imageUrl(ref.id))
         }
         continue
       }
@@ -75,27 +77,6 @@ function rename(el: Element, tag: string) {
   n.append(...Array.from(el.childNodes))
   el.replaceWith(n)
   return n
-}
-
-/** ==highlight== is not Markdown, so marked leaves it as text. */
-function marks(root: Element) {
-  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-  const hits: Text[] = []
-  while (walker.nextNode()) {
-    const t = walker.currentNode as Text
-    if (t.data.includes('==') && !t.parentElement?.closest('code,pre')) hits.push(t)
-  }
-  for (const t of hits) {
-    const parts = t.data.split(/==([^=\n]+?)==/)
-    if (parts.length < 3) continue
-    const frag = root.ownerDocument.createDocumentFragment()
-    parts.forEach((p, i) => {
-      if (!p) return
-      if (i % 2) frag.append(Object.assign(root.ownerDocument.createElement('mark'), { textContent: p }))
-      else frag.append(p)
-    })
-    t.replaceWith(frag)
-  }
 }
 
 // ── DOM → Markdown ─────────────────────────────────────────────
@@ -137,7 +118,7 @@ function inline(node: Node): string {
   const el = node as HTMLElement
   const tag = el.tagName
   if (tag === 'BR') return '\n'
-  if (tag === 'IMG') return el.dataset.lc ? `![](lc:${el.dataset.lc})` : ''
+  if (tag === 'IMG') return el.dataset.lc ? `![](${formatImageRef({ id: el.dataset.lc, size: Number(el.dataset.size) || undefined, caption: el.dataset.cap })})` : ''
   const inner = Array.from(el.childNodes).map(inline).join('')
   if (tag === 'CODE') return '`' + (el.textContent ?? '') + '`'
   if (tag === 'A') return el.getAttribute('href') ? `[${inner}](${el.getAttribute('href')})` : inner
@@ -145,17 +126,22 @@ function inline(node: Node): string {
   if (tag === 'DEL' || tag === 'S' || tag === 'STRIKE') out = wrap(out, '~~')
   if (isMark(el)) out = wrap(out, '==')
   if (isItalic(el)) out = wrap(out, '*')
-  if (isBold(el)) out = wrap(out, '**')
+  // bold inside bold would close the outer mark
+  if (isBold(el) && !el.parentElement?.closest('b,strong')) out = wrap(out, '**')
   return out
 }
 
 function inlineOf(nodes: Node[]) {
-  const text = nodes.map(inline).join('')
+  // two bold spans side by side are one: "**a****b**" cannot be read back
+  const text = nodes
+    .map(inline)
+    .join('')
+    .replace(/(`[^`]*`|\\.)|\*{4}/g, (_, keep?: string) => keep ?? '')
   // a trailing <br> is how browsers keep an empty line open
   return text
     .replace(/\n+$/, '')
     .split('\n')
-    .map((l) => escapeLineStart(l.replace(/\s+$/, '')))
+    .map((l) => escapeLineStart(l.replace(/\s+$/, '').replace(/^ +/, '')))
     .join('\n')
 }
 
@@ -248,4 +234,190 @@ export function pastedText(text: string) {
   if (lines.length < 2) return t
   const long = lines.filter((l) => l.trim().length > 40).length
   return long >= lines.length / 3 ? lines.join('\n\n') : t
+}
+
+// ── pasting formatted text ─────────────────────────────────────
+
+const INLINE_MARK = 'STRONG,B,EM,I,MARK,DEL,S'
+const HAN = /[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/
+
+/** A background that was chosen to stand out, not the page's own white or grey. */
+function isHighlight(color: string) {
+  const c = /rgba?\(([^)]+)\)/.exec(color)
+  let rgb: number[]
+  if (c) {
+    const p = c[1].split(/[\s,/]+/).filter(Boolean).map(Number)
+    if (p.length > 3 && p[3] < 0.1) return false
+    rgb = p.slice(0, 3)
+  } else {
+    const h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim())
+    if (!h) return /^(yellow|lime|cyan|aqua|pink|orange|gold)$/i.test(color.trim())
+    const x = h[1].length === 3 ? h[1].replace(/./g, '$&$&') : h[1]
+    rgb = [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16))
+  }
+  return Math.max(...rgb) - Math.min(...rgb) > 40
+}
+
+const styleOf = (el: Element, name: string) =>
+  new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`, 'i').exec(el.getAttribute('style') ?? '')?.[1].trim() ?? ''
+
+function wrapContents(el: Element, tag: string) {
+  const w = el.ownerDocument.createElement(tag)
+  w.append(...Array.from(el.childNodes))
+  el.append(w)
+}
+
+function unwrap(el: Element) {
+  el.replaceWith(...Array.from(el.childNodes))
+}
+
+/** Word writes lists as paragraphs with the bullet typed in. */
+function wordLists(root: Element) {
+  let list: Element | null = null
+  for (const p of Array.from(root.querySelectorAll('p'))) {
+    if (!/mso-list:\s*l\d/i.test(p.getAttribute('style') ?? '')) {
+      list = null
+      continue
+    }
+    let marker = ''
+    for (const sp of Array.from(p.querySelectorAll('span'))) {
+      if (/mso-list:\s*ignore/i.test(sp.getAttribute('style') ?? '')) {
+        marker += sp.textContent
+        sp.remove()
+      }
+    }
+    const tag = /^\s*[\da-z一二三四五六七八九十]{1,3}[.)、）]/i.test(marker) ? 'OL' : 'UL'
+    const doc = p.ownerDocument
+    if (!list || list.tagName !== tag || list.nextElementSibling !== p) {
+      list = doc.createElement(tag)
+      p.before(list)
+    }
+    const li = doc.createElement('li')
+    li.append(...Array.from(p.childNodes))
+    list.append(li)
+    p.remove()
+  }
+}
+
+export interface Pasted {
+  html: string
+  /** pictures that came inside the text; `data-lc="paste-<n>"` in the html */
+  images: string[]
+  /** pictures left on another site: a web page may not read them */
+  lost: number
+}
+
+/**
+ * Formatted text from a web page, Word, a chat or a note app, reduced to what
+ * the picture can show. Null when there is no formatting worth keeping, and
+ * the plain text should be used instead.
+ */
+export function pastedHtml(html: string, plain = ''): Pasted | null {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const root = doc.body
+  root.querySelectorAll('style,script,noscript,template,title,meta,link,svg,button,select,textarea,iframe,video,audio,canvas,[hidden],[aria-hidden="true"]').forEach((e) => e.remove())
+  if (!root.textContent?.trim()) return null
+
+  // Markdown copied from a code editor arrives as coloured text: read the source
+  const semantic = root.querySelector('h1,h2,h3,h4,h5,h6,ul,ol,blockquote,strong,table')
+  if (!semantic && /^(#{1,6} |> |[-*] |\d+\. |```)|\*\*[^*\n]+\*\*/m.test(plain)) return null
+
+  wordLists(root)
+  const images: string[] = []
+  let lost = 0
+
+  for (const el of Array.from(root.querySelectorAll('*'))) {
+    const tag = el.tagName
+    if (tag === 'IMG') {
+      const src = el.getAttribute('src') ?? ''
+      const own = el.getAttribute('data-lc')
+      if (own && /^[\w-]+$/.test(own)) continue
+      if (/^data:image\//i.test(src)) el.setAttribute('data-lc', 'paste-' + (images.push(src) - 1))
+      else {
+        // tracking dots and emoji pictures are no loss
+        const w = Number(el.getAttribute('width')) || parseFloat(styleOf(el, 'width')) || 999
+        if (w > 48 && (src || el.getAttribute('data-src'))) lost++
+        el.remove()
+      }
+      continue
+    }
+    if (el.closest('pre')) continue
+    const block = BLOCKS.has(tag) || tag === 'LI'
+    const holdsBlocks = !!el.querySelector('p,div,h1,h2,h3,h4,h5,h6,ul,ol,li,blockquote,pre,table,section,article,hr')
+    const weight = styleOf(el, 'font-weight')
+    const plainWeight = !!weight && !/^bold/.test(weight) && !(Number(weight) >= 600)
+    const inHeading = !!el.closest('h1,h2,h3,h4,h5,h6')
+    // Google Docs wraps a whole document in a bold tag that is not bold
+    if ((tag === 'B' || tag === 'STRONG') && (plainWeight || holdsBlocks || inHeading)) {
+      unwrap(el)
+      continue
+    }
+    if (!holdsBlocks && !inHeading && !['UL', 'OL', 'HR', 'BR', 'B', 'STRONG', 'TABLE', 'TBODY', 'THEAD', 'TR'].includes(tag)) {
+      if (weight && !plainWeight) wrapContents(el, 'strong')
+      if (/^(italic|oblique)/.test(styleOf(el, 'font-style')) && !['I', 'EM'].includes(tag)) wrapContents(el, 'em')
+      const bg = styleOf(el, 'background-color') || styleOf(el, 'background')
+      if (!block && tag !== 'MARK' && isHighlight(bg) && (el.textContent ?? '').length <= 160) wrapContents(el, 'mark')
+      if (/line-through/.test(styleOf(el, 'text-decoration') + styleOf(el, 'text-decoration-line')) && !['DEL', 'S'].includes(tag)) wrapContents(el, 'del')
+    }
+    el.removeAttribute('style')
+  }
+
+  // tables: rows of data become one line each; tables used for layout fall away
+  for (const table of Array.from(root.querySelectorAll('table')).reverse()) {
+    const rows = Array.from(table.querySelectorAll('tr'))
+    const data = rows.some((r) => r.children.length > 1) && !table.querySelector('h1,h2,h3,ul,ol,blockquote,pre,p + p')
+    const out: Element[] = []
+    for (const r of rows) {
+      if (!data) {
+        for (const c of Array.from(r.children)) {
+          const d = doc.createElement('div')
+          d.append(...Array.from(c.childNodes))
+          out.push(d)
+        }
+        continue
+      }
+      const p = doc.createElement('p')
+      p.textContent = Array.from(r.children).map((c) => (c.textContent ?? '').replace(/\s+/g, ' ').trim()).join('　')
+      if (p.textContent.trim()) out.push(p)
+    }
+    table.replaceWith(...out)
+  }
+
+  // blocks inside inline tags (a card that is one big link) step out of them
+  for (const el of Array.from(root.querySelectorAll('*')).reverse()) {
+    if (BLOCKS.has(el.tagName) || el.tagName === 'LI' || el.tagName === 'BR' || el.tagName === 'IMG') continue
+    if (!KEEP.has(el.tagName) || el.querySelector('p,div,h1,h2,h3,h4,h5,h6,ul,ol,blockquote,pre,section,article,hr')) unwrap(el)
+  }
+  // a mark inside the same mark says nothing new
+  for (const el of Array.from(root.querySelectorAll(INLINE_MARK))) {
+    const same = el.matches('strong,b') ? 'strong,b' : el.matches('em,i') ? 'em,i' : el.matches('del,s') ? 'del,s' : 'mark'
+    if (el.parentElement?.closest(same)) unwrap(el)
+  }
+  root.normalize()
+
+  // line breaks in the source are only spaces, and between Chinese not even that
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  while (walker.nextNode()) {
+    const t = walker.currentNode as Text
+    if (t.parentElement?.closest('pre')) continue
+    t.data = t.data.replace(/\u200b|\ufeff/g, '').replace(/[ \t]*[\r\n][ \t\r\n]*/g, (m, at: number, all: string) => {
+      const a = all[at - 1]
+      const b = all[at + m.length]
+      return a && b && HAN.test(a) && HAN.test(b) ? '' : ' '
+    }).replace(/[ \t]{2,}/g, ' ')
+  }
+
+  const md = domToMd(root)
+    // the page sets its own indents
+    .replace(/^[\u3000 ]+(?=\S)/gm, (m) => (m.includes('　') ? '' : m))
+    .trim()
+  if (!md) return null
+  const kept = lost > 0 || images.length > 0 || root.querySelector('h1,h2,h3,h4,h5,h6,ul,ol,blockquote,pre,hr,img,a[href],code,' + INLINE_MARK) || /\S　\S/.test(md)
+  if (!kept) return null
+  let out = mdToHtml(md)
+  // a few words out of a sentence go into the line where the caret is
+  const box = doc.createElement('div')
+  box.innerHTML = out
+  if (box.children.length === 1 && box.firstElementChild!.tagName === 'P' && !box.querySelector('img')) out = box.firstElementChild!.innerHTML
+  return { html: out, images, lost }
 }

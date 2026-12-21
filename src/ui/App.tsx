@@ -66,6 +66,11 @@ function Workspace() {
   const { comp, busy } = useComposition(doc.content, doc.settings, doc.id, doc.createdAt)
   const [stageRef, stageW] = useElementWidth<HTMLDivElement>()
   const s = doc.settings
+  const saveFailed = useDocs((x) => x.saveFailed)
+  const toast = useToast((x) => x.show)
+  useEffect(() => {
+    if (saveFailed) toast(t('saveFailed'))
+  }, [saveFailed]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggleAdjust = () => {
     const v = !adjust

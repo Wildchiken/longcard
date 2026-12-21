@@ -56,7 +56,8 @@ Write on the left, watch it change on the right; save sits under the preview, or
 
 <br />
 
-- Editing: pasted text splits into paragraphs; `## `, `> ` and `- ` at the start of a line become headings, quotes and lists; select a few words and press H2 to lift them out as a heading; paste or drop images.
+- Editing: text pasted from web pages, Word or chats keeps its headings, bold, highlights, lists and links; plain text splits into paragraphs; `## `, `> ` and `- ` at the start of a line become headings, quotes and lists; select a few words and press H2 to lift them out as a heading; paste or drop images, then tap one to resize, caption or replace it.
+- Documents: saved in the browser as you type; deleted ones can be restored for 30 days; back up every text, picture, template and font to one file and restore it on any device.
 - Formats: headings, bold, italic, `==highlight==`, quotes, lists, to-dos, code, rules, tables and images. A line with only `+++` starts a new card.
 - Pages: **Book** (serif, centred title, indented paragraphs), **Cover** (a block of colour with a large title, then a drop cap), **Quote** (a big quote mark and centred lines; a line starting with “——” is the speaker), **Rail** (numbers and headings in a left column, text beside them), **Steps** (each heading is a numbered node on a line down the page), **Vertical** (Chinese set in columns on ruled letter paper, read from right to left and signed with a seal; as cards, the cover is a stitched book).
 - More settings: sizes, spacing, margins, colours, fonts, the look of titles and quotes, paper, footer, page numbers.

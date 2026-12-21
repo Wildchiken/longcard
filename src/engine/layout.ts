@@ -746,12 +746,22 @@ function layoutOnce(input: LayoutInput): Page[] {
       }
       case 'image': {
         const info = input.image(b.src)
+        const share = (b.size ?? 100) / 100
+        // the line under a picture belongs to it: one box, never split
+        const small = T.body.size * 0.8 * s
+        const capSt: Styler = { font: () => fontString(T.body.font, small), color: () => T.footer.color }
+        const capRuns = b.caption ? [{ text: b.caption }] : []
+        const capLines = b.caption ? breakBalanced(capRuns, { maxWidth: w * 0.86, size: small, fontOf: capSt.font, measure }) : []
+        const capAdv = small * 1.6
+        const capGap = capLines.length ? small * 0.7 + (T.image.space ?? 0) : 0
+        const capH = capGap + capLines.length * capAdv
         const make = (maxH: number): Box => {
           const ratio = info ? info.height / info.width : 0.6
           let iw = info ? Math.min(w, Math.max(info.width, w * 0.6)) : w
+          iw *= share
           let ih = iw * ratio
-          if (ih > maxH) {
-            ih = maxH
+          if (ih > maxH - capH) {
+            ih = Math.max(1, maxH - capH)
             iw = ih / ratio
           }
           const ix = x + (w - iw) / 2
@@ -768,7 +778,8 @@ function layoutOnce(input: LayoutInput): Page[] {
           )
           if (post) ops.push({ k: 'fn', x: ix, y: 0, h: ih, fn: (ctx) => post(ctx, 0, 0, iw, ih, seed) })
           const sp = T.image.space ?? 0
-          return { h: ih, mt: paraGap * 1.3 + sp, mb: paraGap * 1.3 + sp, keep: false, quote: b.quote, ops, fit: make }
+          capLines.forEach((l, i) => ops.push(...lineOps(l, capRuns, x + w * 0.07, ih + capGap + i * capAdv, capAdv, small, capSt, 'center', w * 0.86)))
+          return { h: ih + capH, mt: paraGap * 1.3 + sp, mb: paraGap * 1.3 + sp, keep: false, quote: b.quote, ops, fit: make }
         }
         boxes.push(make(Infinity))
         break
