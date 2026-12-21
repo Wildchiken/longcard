@@ -46,6 +46,20 @@ describe('layout', () => {
     }
   })
 
+  it('never strands one line of a paragraph on a card', () => {
+    // the closing paragraph is moved down the page a line at a time
+    for (let n = 1; n < 30; n++) {
+      const md = Array.from({ length: n }, () => '短句。').join('\n\n') + '\n\n' + '末尾这一段话要占好几行，'.repeat(5)
+      for (const id of ['book', 'rail', 'steps']) {
+        const pages = run(md, { mode: 'cards', cover: false }, id)
+        const counts = pages
+          .map((p) => new Set(p.ops.flatMap((o) => (o.k === 'text' && /[末尾这一段话要占好几行]/.test(o.text) ? [o.y] : []))).size)
+          .filter(Boolean)
+        for (const c of counts) expect(c).toBeGreaterThan(1)
+      }
+    }
+  })
+
   it('starts a new card at +++', () => {
     const pages = run('一\n\n+++\n\n二\n\n+++\n\n三', { mode: 'cards', cover: false })
     expect(pages.length).toBe(3)

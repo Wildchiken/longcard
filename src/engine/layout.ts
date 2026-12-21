@@ -56,6 +56,8 @@ interface Box {
   step?: number
   /** ends the sections: starts below the rail, and the step line stops above it */
   clear?: boolean
+  /** a divider: a card break already divides, so it is dropped at the top of a card */
+  divider?: boolean
 }
 
 // "一、系统设置", "（二）", "3. ", "第四部分 " → the heading without its number,
@@ -237,8 +239,9 @@ function layoutOnce(input: LayoutInput): Page[] {
         h: adv + (i === lines.length - 1 ? opts.lastExtraH ?? 0 : 0),
         mt: i === 0 ? opts.mt : 0,
         mb: i === lines.length - 1 ? opts.mb : 0,
-        // keep the first two lines of a paragraph together (no orphans)
-        keep: !!opts.keepAll || (i === 0 && lines.length > 2),
+        // keep the first two and the last two lines of a paragraph together,
+        // so a card never starts or ends with one stray line
+        keep: !!opts.keepAll || (lines.length > 1 && (i === 0 || i === lines.length - 2)),
         quote: opts.quote,
         ops,
       })
@@ -733,6 +736,7 @@ function layoutOnce(input: LayoutInput): Page[] {
           mt: paraGap * 1.4,
           mb: paraGap * 1.4,
           keep: false,
+          divider: true,
           quote: b.quote,
           ops: [{ k: 'fn', x, y: 0, h, fn: (ctx) => paint(ctx, 0, h / 2, w) }],
         })
@@ -916,6 +920,10 @@ function layoutOnce(input: LayoutInput): Page[] {
         gap = 0
       }
       if (box.h > limit - top && box.fit) box = box.fit(limit - top)
+    }
+    if (box.divider && cards && empty) {
+      if (box.clear) stepFrom = null
+      continue
     }
     y += gap
     if (box.clear) {
