@@ -121,6 +121,27 @@ export interface Theme {
     rule: string
     space: number
   }
+  /**
+   * Sections laid out as structure, not just a styled heading. After the first
+   * section heading, text moves into a column:
+   *  - rail: the heading and a big number sit in a narrow left column
+   *  - steps: each heading is a numbered node on a line that runs down the page
+   */
+  section?: {
+    kind: 'rail' | 'steps'
+    /** rail: width of the left column. steps: room for the line and its nodes */
+    inset: number
+    /** space between that and the text */
+    gap: number
+    /** "01" in the rail, the digit inside a node */
+    number: { font: FontSpec; size: number; color: string }
+    /** the heading text in the rail (steps use headings[2]) */
+    heading: TextStyle
+    /** rail: hairline between sections. steps: the line */
+    line: string
+    /** steps: node fill and size */
+    node?: { color: string; size: number }
+  }
   /** long images shorter than width × this are padded out and centred */
   minAspect?: number
 

@@ -459,9 +459,32 @@ function build(S: StyleSpec, id: string): Theme {
       }
     : undefined
 
+  const section: Theme['section'] =
+    D.layout === 'rail'
+      ? {
+          kind: 'rail',
+          inset: 84 * U,
+          gap: 14 * U,
+          number: { font: { family: ['Fraunces', ...familyOf(S.fonts.heading)], weight: 800 }, size: 26 * U, color: C.accent },
+          heading: { font: { ...hf, weight: D.headingBold ? 800 : 400 }, size: Math.max(13, z.h2 - 4) * U, lineHeight: 1.4, color: C.heading },
+          line: hexA(C.heading, 0.16),
+        }
+      : D.layout === 'steps'
+        ? {
+            kind: 'steps',
+            inset: 24 * U,
+            gap: 12 * U,
+            number: { font: { family: ['Fraunces', ...familyOf(S.fonts.heading)], weight: 700 }, size: 12 * U, color: C.bg },
+            heading: h2,
+            line: hexA(C.accent, 0.5),
+            node: { color: C.accent, size: 24 * U },
+          }
+        : undefined
+
   return {
     id,
     family: 'minimal',
+    section,
     hero: heroBlock,
     quoteCard,
     minAspect: isQuote ? 1.78 : undefined,

@@ -45,7 +45,34 @@ interface Box {
   brk?: boolean
   /** shrink to fit a page (images) */
   fit?: (maxH: number) => Box
+  /** the column this box sits in, for quote marks that span boxes */
+  cx?: number
+  cw?: number
+  /** a rail heading: how far down its rail content reaches */
+  reach?: number
+  /** drawn only when the box is not the first on its page */
+  topRule?: Op[]
+  /** a step heading: the node's centre, from the top of the box */
+  step?: number
+  /** ends the sections: starts below the rail, and the step line stops above it */
+  clear?: boolean
+  /** a divider: a card break already divides, so it is dropped at the top of a card */
+  divider?: boolean
 }
+
+// "一、系统设置", "（二）", "3. ", "第四部分 " → the heading without its number,
+// since the rail and the nodes show the number themselves
+const SECTION_NUM = /^\s*(?:day\s*\d{1,2}\s*[·・:：\-–—]?|第?[一二三四五六七八九十]{1,3}(?:章|节|部分|步)?[、．.：:\s]|[（(](?:[一二三四五六七八九十]{1,3}|\d{1,2})[）)]|(?:step\s*)?\d{1,2}(?:[、．:：)）]|\.(?!\d))|第?\d{1,2}(?:章|节|部分|步))\s*/i
+
+export function stripSectionNumber(runs: Run[]): Run[] {
+  if (!runs.length) return runs
+  const t = runs[0].text.replace(SECTION_NUM, '')
+  if (t === runs[0].text) return runs
+  const out = [{ ...runs[0], text: t }, ...runs.slice(1)].filter((r) => r.text)
+  return out.length ? out : runs
+}
+
+const pad2 = (n: number) => (n < 10 ? '0' + n : String(n))
 
 interface Styler {
   font(run: Run): string
@@ -169,6 +196,10 @@ function layoutOnce(input: LayoutInput): Page[] {
   }
 
   const boxes: Box[] = []
+  // ── sections: after the first heading, text moves into a column ──
+  const SEC = T.section
+  let col = { x: X, w: W }
+  const inner = SEC ? { x: X + SEC.inset + SEC.gap, w: W - SEC.inset - SEC.gap } : col
   let dropCapPending = true
   let metaDone = false
   let leadPending = false
@@ -208,8 +239,9 @@ function layoutOnce(input: LayoutInput): Page[] {
         h: adv + (i === lines.length - 1 ? opts.lastExtraH ?? 0 : 0),
         mt: i === 0 ? opts.mt : 0,
         mb: i === lines.length - 1 ? opts.mb : 0,
-        // keep the first two lines of a paragraph together (no orphans)
-        keep: !!opts.keepAll || (i === 0 && lines.length > 2),
+        // keep the first two and the last two lines of a paragraph together,
+        // so a card never starts or ends with one stray line
+        keep: !!opts.keepAll || (lines.length > 1 && (i === 0 || i === lines.length - 2)),
         quote: opts.quote,
         ops,
       })
@@ -279,6 +311,88 @@ function layoutOnce(input: LayoutInput): Page[] {
   const heroBox = (title: Run[]) => {
     const blockH = cards ? RATIO_HEIGHT[settings.ratio] * 0.56 : T.hero!.height
     boxes.push({ h: blockH - pad.top, mt: 0, mb: paraGap * 1.6 + body.size, keep: true, quote: 0, ops: shift(heroOps(title, blockH, null), -pad.top) })
+  }
+
+  function sectionHeading(runs0: Run[], index: number) {
+    const S = SEC!
+    const runs = stripSectionNumber(runs0)
+    const h2 = T.headings[2]
+    if (S.kind === 'rail') {
+      // the rail: a big number with the heading under it; the text starts level with the number
+      const nf = fontString(S.number.font, S.number.size * s)
+      const nSize = S.number.size * s
+      const hs = scaled(S.heading, s)
+      const st = makeStyler(hs, { rich: false })
+      const hAdv = hs.size * hs.lineHeight
+      const bo = { maxWidth: S.inset, size: hs.size, fontOf: st.font, measure }
+      let lines = breakBalanced(runs, bo)
+      // balancing may split a Latin word ("Home / brew"); a plain break never does
+      const latin = /[A-Za-z0-9]/
+      const cut = lines.some((l, i) => {
+        const next = lines[i + 1]
+        if (!next) return false
+        const a = l.atoms[l.atoms.length - 1]?.text ?? ''
+        const b = next.atoms[0]?.text ?? ''
+        return latin.test(a.slice(-1)) && latin.test(b[0] ?? '')
+      })
+      if (cut) lines = breakLines(runs, bo)
+      const ops: Op[] = [{ k: 'text', x: X, y: nSize * 0.8, text: pad2(index), font: nf, color: S.number.color }]
+      let y = nSize * 1.05
+      for (const l of lines) {
+        ops.push(...lineOps(l, runs, X, y, hAdv, hs.size, st, 'left', S.inset))
+        y += hAdv
+      }
+      const before = h2.before * s
+      boxes.push({
+        h: 0,
+        mt: before,
+        mb: 0,
+        keep: true,
+        quote: 0,
+        ops,
+        reach: y,
+        topRule: [{ k: 'rect', x: X, y: -before / 2, w: W, h: Math.max(2, 0.6 * 3), color: S.line }],
+      })
+      return
+    }
+    // steps: the heading in the column, a numbered node on the line to its left
+    const hs = scaled(h2, s)
+    const st = makeStyler(hs, { rich: false })
+    const adv = hs.size * hs.lineHeight
+    const node = S.node!
+    const r = (node.size * Math.min(1.15, s)) / 2
+    const cy = adv / 2
+    const nf = fontString(S.number.font, S.number.size * Math.min(1.15, s))
+    const label = String(index)
+    const nw = measure.width(label, nf)
+    const start = boxes.length
+    textBlock(runs, hs, {
+      x: inner.x,
+      w: inner.w,
+      st,
+      mt: h2.before * s,
+      mb: h2.after * s,
+      keepAll: true,
+      balance: true,
+      quote: 0,
+      firstExtra: () => [
+        {
+          k: 'fn',
+          x: X + node.size / 2,
+          y: cy,
+          h: r * 2,
+          fn: (ctx) => {
+            ctx.fillStyle = node.color
+            ctx.beginPath()
+            ctx.arc(0, 0, r, 0, Math.PI * 2)
+            ctx.fill()
+          },
+        },
+        { k: 'text', x: X + node.size / 2 - nw / 2, y: cy + S.number.size * Math.min(1.15, s) * 0.36, text: label, font: nf, color: S.number.color },
+      ],
+    })
+    // the first line of the heading carries the node
+    boxes[start].step = cy
   }
 
   // ── cover ──
@@ -354,13 +468,26 @@ function layoutOnce(input: LayoutInput): Page[] {
 
   // ── cover block: colour from the top edge, title at its foot ──
   // ── blocks → boxes ──
-  for (const b of blocks) {
+  // a divider after the last section starts the closing words: they belong to
+  // no section, so they go back to the full width
+  const isSection = (b: Block) => b.type === 'heading' && b.level === 2 && b.quote === 0
+  const lastSection = SEC ? blocks.findLastIndex(isSection) : -1
+  const closing = lastSection < 0 ? -1 : blocks.findIndex((b, i) => i > lastSection && b.type === 'hr' && b.quote === 0)
+  for (const [bi, b] of blocks.entries()) {
     const qi = b.quote * T.quote.indent
-    const x = X + qi
-    const w = W - qi
+    if (bi === closing) col = { x: X, w: W }
+    if (SEC && b.type === 'heading' && b.level === 2 && b.quote === 0) col = inner
+    const x = col.x + qi
+    const w = col.w - qi
     const inQuote = b.quote > 0
+    const from = boxes.length
     switch (b.type) {
       case 'heading': {
+        if (SEC && b.level === 2 && !inQuote) {
+          const index = ++headingCount[2]
+          sectionHeading(b.runs, index)
+          break
+        }
         if (T.hero && b.level === 1 && boxes.length === 0 && !inQuote) {
           heroBox(b.runs)
           metaDone = true
@@ -609,6 +736,7 @@ function layoutOnce(input: LayoutInput): Page[] {
           mt: paraGap * 1.4,
           mb: paraGap * 1.4,
           keep: false,
+          divider: true,
           quote: b.quote,
           ops: [{ k: 'fn', x, y: 0, h, fn: (ctx) => paint(ctx, 0, h / 2, w) }],
         })
@@ -651,6 +779,11 @@ function layoutOnce(input: LayoutInput): Page[] {
       dropCapPending = false
       leadPending = false
     }
+    for (let k = from; k < boxes.length; k++) {
+      boxes[k].cx ??= col.x
+      boxes[k].cw ??= col.w
+    }
+    if (bi === closing && boxes[from]) boxes[from].clear = true
   }
 
   if (Q) {
@@ -701,13 +834,37 @@ function layoutOnce(input: LayoutInput): Page[] {
   let prevMb = 0
   let prevQuote = 0
   let empty = true
-  let spans: { start: number; end: number }[] = []
+  let spans: { start: number; end: number; x: number; w: number }[] = []
+  let railEnd = 0
+  // steps: where the line picks up again (just under the last node, or the top of a page)
+  let stepFrom: number | null = null
+  const stepLine = (a: number, b: number) => {
+    if (!SEC || SEC.kind !== 'steps' || b - a < 4) return
+    const lx = X + SEC.node!.size / 2
+    const lw = Math.max(2, 0.8 * 3)
+    const color = SEC.line
+    cur.under.push({
+      k: 'fn',
+      x: lx,
+      y: a,
+      h: b - a,
+      fn: (ctx) => {
+        ctx.strokeStyle = color
+        ctx.lineWidth = lw
+        ctx.setLineDash([6 * 3 * 0.6, 4 * 3 * 0.6])
+        ctx.beginPath()
+        ctx.moveTo(0, 0)
+        ctx.lineTo(0, b - a)
+        ctx.stroke()
+      },
+    })
+  }
 
   const closeSpans = (from: number) => {
     for (let d = spans.length; d > from; d--) {
       const sp = spans[d - 1]
-      const qx = X + (d - 1) * T.quote.indent
-      const qw = W - (d - 1) * T.quote.indent
+      const qx = sp.x + (d - 1) * T.quote.indent
+      const qw = sp.w - (d - 1) * T.quote.indent
       const h = sp.end - sp.start
       const paint = T.quote.paint
       cur.under.push({ k: 'fn', x: qx, y: sp.start, h, fn: (ctx) => paint(ctx, 0, 0, qw, h) })
@@ -716,6 +873,12 @@ function layoutOnce(input: LayoutInput): Page[] {
   }
   const newPage = () => {
     closeSpans(0)
+    y = Math.max(y, railEnd)
+    if (stepFrom !== null) {
+      stepLine(stepFrom, y)
+      stepFrom = top
+    }
+    railEnd = 0
     cur.bottom = y
     pages.push(cur)
     cur = { ops: [], under: [], bottom: top }
@@ -730,7 +893,8 @@ function layoutOnce(input: LayoutInput): Page[] {
       if (cards && !empty) newPage()
       continue
     }
-    let gap = empty ? 0 : Math.max(prevMb, box.mt)
+    // the text beside a rail starts level with its number
+    let gap = empty || (i > 0 && boxes[i - 1].reach !== undefined && box.reach === undefined) ? 0 : Math.max(prevMb, box.mt)
     // stepping into or out of a quote: give its box or marks some air
     if (!empty && (box.quote > 0) !== (prevQuote > 0)) gap += T.quote.space ?? 0
     prevQuote = box.quote
@@ -745,6 +909,7 @@ function layoutOnce(input: LayoutInput): Page[] {
           need += Math.max(pm, boxes[j].mt) + boxes[j].h
           pm = boxes[j].mb
         }
+        need = Math.max(need, gap + (box.reach ?? 0))
         if (y + need > limit && need <= limit - top) {
           newPage()
           gap = 0
@@ -756,12 +921,33 @@ function layoutOnce(input: LayoutInput): Page[] {
       }
       if (box.h > limit - top && box.fit) box = box.fit(limit - top)
     }
+    if (box.divider && cards && empty) {
+      if (box.clear) stepFrom = null
+      continue
+    }
     y += gap
+    if (box.clear) {
+      if (stepFrom !== null) stepLine(stepFrom, y - gap)
+      stepFrom = null
+      if (!empty) y = Math.max(y, railEnd + box.mt)
+    }
+    // a new rail section never starts beside the last one's rail
+    if (box.reach !== undefined) {
+      if (!empty) y = Math.max(y, railEnd + box.mt)
+      railEnd = y + box.reach
+    }
+    if (box.step !== undefined) {
+      const ny = y + box.step
+      const r = SEC!.node!.size / 2 + 8
+      if (stepFrom !== null) stepLine(stepFrom, ny - r)
+      stepFrom = ny + r
+    }
+    if (box.topRule && !empty) cur.under.push(...shift(box.topRule, y))
     // quote spans
     if (box.quote < spans.length) closeSpans(box.quote)
     for (let d = 0; d < box.quote; d++) {
       if (spans[d]) spans[d].end = y + box.h
-      else spans[d] = { start: y, end: y + box.h }
+      else spans[d] = { start: y, end: y + box.h, x: box.cx ?? X, w: box.cw ?? W }
     }
     cur.ops.push(...shift(box.ops, y))
     y += box.h
@@ -769,6 +955,8 @@ function layoutOnce(input: LayoutInput): Page[] {
     empty = false
   }
   closeSpans(0)
+  y = Math.max(y, railEnd)
+  if (stepFrom !== null) stepLine(stepFrom, y - body.size)
   cur.bottom = y
   if (!empty || pages.length === 0) pages.push(cur)
 
