@@ -67,6 +67,13 @@ describe('breakLines', () => {
     expect(end.width).toBeLessThan(32)
   })
 
+  it('fills a line that starts with a quote mark like any other', () => {
+    // the mark's blank half hangs out on the left, so the letters must still reach the right edge
+    const [, l] = breakLines([{ text: '一二三四五六七八九十甲「乙丙丁戊己庚辛壬癸子丑寅卯辰」' }], opt(113, { justify: true }))
+    expect(l.atoms[0].text).toBe('「')
+    expect(l.atoms.at(-1)!.x + l.atoms.at(-1)!.w).toBeCloseTo(113)
+  })
+
   it('leaves a line ragged rather than spreading its letters far apart', () => {
     const lines = breakLines([{ text: '一二三四五六七八' }], opt(38, { justify: true }))
     expect(lines[0].width).toBe(30)

@@ -29,113 +29,114 @@ const c = (zh: string, en: string, bg: string, text: string, heading: string, ac
   colors: { bg, text, heading, accent, muted },
 })
 
-// Six kinds of page. Each is a different structure, not a different colour;
-// colour variations live inside a style as palettes.
+// Six kinds of page. Each is modelled on something printed and keeps its own
+// structure on every page, headings or not; colours live inside a style as palettes.
 export const PRESETS: Preset[] = [
-  // A printed book: serif on warm paper, centred title with an ornament,
-  // indented paragraphs, centred section heads and “— 完 —” at the end.
+  // A bound book: the fold and the page edges, a running head with the folio in
+  // the outer corner, left and right pages in turn, chapters opening low on the
+  // page, paragraphs indented and set solid.
   p(
     'book',
     '书页',
     'Book',
     {
       fonts: { heading: 'serif', body: 'serif' },
-      size: { title: 25, h2: 17, body: 16, line: 2.05, para: 9, padX: 28, padY: 60, titleGap: 30 },
+      size: { title: 28, h2: 17, body: 16, line: 1.95, para: 0, padX: 34, padY: 58, titleGap: 40 },
       detail: {
-        layout: 'article', titleAlign: 'center', titleDeco: 'ornament', h2: 'center', quote: 'plain', hr: 'stars', list: 'cn',
-        mark: 'under', paper: 'fibre', indent: true, meta: true, endMark: 'fin', cover: 'center', footer: 'center', number: 'dash',
+        layout: 'article', masthead: 'running', titleAlign: 'left', titleDeco: 'sunk', h2: 'center', quote: 'plain', hr: 'stars', list: 'cn',
+        mark: 'under', indent: true, meta: true, footer: 'center', number: 'plain',
       },
     },
     [
-      c('米黄', 'Ivory', '#F4EEE2', '#2D2822', '#1D1915', '#8C3A2B', '#9A8F80'),
-      c('宣纸', 'Rice', '#FAF8F3', '#2B2A27', '#171614', '#A13A2A', '#9B968C'),
-      c('青灰', 'Celadon', '#E8ECE7', '#29302C', '#161D19', '#3F6B5C', '#86908A'),
-      c('夜读', 'Night', '#17191D', '#C8C2B6', '#ECE6D9', '#D2A35C', '#77746D'),
+      c('本白', 'Paper', '#F8F6F0', '#262523', '#141312', '#7A2E22', '#918C82'),
+      c('米黄', 'Ivory', '#F1E9D6', '#2D2820', '#1D1914', '#8C3A2B', '#968A74'),
+      c('青灰', 'Celadon', '#E6EBE6', '#28302C', '#151D19', '#33604F', '#7F8B84'),
+      c('夜读', 'Night', '#1B1C1E', '#C6C1B6', '#EDE8DC', '#D2A35C', '#7D7A73'),
     ],
   ),
-  // A cover: a block of colour fills the top of the page with a very large
-  // title at its foot; the article starts below with a drop cap.
+  // A poster: one strong ink, the title as large as the sheet allows, each line
+  // filled to the margins. The text pages carry a strip of the same ink.
   p(
     'cover',
-    '封面',
-    'Cover',
+    '海报',
+    'Poster',
     {
-      fonts: { heading: 'serif', body: 'serif' },
-      size: { title: 52, h2: 19, body: 16, line: 1.95, para: 13, padX: 28, padY: 44, titleGap: 20 },
+      fonts: { heading: 'sans', body: 'sans' },
+      size: { title: 58, h2: 22, body: 16, line: 1.85, para: 13, padX: 26, padY: 44, titleGap: 20 },
       detail: {
-        layout: 'cover', titleAlign: 'left', titleDeco: 'none', h2: 'accent', quote: 'bar', hr: 'short', list: 'dot',
-        mark: 'under', dropCap: true, endMark: 'square', cover: 'bottom', footer: 'split', number: 'slash',
+        layout: 'cover', masthead: 'band', titleAlign: 'left', titleDeco: 'none', h2: 'accent', quote: 'bar', hr: 'line', list: 'square',
+        mark: 'invert', lead: true, footer: 'split', number: 'slash',
       },
     },
     [
-      // accent is the block colour
-      c('松绿', 'Pine', '#F8F6F1', '#2A2B28', '#1B1D1A', '#2E4A3B', '#8E8B82'),
-      c('藏青', 'Navy', '#F6F5F2', '#25272C', '#141823', '#1F3557', '#898B91'),
-      c('砖红', 'Brick', '#F8F4EF', '#2C2622', '#1C1612', '#A23B2A', '#968B82'),
-      c('墨黑', 'Ink', '#F7F7F5', '#262626', '#111111', '#1A1A1A', '#8C8C8A'),
+      // accent is the ink of the sheet, the paper shows through as the title
+      c('朱红', 'Vermilion', '#F7F3EA', '#231F1C', '#16120F', '#E03A1E', '#8F877C'),
+      c('群青', 'Ultramarine', '#F4F2EC', '#1F2230', '#12141F', '#2440C4', '#878897'),
+      c('墨绿', 'Bottle', '#F3EFDF', '#20261F', '#121711', '#0F5A41', '#86897A'),
+      c('墨黑', 'Ink', '#F5D547', '#1B1A16', '#0E0D0B', '#121210', '#7A6B24'),
     ],
   ),
-  // A quote card: a big quote mark, a few centred lines and the source at the
-  // foot. Made for excerpts and sayings; a line starting with “——” is the speaker.
+  // A quote card: solid colour, two heavy corner brackets, and the words set as
+  // large as there are few of them. “——” starts the speaker's line.
   p(
     'quote',
     '引文',
     'Quote',
     {
       fonts: { heading: 'serif', body: 'serif' },
-      size: { title: 24, h2: 18, body: 24, line: 1.85, para: 10, padX: 44, padY: 80, titleGap: 20 },
+      size: { title: 24, h2: 29, body: 24, line: 1.62, para: 12, padX: 34, padY: 60, titleGap: 20 },
       detail: {
-        layout: 'quote', titleAlign: 'center', titleDeco: 'none', h2: 'center', quote: 'plain', hr: 'short', list: 'dot',
-        mark: 'under', cover: 'center', footer: 'center', number: 'plain',
+        layout: 'quote', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'line', list: 'dash',
+        mark: 'under', footer: 'center', number: 'plain',
       },
     },
     [
-      c('素白', 'Paper', '#FAF8F4', '#1F1D1A', '#1F1D1A', '#C5A46A', '#9A958C'),
-      c('米黄', 'Ivory', '#F3ECDD', '#2A251E', '#2A251E', '#A6452E', '#968B79'),
-      c('青灰', 'Slate', '#E9ECEB', '#222827', '#222827', '#4E7268', '#87918E'),
-      c('夜', 'Night', '#16181B', '#E6E1D6', '#E6E1D6', '#C9A86A', '#7C7A74'),
+      c('姜黄', 'Mustard', '#F2BE2E', '#1C1810', '#1C1810', '#1C1810', '#6E550C'),
+      c('湖蓝', 'Lake', '#BFD6E2', '#13212B', '#13212B', '#17455F', '#54707F'),
+      c('胭脂', 'Rouge', '#C23A35', '#FFF3E6', '#FFF3E6', '#FFF3E6', '#F6BDAE'),
+      c('夜', 'Night', '#17181A', '#EFE9DC', '#EFE9DC', '#F2BE2E', '#8B867B'),
     ],
   ),
-  // Sections in a left rail: a big number and the heading on the left, the
-  // text in a column beside it. For guides, notes and anything with parts.
+  // A magazine grid: heavy rules, numbers, author and date hanging in a narrow
+  // left column, and all the text in the column beside it.
   p(
     'rail',
     '边栏',
     'Rail',
     {
       fonts: { heading: 'sans', body: 'serif' },
-      size: { title: 30, h2: 18, body: 15, line: 1.9, para: 10, padX: 22, padY: 40, titleGap: 18 },
+      size: { title: 36, h2: 20, body: 15.5, line: 1.85, para: 11, padX: 22, padY: 40, titleGap: 18 },
       detail: {
-        layout: 'rail', masthead: 'line', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'marks', hr: 'line', list: 'dash',
-        mark: 'under', lead: true, endMark: 'square', cover: 'top', footer: 'split', number: 'slash',
+        layout: 'rail', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'line', list: 'dash',
+        mark: 'band', lead: true, endMark: 'square', cover: 'top', footer: 'split', number: 'slash',
       },
     },
     [
-      c('朱红', 'Vermilion', '#FBFAF7', '#262626', '#111111', '#D33A26', '#8A8A8A'),
-      c('普蓝', 'Prussian', '#F7F6F2', '#24262B', '#121722', '#1F4E8C', '#8A8C91'),
-      c('墨绿', 'Ink green', '#F4F3EE', '#262B28', '#141815', '#2F5D4C', '#888C88'),
-      c('夜', 'Night', '#161616', '#D6D2C9', '#F3EFE6', '#FF6B4A', '#807C74'),
+      c('黑白', 'Mono', '#FFFFFF', '#1E1E1E', '#0A0A0A', '#0A0A0A', '#7C7C7C'),
+      c('普蓝', 'Prussian', '#EEF1F3', '#1E252D', '#0E1720', '#1D4F91', '#76808A'),
+      c('柿红', 'Persimmon', '#F6F1EA', '#26211D', '#14100D', '#D9481C', '#8C8278'),
+      c('夜', 'Night', '#131313', '#D3D0CA', '#F6F3EC', '#F6F3EC', '#807D77'),
     ],
   ),
-  // Sections as steps: each heading is a numbered node on a line that runs
-  // down the page. For how-tos, checklists, itineraries and reviews.
+  // A manual: each section is a band across the page, or a card of its own, under
+  // a very large number. The first card lists the steps to come.
   p(
     'steps',
     '步骤',
     'Steps',
     {
       fonts: { heading: 'sans', body: 'sans' },
-      size: { title: 26, h2: 18, body: 15, line: 1.85, para: 10, padX: 26, padY: 48, titleGap: 20 },
+      size: { title: 34, h2: 23, body: 16, line: 1.8, para: 11, padX: 26, padY: 48, titleGap: 22 },
       detail: {
         layout: 'steps', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'short', list: 'dot',
-        mark: 'band', meta: true, justify: false, footer: 'split', number: 'slash', cover: 'center',
+        mark: 'band', meta: true, justify: false, footer: 'split', number: 'slash', cover: 'top',
       },
     },
     [
-      c('松绿', 'Pine', '#F6F4EE', '#262A27', '#161A17', '#2F6F5E', '#8A8E89'),
-      c('橙', 'Orange', '#FFFFFF', '#2B2B2B', '#111111', '#E8590C', '#8E8E8E'),
-      c('靛蓝', 'Indigo', '#F4F5F8', '#25283A', '#141726', '#4453C9', '#8A8DA0'),
-      c('夜', 'Night', '#141615', '#CFD4CF', '#F0F3EF', '#5FB79A', '#7A807C'),
+      c('松绿', 'Pine', '#F3F5EE', '#1F2723', '#0F1713', '#1C7A57', '#7E8A83'),
+      c('橙', 'Orange', '#FBF6EF', '#29231D', '#17110B', '#EE5A0A', '#918678'),
+      c('靛蓝', 'Indigo', '#F1F3FA', '#20243A', '#10132A', '#3F4FD6', '#80859E'),
+      c('夜', 'Night', '#141816', '#CBD2CD', '#F0F4F0', '#58C79B', '#7A837E'),
     ],
   ),
   // Vertical columns on ruled letter paper, read from right to left, signed

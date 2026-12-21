@@ -117,23 +117,41 @@ function pageLabel(theme: Theme, i: number, total: number) {
   }
 }
 
+/** Cut a line to a width, with an ellipsis. */
+export function shorten(ctx: CanvasRenderingContext2D, text: string, font: string, w: number) {
+  ctx.font = font
+  if (ctx.measureText(text).width <= w) return text
+  let t = Array.from(text)
+  while (t.length > 1 && ctx.measureText(t.join('') + '…').width > w) t = t.slice(0, -1)
+  return t.join('') + '…'
+}
+
 function paintFooter(ctx: CanvasRenderingContext2D, theme: Theme, info: PageInfo) {
   const { page, mode } = info
-  if (page.cover) return
-  const pad = mode === 'cards' ? theme.cardPadding : theme.padding
   const f = theme.footer
+  if (page.cover || (f.hidden && mode === 'cards')) return
+  const pad = mode === 'cards' ? theme.cardPadding : theme.padding
   const x0 = pad.x
   const x1 = page.width - pad.x
   const base = page.height - pad.bottom * 0.42
   // a single card needs no "1"
-  const numbered = mode === 'cards' && info.pageNumbers && page.numTotal > 1
-  const left = info.showSignature && !f.hideMeta ? info.signature : ''
+  const numbered = mode === 'cards' && info.pageNumbers && page.numTotal > 1 && !page.bare
+  const left = f.running && mode === 'cards' ? shorten(ctx, info.title || info.signature, fontString(f.font, f.size), (x1 - x0) * 0.7) : info.showSignature && !f.hideMeta ? info.signature : ''
   const right = numbered ? pageLabel(theme, page.num, page.numTotal) : f.hideMeta ? '' : info.date
   if (!left && !right) return
   ctx.save()
   ctx.font = fontString(f.font, f.size)
   ctx.fillStyle = f.color
   ctx.textBaseline = 'alphabetic'
+  if (f.running && mode === 'cards') {
+    // on the page's grid: the number in the rail, the title over the text
+    ctx.fillText(left, x0 + (theme.section?.inset ?? 0) + (theme.section?.gap ?? 0), base)
+    ctx.fillStyle = theme.ink
+    ctx.font = fontString({ ...f.font, weight: 700 }, f.size)
+    if (numbered) ctx.fillText(right, x0, base)
+    ctx.restore()
+    return
+  }
   if (f.rule) {
     ctx.fillStyle = f.rule
     ctx.fillRect(x0, base - f.size * 1.7, x1 - x0, 2)

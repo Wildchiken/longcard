@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { docTitle } from '../engine/parse'
 import { DEFAULT_SETTINGS, type DocSettings } from '../engine/types'
+import { moveOn } from '../style/legacy'
 import { presetById } from '../style/presets'
 import { sanitizeSpec } from '../style/spec'
 import { imageIds } from './imageids'
@@ -56,7 +57,7 @@ function migrate(doc: Doc): Doc {
     const colors = gone[1] === undefined ? p.spec.colors : p.palettes[gone[1]].colors
     return { ...doc, settings: { ...DEFAULT_SETTINGS, ...s, styleId: p.id, style: { ...p.spec, colors }, fontScale: 1 } }
   }
-  if (spec) return { ...doc, settings: { ...DEFAULT_SETTINGS, ...s, style: spec, fontScale: 1 } }
+  if (spec) return { ...doc, settings: { ...DEFAULT_SETTINGS, ...s, style: moveOn(s.styleId, spec), fontScale: 1 } }
   const p = presetById(OLD_THEMES[s.themeId ?? ''] ?? '') ?? presetById(DEFAULT_SETTINGS.styleId)!
   const { themeId: _drop, ...rest } = s
   void _drop

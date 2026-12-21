@@ -18,12 +18,12 @@ export const FONT_CHOICES: { key: FontKey; zh: string; en: string; family: strin
 ]
 
 export const DETAIL_OPTIONS = {
-  /** the kind of page: an article, a cover block on top, a centred quote card,
-   *  sections with a left rail, sections as steps on a line, or vertical columns */
+  /** the kind of page: an article, a poster on top, a quote between
+   *  brackets, text beside a rail, sections as numbered bands, or vertical columns */
   layout: ['article', 'cover', 'quote', 'rail', 'steps', 'vertical'],
   titleAlign: ['left', 'center'],
-  titleDeco: ['none', 'rule', 'underline', 'bar', 'box', 'tape', 'stamp', 'ornament', 'hero'],
-  masthead: ['none', 'line', 'band'],
+  titleDeco: ['none', 'rule', 'underline', 'bar', 'box', 'tape', 'stamp', 'ornament', 'hero', 'sunk'],
+  masthead: ['none', 'line', 'band', 'running'],
   endMark: ['none', 'square', 'fin'],
   h2: ['plain', 'center', 'accent', 'bar', 'rule', 'label', 'number', 'underline', 'squiggle'],
   quote: ['bar', 'block', 'marks', 'corner', 'plain', 'note', 'frame'],

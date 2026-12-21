@@ -1,0 +1,236 @@
+import type { FontSpec, TextStyle, Theme } from '../../themes/types'
+import { fontString } from '../fonts'
+import { breakBalanced, breakLines, type Line } from '../linebreak'
+import { PAGE_WIDTH, RATIO_HEIGHT, type Block, type DocSettings, type ImageInfo, type Measurer, type Op, type Run } from '../types'
+
+// What every part of a page is made with: the measures of this page, and the
+// way a line of text becomes drawing instructions.
+
+export interface LayoutInput {
+  blocks: Block[]
+  theme: Theme
+  settings: DocSettings
+  measure: Measurer
+  image: (src: string) => ImageInfo | undefined
+  /** formatted date for the line under the title */
+  date?: string
+}
+
+/** CSS pixels on a 360 px phone → page units */
+export const U = PAGE_WIDTH / 360
+
+/** One piece of the page that is never split, stacked from top to bottom. */
+export interface Box {
+  h: number
+  mt: number
+  mb: number
+  /** stays on the same card as the next box */
+  keep: boolean
+  quote: number
+  ops: Op[]
+  brk?: boolean
+  /** the first box of a block: its place in the text */
+  at?: string
+  /** shrink to fit a page (images) */
+  fit?: (maxH: number) => Box
+  /** the column this box sits in, for quote marks that span boxes */
+  cx?: number
+  cw?: number
+  /** something in the rail beside the text: how far down it reaches */
+  reach?: number
+  /** drawn only when the box is not the first on its page */
+  topRule?: Op[]
+  /** starts a band of its own: which one, from 1 */
+  band?: number
+  /** ends the sections: below the rail, and on plain paper again */
+  clear?: boolean
+  /** a divider: a card break already divides, so it is dropped at the top of a card */
+  divider?: boolean
+}
+
+export interface Styler {
+  font(run: Run): string
+  color(run: Run): string
+}
+
+export const HAN = /[\u3400-\u9fff]/
+export const pad2 = (n: number) => (n < 10 ? '0' + n : String(n))
+export const textOf = (runs: Run[]) => runs.map((r) => r.text).join('')
+export const scaled = (t: TextStyle, s: number): TextStyle => ({ ...t, size: t.size * s })
+export const shift = (ops: Op[], dy: number): Op[] => ops.map((o) => ({ ...o, y: o.y + dy }))
+
+/** Vertical position of the baseline inside a line box. */
+export const baselineIn = (top: number, adv: number, size: number) => top + adv / 2 + size * 0.36
+
+/** "约 3 分钟" for Chinese text, "3 min read" otherwise. */
+export function readingTime(blocks: Block[]) {
+  const text = blocks.map((b) => ('runs' in b ? textOf(b.runs) : b.type === 'code' ? b.text : '')).join('')
+  const cjk = (text.match(/[\u3400-\u9fff]/g) ?? []).length
+  const words = text.replace(/[\u3400-\u9fff]/g, ' ').split(/\s+/).filter((w) => /\w/.test(w)).length
+  const min = Math.max(1, Math.round(cjk / 400 + words / 220))
+  return cjk > words ? `约 ${min} 分钟` : `${min} min read`
+}
+
+// "一、系统设置", "（二）", "3. ", "第四部分 " → the heading without its number,
+// for pages that show the number themselves
+const SECTION_NUM = /^\s*(?:day\s*\d{1,2}\s*[·・:：\-–—]?|第?[一二三四五六七八九十]{1,3}(?:章|节|部分|步)?[、．.：:\s]|[（(](?:[一二三四五六七八九十]{1,3}|\d{1,2})[）)]|(?:step\s*)?\d{1,2}(?:[、．:：)）]|\.(?!\d))|第?\d{1,2}(?:章|节|部分|步))\s*/i
+
+export function stripSectionNumber(runs: Run[]): Run[] {
+  if (!runs.length) return runs
+  const t = runs[0].text.replace(SECTION_NUM, '')
+  if (t === runs[0].text) return runs
+  const out = [{ ...runs[0], text: t }, ...runs.slice(1)].filter((r) => r.text)
+  return out.length ? out : runs
+}
+
+export const isSection = (b: Block) => b.type === 'heading' && b.level === 2 && b.quote === 0
+
+export interface TextOptions {
+  x: number
+  w: number
+  st: Styler
+  mt: number
+  mb: number
+  keepAll?: boolean
+  indent?: (n: number) => number
+  quote: number
+  firstExtra?: (lines: Line[], adv: number, perLine: Op[][]) => Op[]
+  lastExtraH?: number
+  balance?: boolean
+}
+
+export type Kit = ReturnType<typeof makeKit>
+
+export function makeKit(input: LayoutInput) {
+  const { theme: T, settings, measure } = input
+  const cards = settings.mode === 'cards'
+  const pad = cards ? T.cardPadding : T.padding
+
+  const styler = (base: TextStyle, opts: { rich: boolean; font?: FontSpec; color?: string }): Styler => {
+    const baseFont = opts.font ?? base.font
+    return {
+      font(run) {
+        if (run.code) return fontString(T.code.font, base.size * 0.86)
+        let f: FontSpec = baseFont
+        if (opts.rich && run.bold) f = { ...T.bold.font, italic: f.italic || run.italic }
+        else if (run.italic) f = opts.rich ? T.italic.font : { ...f, italic: true }
+        else if (run.bold) f = { ...f, weight: Math.max(f.weight, 700) }
+        return fontString(f, base.size)
+      },
+      color(run) {
+        if (run.mark && T.mark.kind === 'invert') return T.mark.text ?? '#fff'
+        if (run.code) return T.code.color
+        if (run.link) return T.link.color
+        if (opts.rich && run.bold && T.bold.color) return T.bold.color
+        if (opts.rich && run.italic && T.italic.color) return T.italic.color
+        return opts.color ?? base.color
+      },
+    }
+  }
+
+  const lineOps = (
+    line: Line,
+    runs: Run[],
+    x0: number,
+    top: number,
+    adv: number,
+    size: number,
+    st: Styler,
+    align: 'left' | 'center' | 'right' = 'left',
+    maxW = 0,
+  ): Op[] => {
+    const ops: Op[] = []
+    const under: Op[] = []
+    const off = align === 'center' ? (maxW - line.width) / 2 : align === 'right' ? maxW - line.width : 0
+    const base = baselineIn(top, adv, size)
+    let markRun = -1
+    let markPad = 0
+    for (const a of line.atoms) {
+      const run = runs[a.run]
+      const ax = x0 + off + a.x
+      if (run.code) {
+        markRun = -1
+        under.push({ k: 'rect', x: ax - size * 0.12, y: base - size * 0.8, w: a.w + size * 0.24, h: size * 1.06, color: T.code.inlineBg, r: size * 0.16 })
+      }
+      if (run.mark) {
+        // one continuous mark per run on this line, even across justified gaps
+        const prev = under[under.length - 1]
+        if (prev && prev.k === 'rect' && markRun === a.run) {
+          prev.w = ax + a.w + markPad - prev.x
+        } else {
+          const m = T.mark
+          markRun = a.run
+          const mark = (pad: number, up: number, h: number, r = 0) => {
+            markPad = pad
+            under.push({ k: 'rect', x: ax - pad, y: base - size * up, w: a.w + pad * 2, h, color: m.color, r })
+          }
+          if (m.kind === 'band') mark(2, 0.42, size * 0.52)
+          else if (m.kind === 'under') mark(0, -0.1, Math.max(3, size * 0.16))
+          else if (m.kind === 'box') mark(size * 0.15, 0.9, size * 1.2, size * 0.1)
+          else mark(size * 0.1, 0.92, size * 1.18)
+        }
+      } else markRun = -1
+      const color = st.color(run)
+      ops.push({ k: 'text', x: ax, y: base, text: a.text, font: st.font(run), color })
+      if (run.strike) ops.push({ k: 'rect', x: ax, y: base - size * 0.32, w: a.w, h: Math.max(2, size * 0.06), color })
+      if (run.link) ops.push({ k: 'rect', x: ax, y: base + size * 0.14, w: a.w, h: Math.max(2, size * 0.05), color })
+    }
+    return [...under, ...ops]
+  }
+
+  /** A stretch of text as one box per line. */
+  const textBoxes = (runs: Run[], style: TextStyle, o: TextOptions): Box[] => {
+    const adv = style.size * style.lineHeight
+    const lines = (o.balance ? breakBalanced : breakLines)(runs, {
+      maxWidth: o.w,
+      justify: style.justify,
+      size: style.size,
+      fontOf: o.st.font,
+      measure,
+      indent: o.indent,
+    })
+    const perLine = lines.map((line) => lineOps(line, runs, o.x, 0, adv, style.size, o.st, style.align, o.w))
+    const end = lines.length - 1
+    return perLine.map((ops, i) => {
+      if (i === 0 && o.firstExtra) ops.unshift(...o.firstExtra(lines, adv, perLine))
+      return {
+        h: adv + (i === end ? o.lastExtraH ?? 0 : 0),
+        mt: i === 0 ? o.mt : 0,
+        mb: i === end ? o.mb : 0,
+        // keep the first two and the last two lines of a paragraph together,
+        // so a card never starts or ends with one stray line
+        keep: !!o.keepAll || (end > 0 && (i === 0 || i === end - 1)),
+        quote: o.quote,
+        ops,
+      }
+    })
+  }
+
+  /** Text at a fixed place, for covers and side notes. */
+  const place = (runs: Run[], style: TextStyle, x: number, y: number, w: number, o: { balance?: boolean; rich?: boolean } = {}) => {
+    const st = styler(style, { rich: !!o.rich })
+    const adv = style.size * style.lineHeight
+    const lines = (o.balance ? breakBalanced : breakLines)(runs, { maxWidth: w, size: style.size, fontOf: st.font, measure })
+    const ops = lines.flatMap((l, i) => lineOps(l, runs, x, y + i * adv, adv, style.size, st, style.align, w))
+    return { ops, h: lines.length * adv, lines: lines.length }
+  }
+
+  return {
+    input,
+    T,
+    settings,
+    measure,
+    s: settings.fontScale,
+    cards,
+    pad,
+    X: pad.x,
+    W: PAGE_WIDTH - pad.x * 2,
+    pageH: RATIO_HEIGHT[settings.ratio],
+    name: settings.showSignature ? settings.signature.trim() : '',
+    date: settings.showDate ? input.date ?? '' : '',
+    styler,
+    lineOps,
+    textBoxes,
+    place,
+  }
+}

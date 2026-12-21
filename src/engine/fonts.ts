@@ -27,7 +27,10 @@ export function themeFonts(t: Theme): FontSpec[] {
   if (t.quote.font) list.push(t.quote.font)
   if (t.list.font) list.push(t.list.font)
   if (t.dropCap) list.push(t.dropCap.font)
-  if (t.quoteCard) list.push(t.quoteCard.mark.font)
+  if (t.section) list.push(t.section.number.font)
+  if (t.section?.meta) list.push(t.section.meta.font)
+  if (t.hero) list.push(t.hero.meta.font)
+  if (t.quoteCard) list.push(t.quoteCard.source.font)
   const seen = new Set<string>()
   // load every family of a list on its own: Latin face and Chinese fallback
   const flat = list.flatMap((f) => (Array.isArray(f.family) ? f.family.map((family) => ({ ...f, family })) : [f]))

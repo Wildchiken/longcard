@@ -288,27 +288,20 @@ function breakRaw(runs: Run[], opt: BreakOptions, fit: number | ((line: number) 
 function place(atoms: Atom[], fullWidth: number, last: boolean, max: number, indent: number, opt: BreakOptions): Line {
   // measure to the ink: a closing mark's blank half does not count
   const width = fullWidth - (last ? 0 : hang(atoms[atoms.length - 1], opt))
+  // an opening bracket or quote at the start of a line keeps only its ink:
+  // its blank half would make the line look indented
+  const head = atoms[0]
+  const cut = head && OPENERS.has(head.text) && head.w > opt.size * 0.8 ? head.w * 0.5 : 0
   let extra = 0
   if (opt.justify && !last && atoms.length > 1) {
-    const slack = max - width
+    const slack = max - width + cut
     const gaps = atoms.length - 1
     const per = slack / gaps
     // past this the letters look scattered: leave the line ragged instead
     if (slack > 0 && per < opt.size * (opt.stretch ?? 0.12)) extra = per
   }
   const placed: PlacedAtom[] = []
-  let x = indent
-  // an opening bracket or quote at the start of a line keeps only its ink:
-  // its blank half would make the line look indented
-  const head = atoms[0]
-  if (head && OPENERS.has(head.text) && head.w > opt.size * 0.8) {
-    const cut = head.w * 0.5
-    x -= cut
-    if (extra === 0 && opt.justify && !last && atoms.length > 1 && max - width + cut > 0) {
-      const per = (max - width + cut) / (atoms.length - 1)
-      if (per < opt.size * (opt.stretch ?? 0.12)) extra = per
-    }
-  }
+  let x = indent - cut
   atoms.forEach((a, k) => {
     if (k > 0) x += a.gap + extra
     const prev = placed[placed.length - 1]
@@ -419,15 +412,16 @@ export function breakBalanced(runs: Run[], opt: BreakOptions): Line[] {
   const n = lines.length
   if (n < 2 || lines.some((l, i) => l.last && i < n - 1)) return lines
   if (n > TITLE_LINES) return breakEven(runs, opt, lines)
-  const way = breakTitle(runs, opt, n)
+  const way = titleInLines(runs, opt, n)
   if (way && !way.bad) return way.lines
   // one more line is a fair price for not splitting a word
-  const longer = breakTitle(runs, opt, n + 1)
+  const longer = titleInLines(runs, opt, n + 1)
   if (longer && !longer.bad) return longer.lines
   return way?.lines ?? breakEven(runs, opt, lines)
 }
 
-function breakTitle(runs: Run[], opt: BreakOptions, n: number): { lines: Line[]; bad: boolean } | null {
+/** The best way to set a title in exactly `n` lines, or null if there is none. */
+export function titleInLines(runs: Run[], opt: BreakOptions, n: number): { lines: Line[]; bad: boolean } | null {
   const total = runs.reduce((s, r) => s + r.text.length, 0)
   const stops = [{ at: 0, cost: 0 }, ...titleBreaks(runs, opt), { at: total, cost: 0 }]
   const end = stops.length - 1
@@ -440,6 +434,9 @@ function breakTitle(runs: Run[], opt: BreakOptions, n: number): { lines: Line[];
   for (let i = 0; i < end; i++) {
     if (best.every((row) => row[i].cost === Infinity)) continue
     const rest = splitRuns(runs, stops[i].at)[1]
+    // a piece counts its runs from its own start: give each atom back its run in the title
+    let gone = 0
+    for (let pos = 0; gone < runs.length && (pos += runs[gone].text.length) <= stops[i].at; ) gone++
     for (let j = i + 1; j <= end; j++) {
       const [piece] = splitRuns(rest, stops[j].at - stops[i].at)
       const set = breakRaw(piece, opt, opt.maxWidth)
@@ -448,7 +445,7 @@ function breakTitle(runs: Run[], opt: BreakOptions, n: number): { lines: Line[];
       const cost = off * off + stops[j].cost
       for (let k = 0; k < n; k++) {
         const c = best[k][i].cost + cost
-        if (c < best[k + 1][j].cost - 1e-9) best[k + 1][j] = { cost: c, from: i, line: set[0] }
+        if (c < best[k + 1][j].cost - 1e-9) best[k + 1][j] = { cost: c, from: i, line: { ...set[0], atoms: set[0].atoms.map((a) => ({ ...a, run: a.run + gone })) } }
       }
     }
   }

@@ -28,7 +28,7 @@ export default defineConfig({
         description: '把文字排成长图和卡片 · Turn writing into long images and cards',
         lang: 'zh-CN',
         theme_color: '#1B1A17',
-        background_color: '#F4F1EA',
+        background_color: '#F3F3F1',
         display: 'standalone',
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },

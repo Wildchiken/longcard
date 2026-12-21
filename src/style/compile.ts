@@ -1,4 +1,5 @@
 import { fontString } from '../engine/fonts'
+import { shorten } from '../engine/paint'
 import { dotGrid, fibres, grain, hexA, rng, squiggle, tape } from '../themes/kit'
 import type { FontSpec, HeadingStyle, Theme } from '../themes/types'
 import { FONT_CHOICES, UNIT as U, type FontKey, type StyleSpec } from './spec'
@@ -19,6 +20,12 @@ function luminance(hex: string) {
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 }
 export const isDark = (hex: string) => luminance(hex) < 0.25
+
+/** `t` of the way from one colour to another, solid */
+function mix(a: string, b: string, t: number) {
+  const at = (s: string, i: number) => parseInt(s.slice(i, i + 2), 16)
+  return '#' + [1, 3, 5].map((i) => Math.round(at(a, i) * (1 - t) + at(b, i) * t).toString(16).padStart(2, '0')).join('')
+}
 
 const CN_NUM = '一二三四五六七八九十'
 const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
@@ -51,10 +58,13 @@ function build(S: StyleSpec, id: string): Theme {
   // ── title (first heading of a long image) ──
   const hero = D.titleDeco === 'hero'
   const titleColor = D.titleDeco === 'stamp' || hero ? C.bg : C.heading
+  // three kinds of page set their title and headings by their own rules
+  const isRail = D.layout === 'rail'
+  const isBands = D.layout === 'steps'
   const h1: HeadingStyle = {
     font: { ...hf, weight: D.headingBold ? 900 : 400 },
     size: z.title * U,
-    lineHeight: 1.32,
+    lineHeight: 1.26,
     color: titleColor,
     align: D.titleAlign,
     before: hero ? 14 * U : 6 * U,
@@ -129,7 +139,7 @@ function build(S: StyleSpec, id: string): Theme {
     size: z.h2 * U,
     lineHeight: 1.45,
     color: D.h2 === 'accent' ? C.accent : D.h2 === 'label' ? C.bg : C.heading,
-    align: D.h2 === 'center' || D.layout === 'quote' ? 'center' : 'left',
+    align: D.h2 === 'center' ? 'center' : 'left',
     before: Math.max(z.para * 2, 26) * U + (D.h2 === 'number' || D.h2 === 'rule' ? 12 * U : 0),
     after: Math.max(z.para * 0.7, 8) * U + (D.h2 === 'underline' || D.h2 === 'squiggle' ? 6 * U : 0),
     paint(ctx, b) {
@@ -180,7 +190,7 @@ function build(S: StyleSpec, id: string): Theme {
   const quoteIndent = { bar: 16, block: 18, marks: 30, corner: 22, plain: 22, note: 18, frame: 18 }[D.quote] * U
   const quote: Theme['quote'] = {
     indent: quoteIndent,
-    space: { bar: 2, block: 8, marks: 10, corner: 6, plain: 2, note: 12, frame: 10 }[D.quote] * U,
+    space: { bar: 2, block: 8, marks: 10, corner: 6, plain: 9, note: 12, frame: 10 }[D.quote] * U,
     color: D.quote === 'plain' ? C.muted : C.text,
     font: D.quote === 'note' || D.quote === 'marks' ? { family: familyOf('kai'), weight: 400 } : undefined,
     paint(ctx, _x, _y, w, h) {
@@ -284,6 +294,8 @@ function build(S: StyleSpec, id: string): Theme {
   // ── list ──
   const list: Theme['list'] = {
     indent: 18 * U,
+    // paragraphs set solid still leave a little air between items
+    gap: Math.max(z.para * 0.3, 2.5) * U,
     color: D.list === 'dash' || D.list === 'dot' ? C.muted : C.accent,
     font: D.list === 'number' ? { family: ['Fraunces', ...familyOf(S.fonts.body)], weight: 700 } : { ...bf, weight: 700 },
     marker(ordered, i, depth) {
@@ -313,11 +325,13 @@ function build(S: StyleSpec, id: string): Theme {
 
   // ── paper ──
   const lineAdv = body * z.line
+  const running = D.masthead === 'running'
   const background: Theme['background'] = (ctx, w, h, info) => {
     ctx.fillStyle = C.bg
     ctx.fillRect(0, 0, w, h)
     const pad = info.mode === 'cards' ? cardPadding : padding
-    if (D.masthead !== 'none' && !info.page.cover) masthead(ctx, w, pad.x, info)
+    if (running) binding(ctx, w, h, pad.x, info)
+    else if (D.masthead !== 'none' && !info.page.cover) masthead(ctx, w, pad.x, info)
     switch (D.paper) {
       case 'dots':
         dotGrid(ctx, w, h, 18 * U, 0.9 * U, hexA(C.muted, 0.35), (w % (18 * U)) / 2)
@@ -357,12 +371,49 @@ function build(S: StyleSpec, id: string): Theme {
     }
   }
 
+  /** A page of a bound book: the fold on the inner side, the edges of the other
+   *  pages on the outer one, title and folio in the outer top corner. */
+  function binding(ctx: CanvasRenderingContext2D, w: number, h: number, x: number, info: Parameters<Theme['background']>[3]) {
+    const cards = info.mode === 'cards'
+    // odd pages are on the right, with the fold to their left
+    const right = !cards || info.page.cover || info.page.num % 2 === 1
+    const fold = 40 * U
+    const g = ctx.createLinearGradient(right ? 0 : w, 0, right ? fold : w - fold, 0)
+    const ink = (a: number) => (dark ? `rgba(0,0,0,${a * 2.6})` : `rgba(62,48,28,${a})`)
+    g.addColorStop(0, ink(0.2))
+    g.addColorStop(0.18, ink(0.1))
+    g.addColorStop(0.5, ink(0.035))
+    g.addColorStop(1, ink(0))
+    ctx.fillStyle = g
+    ctx.fillRect(right ? 0 : w - fold, 0, fold, h)
+    for (let i = 0; i < 4; i++) {
+      const ex = (i * 1.7 + 0.6) * U
+      ctx.fillStyle = dark ? `rgba(255,255,255,${0.1 - i * 0.02})` : ink(0.24 - i * 0.05)
+      ctx.fillRect(right ? w - ex : ex, 0, 0.45 * U, h)
+    }
+    if (!cards || info.page.cover) return
+    const base = 30 * U
+    const small = fontString(bf, 10.5 * U)
+    const folio = info.pageNumbers && info.page.numTotal > 1 ? String(info.page.num) : ''
+    ctx.textAlign = right ? 'right' : 'left'
+    ctx.fillStyle = C.heading
+    ctx.font = fontString({ ...bf, weight: 700 }, 11.5 * U)
+    const edge = right ? w - x : x
+    if (folio) ctx.fillText(folio, edge, base)
+    const step = folio ? ctx.measureText(folio).width + 10 * U : 0
+    const title = shorten(ctx, info.title || (info.showSignature ? info.signature : ''), small, w * 0.66)
+    ctx.fillStyle = C.muted
+    if (title) ctx.fillText(title, right ? edge - step : edge + step, base)
+  }
+
   function masthead(ctx: CanvasRenderingContext2D, w: number, x: number, info: Parameters<Theme['background']>[3]) {
     const band = D.masthead === 'band'
     const bh = 30 * U
     const y = band ? 0 : 16 * U
-    const left = info.showSignature ? info.signature : ''
-    const right = info.date
+    const cards = info.mode === 'cards'
+    const bandFont = fontString({ ...bf, weight: 700 }, 10.5 * U)
+    const left = band && cards && info.title ? shorten(ctx, info.title, bandFont, w * 0.62) : info.showSignature ? info.signature : ''
+    const right = band && cards ? (info.pageNumbers && info.page.numTotal > 1 ? `${info.page.num} / ${info.page.numTotal}` : '') : info.date
     ctx.font = fontString({ ...bf, weight: band ? 700 : 400 }, 10.5 * U)
     if (band) {
       ctx.fillStyle = C.accent
@@ -405,16 +456,19 @@ function build(S: StyleSpec, id: string): Theme {
     }
   }
 
-  const headRoom = D.masthead === 'none' ? 0 : 28 * U
+  const headRoom = D.masthead === 'none' || running ? 0 : 28 * U
   const padding = { x: z.padX * U, top: z.padY * U + headRoom, bottom: Math.max(z.padY, 40) * U }
   const cardPadding = { x: z.padX * U, top: Math.max(z.padY * 0.85, 30) * U + headRoom, bottom: Math.max(z.padY * 0.85, 40) * U }
 
   // ── cover (cards) ──
   const poster = D.cover === 'poster'
   const cover: Theme['cover'] = {
+    kind: running ? 'titlepage' : isRail ? 'grid' : isBands ? 'contents' : 'plain',
+    small: { font: bf, size: 11 * U, lineHeight: 1.65, color: C.muted, align: isRail ? 'left' : D.titleAlign },
     title: {
       font: { ...hf, weight: D.headingBold ? 900 : 400 },
-      size: Math.min(z.title * (poster ? 1.75 : 1.3), 62) * U,
+      // on a grid or over a contents list the title grows to fill the width
+      size: Math.min(z.title * (isRail || isBands ? 2.6 : poster ? 1.75 : 1.3), isRail || isBands ? 96 : 62) * U,
       lineHeight: 1.25,
       color: C.heading,
       align: D.titleAlign,
@@ -422,7 +476,7 @@ function build(S: StyleSpec, id: string): Theme {
     sub: { font: bf, size: (z.body + 0.5) * U, lineHeight: 1.75, color: C.muted, align: D.titleAlign },
     valign: D.cover === 'bottom' ? 'bottom' : D.cover === 'top' || poster ? 'top' : 'center',
     paint(ctx, w, h, info) {
-      if (D.layout === 'cover' || (D.layout === 'vertical' && info.page.ops[0]?.k === 'rect')) return
+      if (D.layout === 'cover' || running || isRail || isBands || (D.layout === 'vertical' && info.page.ops[0]?.k === 'rect')) return
       const x = cardPadding.x
       ctx.fillStyle = C.muted
       ctx.font = fontString(bf, 11 * U)
@@ -445,44 +499,44 @@ function build(S: StyleSpec, id: string): Theme {
     ? {
         color: C.accent,
         title: C.bg,
-        rule: '#CDA956',
-        height: 1350,
-        inset: 32 * U,
-        kicker: { font: { ...bf, weight: 500 }, size: 11 * U, lineHeight: 1.4, color: hexA(C.bg, 0.72) },
-        meta: { font: bf, size: 13 * U, lineHeight: 1.6, color: hexA(C.bg, 0.8) },
+        inset: 30 * U,
+        kicker: { font: { ...bf, weight: 700 }, size: 11.5 * U, lineHeight: 1.4, color: C.bg },
+        meta: { font: { ...bf, weight: 700 }, size: 14 * U, lineHeight: 1.7, color: C.bg },
       }
     : undefined
+  const sans = familyOf('sans')
   const quoteCard: Theme['quoteCard'] = isQuote
     ? {
-        mark: { font: { family: ['Fraunces', ...familyOf(S.fonts.heading)], weight: 900 }, size: 150 * U, color: C.accent },
-        attribution: { font: bf, size: (z.body * 0.6) * U, lineHeight: 1.6, color: C.muted, align: 'center' },
-        source: { font: bf, size: 11.5 * U, lineHeight: 1.8, color: C.muted, align: 'center' },
-        rule: C.accent,
-        space: 56 * U,
+        color: C.accent,
+        thick: 9 * U,
+        attribution: { font: bf, size: z.body * 0.72 * U, lineHeight: 1.6, color: C.text },
+        source: { font: { ...bf, weight: 400 }, size: 12 * U, lineHeight: 1.6, color: C.muted },
       }
     : undefined
 
-  const section: Theme['section'] =
-    D.layout === 'rail'
+  const section: Theme['section'] = isRail
+    ? {
+        kind: 'rail',
+        inset: 62 * U,
+        gap: 12 * U,
+        number: { font: { family: sans, weight: 900 }, size: (z.h2 + 10) * U, color: C.accent },
+        line: C.heading,
+        rule: 3 * U,
+        meta: { font: { family: sans, weight: 400 }, size: 10.5 * U, lineHeight: 1.7, color: C.muted },
+        pad: 0,
+      }
+    : isBands
       ? {
-          kind: 'rail',
-          inset: 84 * U,
-          gap: 14 * U,
-          number: { font: { family: ['Fraunces', ...familyOf(S.fonts.heading)], weight: 800 }, size: 26 * U, color: C.accent },
-          heading: { font: { ...hf, weight: D.headingBold ? 800 : 400 }, size: Math.max(13, z.h2 - 4) * U, lineHeight: 1.4, color: C.heading },
-          line: hexA(C.heading, 0.16),
+          kind: 'bands',
+          inset: 0,
+          gap: 0,
+          number: { font: { family: sans, weight: 900 }, size: 104 * U, color: C.accent },
+          line: tint(0.22),
+          rule: 0,
+          tint: mix(C.bg, C.accent, dark ? 0.14 : 0.1),
+          pad: 34 * U,
         }
-      : D.layout === 'steps'
-        ? {
-            kind: 'steps',
-            inset: 24 * U,
-            gap: 12 * U,
-            number: { font: { family: ['Fraunces', ...familyOf(S.fonts.heading)], weight: 700 }, size: 12 * U, color: C.bg },
-            heading: h2,
-            line: hexA(C.accent, 0.5),
-            node: { color: C.accent, size: 24 * U },
-          }
-        : undefined
+      : undefined
 
   const isVertical = D.layout === 'vertical'
   const vertical: Theme['vertical'] = isVertical
@@ -500,23 +554,21 @@ function build(S: StyleSpec, id: string): Theme {
 
   return {
     id,
-    family: 'minimal',
     section,
     vertical,
     hero: heroBlock,
     quoteCard,
-    minAspect: isQuote ? 1.78 : undefined,
-    name: { zh: S.name, en: S.name },
-    blurb: { zh: '', en: '' },
+    minAspect: isQuote ? 4 / 3 : undefined,
+    sink: D.titleDeco === 'sunk' ? 92 * U : undefined,
     swatch: [C.bg, C.text, C.accent],
     ink: C.heading,
     padding,
     cardPadding,
     body: isQuote
-      ? { font: bf, size: body, lineHeight: z.line, color: C.text, justify: false, align: 'center', paraGap: z.para * U, indent: 0 }
+      ? { font: { ...bf, weight: 700 }, size: body, lineHeight: z.line, color: C.text, justify: false, paraGap: z.para * U, indent: 0 }
       : { font: bf, size: body, lineHeight: z.line, color: C.text, justify: D.justify, paraGap: z.para * U, indent: D.indent ? 2 : 0 },
     headings: { 1: h1, 2: h2, 3: h3 },
-    bold: { font: { ...bf, weight: 700 }, color: C.heading },
+    bold: { font: { ...bf, weight: isQuote ? 900 : 700 }, color: C.heading },
     italic: { font: { family: familyOf('kai'), weight: 400 }, color: C.text },
     mark: {
       color: { band: tint(0.24), under: tint(0.55), box: tint(0.14), invert: C.accent }[D.mark],
@@ -530,11 +582,11 @@ function build(S: StyleSpec, id: string): Theme {
     hr,
     image: { radius: 3 * U },
     dropCap: D.dropCap && !isQuote ? { font: { ...hf, weight: 900 }, color: C.accent, lines: 2 } : undefined,
-    meta: D.meta && !isCover && !isQuote
-      ? { font: bf, size: 11.5 * U, lineHeight: 1.6, color: C.muted, align: D.titleAlign, after: z.titleGap * U + (hero ? 6 * U : 0), timeOnly: D.masthead !== 'none' }
+    meta: D.meta && !isCover && !isQuote && !isRail
+      ? { font: bf, size: 11.5 * U, lineHeight: 1.6, color: C.muted, align: D.titleAlign, after: z.titleGap * U + (hero ? 6 * U : 0), timeOnly: D.masthead !== 'none' && !running }
       : undefined,
     lead: D.lead
-      ? { font: { ...bf, weight: 400 }, size: (z.body + 2) * U, lineHeight: Math.min(z.line, 1.8), color: C.heading, justify: D.justify, align: D.titleAlign === 'center' ? 'left' : 'left' }
+      ? { font: { ...bf, weight: 400 }, size: (z.body + 2) * U, lineHeight: Math.min(z.line, 1.8), color: C.heading, justify: D.justify, align: 'left' }
       : undefined,
     endMark: D.endMark === 'none' || isQuote ? undefined : { kind: D.endMark, color: D.endMark === 'square' ? C.accent : C.muted, font: bf },
     cover,
@@ -546,7 +598,10 @@ function build(S: StyleSpec, id: string): Theme {
       color: C.muted,
       layout: D.footer,
       numberStyle: D.number,
-      hideMeta: D.masthead !== 'none' || D.meta || isCover || isQuote || isVertical,
+      hideMeta: D.masthead !== 'none' || D.meta || isCover || isQuote || isRail || isVertical,
+      running: isRail,
+      // the running head or the band already carries the number
+      hidden: running || D.masthead === 'band',
     },
   }
 }

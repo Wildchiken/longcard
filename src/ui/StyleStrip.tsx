@@ -3,7 +3,7 @@ import { autoTitle, compose, type Composition } from '../engine/render'
 import { parseMarkdown } from '../engine/parse'
 import { autoHeadings } from '../engine/structure'
 import { suggestStyle, type Suggestion } from '../engine/suggest'
-import { DEFAULT_SETTINGS } from '../engine/types'
+import { DEFAULT_SETTINGS, type Ratio } from '../engine/types'
 import { useLang, useT } from '../i18n'
 import { getImageBlob } from '../store/db'
 import { useDocs } from '../store/docs'
@@ -11,7 +11,7 @@ import { sampleFor } from '../store/sample'
 import { originalOf, useStyles } from '../store/styles'
 import { PRESETS, SIZE_STEPS, SPACE_STEPS, presetById, sized, spaced, type Palette } from '../style/presets'
 import { sameSpec, type StyleSpec } from '../style/spec'
-import { useMedia } from './hooks'
+import { PHONE, useMedia } from './hooks'
 import { Icon } from './icons'
 import { PageCanvas } from './Preview'
 
@@ -147,13 +147,15 @@ function Swatch({ p, on, onClick, label, solid }: { p: Palette; on: boolean; onC
 
 type ToolTab = 'style' | 'color' | 'text' | 'output'
 const TABS: ToolTab[] = ['style', 'color', 'text', 'output']
+const RATIOS: Ratio[] = ['3:4', '4:5', '1:1', '9:16']
 const TAB_ICON = { style: Icon.tStyle, color: Icon.tColor, text: Icon.tText, output: Icon.tFrame }
 
 /**
  * Everything people adjust in the preview: style, colours, text, output.
  *
  * One component, three arrangements, chosen by CSS:
- * - desktop and tablet: the styles in a row, the rest in a labelled grid;
+ * - desktop and tablet: the styles in a row and everything else on one line
+ *   under them, so that the picture gets the height;
  * - phones upright: a tab bar under the thumb and one group above it at a
  *   time, so the picture keeps the screen (tap the open tab to fold it away);
  * - phones on their side: every group stacked in a column beside the picture.
@@ -166,6 +168,22 @@ export function StageTools({ onMore, moreOn, ready }: { onMore: () => void; more
   // phones start with the picture: tools stay folded until a tab is tapped
   const [tab, setTab] = useState<ToolTab | null>(null)
   const phone = useMedia('(max-width: 600px)')
+  const thumbs = useMedia(PHONE)
+  // desktop: size and spacing share one small panel
+  const [textOn, setTextOn] = useState(false)
+  const textRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!textOn) return
+    const away = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !textRef.current?.contains(e.target as Node)) setTextOn(false)
+    }
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('keydown', away)
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      document.removeEventListener('keydown', away)
+    }
+  }, [textOn])
 
   // and fold again once the picture is being read
   useEffect(() => {
@@ -219,7 +237,13 @@ export function StageTools({ onMore, moreOn, ready }: { onMore: () => void; more
           )}
         </section>
 
-        <section className="tp tp-text" aria-label={t('tabText')}>
+        <section className="tp tp-text" aria-label={t('tabText')} ref={textRef}>
+          {!thumbs && base && (
+            <button className="btn sm" aria-expanded={textOn} onClick={() => setTextOn(!textOn)}>
+              <Icon.tText /> {t('tabText')}
+            </button>
+          )}
+          <div className="tp-pop" data-on={textOn ? '1' : '0'}>
           {base && (
             <div className="q-cell">
               <span className="q-label">{t('qSize')}</span>
@@ -244,6 +268,7 @@ export function StageTools({ onMore, moreOn, ready }: { onMore: () => void; more
               </div>
             </div>
           )}
+          </div>
         </section>
 
         <section className="tp tp-output" aria-label={t('tabOutput')}>
@@ -261,19 +286,27 @@ export function StageTools({ onMore, moreOn, ready }: { onMore: () => void; more
           {s.mode === 'cards' && (
             <div className="q-cell q-ratio">
               <span className="q-label">{t('ratio')}</span>
-              <div className="seg">
-                {(['3:4', '4:5', '1:1', '9:16'] as const).map((r) => (
-                  <button key={r} aria-pressed={s.ratio === r} onClick={() => setSettings({ ratio: r })}>
-                    {r}
-                  </button>
-                ))}
-              </div>
+              {thumbs ? (
+                <div className="seg">
+                  {RATIOS.map((r) => (
+                    <button key={r} aria-pressed={s.ratio === r} onClick={() => setSettings({ ratio: r })}>
+                      {r}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <select className="btn sm pick" aria-label={t('ratio')} value={s.ratio} onChange={(e) => setSettings({ ratio: e.target.value as Ratio })}>
+                  {RATIOS.map((r) => (
+                    <option key={r}>{r}</option>
+                  ))}
+                </select>
+              )}
             </div>
           )}
         </section>
 
-        <button className="btn sm more more-desk" aria-pressed={moreOn} onClick={onMore}>
-          <Icon.sliders /> <span>{t('more')}</span>
+        <button className="btn sm more more-desk" aria-pressed={moreOn} onClick={onMore} title={t('more')}>
+          <Icon.sliders /> <span>{t('moreShort')}</span>
         </button>
       </div>
 
