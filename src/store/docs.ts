@@ -86,6 +86,7 @@ interface State {
   init: (lang: 'zh' | 'en') => Promise<void>
   open: (id: string) => Promise<void>
   create: (content?: string) => Promise<void>
+  duplicate: (id: string) => Promise<void>
   /** Move to the bin. Resolves to false when there was nothing in it to keep. */
   remove: (id: string) => Promise<boolean>
   restore: (id: string) => Promise<void>
@@ -166,6 +167,17 @@ export const useDocs = create<State>((set, get) => {
     async create(content = '') {
       await get().flush()
       const d = makeDoc(content)
+      await putDoc(d)
+      localStorage.setItem(LAST_KEY, d.id)
+      set({ doc: d, docs: [d, ...get().docs] })
+    },
+
+    async duplicate(id) {
+      await get().flush()
+      const from = get().docs.find((d) => d.id === id)
+      if (!from) return
+      const now = Date.now()
+      const d: Doc = { ...from, id: uid(), createdAt: now, updatedAt: now }
       await putDoc(d)
       localStorage.setItem(LAST_KEY, d.id)
       set({ doc: d, docs: [d, ...get().docs] })

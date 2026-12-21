@@ -53,6 +53,7 @@ function clean(el: Element, imageUrl: (id: string) => string) {
       if (tag === 'A' && a.name === 'href' && !/^\s*javascript:/i.test(a.value)) continue
       if (tag === 'HR' && a.name === 'data-break') continue
       if (tag === 'LI' && a.name === 'data-task') continue
+      if (tag === 'OL' && a.name === 'start') continue // a list a card break runs through
       if (tag === 'IMG' && /^(alt|data-(lc|size|cap))$/.test(a.name)) continue
       if (tag === 'IMG' && a.name === 'src') {
         const ref = parseImageRef(a.value)

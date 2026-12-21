@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { compose, type Composition } from '../engine/render'
+import { autoTitle, compose, type Composition } from '../engine/render'
+import { parseMarkdown } from '../engine/parse'
+import { autoHeadings } from '../engine/structure'
+import { suggestStyle, type Suggestion } from '../engine/suggest'
 import { DEFAULT_SETTINGS } from '../engine/types'
 import { useLang, useT } from '../i18n'
 import { getImageBlob } from '../store/db'
@@ -13,7 +16,7 @@ import { Icon } from './icons'
 import { PageCanvas } from './Preview'
 
 /** The opening of the user's own text, so every style shows their words. */
-function snippet(content: string) {
+export function snippet(content: string) {
   let out = ''
   for (const l of content.split('\n')) {
     if (out.length > 200) break
@@ -23,7 +26,7 @@ function snippet(content: string) {
   return out.trim() ? out : ''
 }
 
-function Thumb({ id, spec, content, go }: { id: string; spec: StyleSpec; content: string; go: boolean }) {
+export function Thumb({ id, spec, content, go }: { id: string; spec: StyleSpec; content: string; go: boolean }) {
   const [comp, setComp] = useState<Composition | null>(null)
   useEffect(() => {
     // the big picture gets its fonts first
@@ -60,20 +63,43 @@ export function stepsOf(spec: StyleSpec, base: StyleSpec) {
   return { size, space }
 }
 
+/** Change style, keeping the quick size and spacing the user chose. */
+export function pickStyle(styleId: string, style: StyleSpec) {
+  const { doc, setSettings } = useDocs.getState()
+  if (!doc || styleId === doc.settings.styleId) return
+  const base = originalOf(doc.settings.styleId)
+  const { size, space } = base ? stepsOf(doc.settings.style, base) : { size: undefined, space: undefined }
+  let next = style
+  if (size) next = { ...next, size: sized(next, style, size.k) }
+  if (space) next = { ...next, size: spaced(next, style, space) }
+  setSettings({ styleId, style: next })
+}
+
+/** The style this text seems made for, when it is not the one in use. */
+export function styleFor(content: string, current: string): Suggestion | null {
+  const s = suggestStyle(autoHeadings(parseMarkdown(autoTitle(content))))
+  // a style of one's own is a choice already made
+  return s && s !== current && !current.startsWith('tpl:') ? s : null
+}
+
 /** Every style as a thumbnail of the user's own text: one tap to switch. */
 export function StyleStrip({ go }: { go: boolean }) {
+  const t = useT()
   const lang = useLang((s) => s.lang)
   const doc = useDocs((s) => s.doc)!
-  const setSettings = useDocs((s) => s.setSettings)
   const templates = useStyles((s) => s.templates)
   const [content, setContent] = useState(() => snippet(doc.content))
   const current = doc.settings.styleId
+  const [hint, setHint] = useState<Suggestion | null>(null)
 
   // follow the text, slowly: thumbnails only need its opening
   useEffect(() => {
-    const t = setTimeout(() => setContent(snippet(doc.content)), 800)
+    const t = setTimeout(() => {
+      setContent(snippet(doc.content))
+      setHint(styleFor(doc.content, current))
+    }, 800)
     return () => clearTimeout(t)
-  }, [doc.content])
+  }, [doc.content, current])
 
   // the chosen style may be past the edge of the row
   const row = useRef<HTMLDivElement>(null)
@@ -87,17 +113,6 @@ export function StyleStrip({ go }: { go: boolean }) {
     else if (a.right > b.right) el.scrollLeft += a.right - b.right + 16
   }, [current])
 
-  const pick = (styleId: string, style: StyleSpec) => {
-    if (styleId === current) return
-    // keep the size and spacing the user chose
-    const base = originalOf(current)
-    const { size, space } = base ? stepsOf(doc.settings.style, base) : { size: undefined, space: undefined }
-    let next = style
-    if (size) next = { ...next, size: sized(next, style, size.k) }
-    if (space) next = { ...next, size: spaced(next, style, space) }
-    setSettings({ styleId, style: next })
-  }
-
   const items = [
     ...PRESETS.map((p) => ({ id: p.id, name: p[lang], spec: p.spec })),
     ...templates.map((x) => ({ id: 'tpl:' + x.id, name: x.spec.name, spec: x.spec })),
@@ -106,9 +121,10 @@ export function StyleStrip({ go }: { go: boolean }) {
   return (
     <div className="strip-row" ref={row} role="listbox" aria-label="style">
       {items.map((x) => (
-        <button key={x.id} className="style-card" role="option" aria-selected={current === x.id} onClick={() => pick(x.id, x.spec)}>
+        <button key={x.id} className="style-card" role="option" aria-selected={current === x.id} onClick={() => pickStyle(x.id, x.spec)}>
           <Thumb id={x.id} spec={current === x.id ? doc.settings.style : x.spec} content={content || snippet(sampleFor(lang))} go={go} />
           <span>{x.name}</span>
+          {hint === x.id && x.id !== current && <em className="fits">{t('fits')}</em>}
         </button>
       ))}
     </div>

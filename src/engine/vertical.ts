@@ -72,6 +72,8 @@ interface VBox {
   /** no column rules inside */
   open?: boolean
   brk?: boolean
+  /** the first columns of a block: its place in the text */
+  at?: string
   /** a divider: pointless at the start or end of a page */
   divider?: boolean
   /** the same content in fewer columns, when that is all the page has left */
@@ -322,6 +324,7 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
 
   // ── blocks → columns ──
   for (const b of blocks) {
+    const start = boxes.length
     const inQuote = b.quote > 0
     const drop = inQuote ? em * 2 * b.quote : 0
     const quoteFont = inQuote ? T.quote.font : undefined
@@ -430,6 +433,7 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
         boxes.push({ n: 0, gap: 0, keep: false, brk: true, draw: () => [] })
         break
     }
+    if (b.at && boxes[start]) boxes[start].at = b.at
   }
 
   /** Code stays horizontal, in a panel as wide as it needs. */
@@ -502,17 +506,20 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
     ops: ((top: number) => Op[])[]
     open: Set<number>
     used: number
+    marks: { at: string; pos: number }[]
+    manual?: string
   }
   const leaves: Leaf[] = []
-  let cur: Leaf = { ops: [], open: new Set(), used: 0 }
+  let cur: Leaf = { ops: [], open: new Set(), used: 0, marks: [] }
   const next = () => {
     leaves.push(cur)
-    cur = { ops: [], open: new Set(), used: 0 }
+    cur = { ops: [], open: new Set(), used: 0, marks: [] }
   }
   for (let i = 0; i < boxes.length; i++) {
     let b = boxes[i]
     if (b.brk) {
       if (cur.used) next()
+      cur.manual = b.at
       continue
     }
     let need = b.n
@@ -539,6 +546,8 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
     if (b.divider && (!cur.used || cur.used === N - 1)) continue
     const from = cur.used + gap
     const r = right - from * P
+    const at = boxes[i].at
+    if (at && cur.used && !boxes[i - 1].keep) cur.marks.push({ at, pos: r + (gap * P) / 2 })
     cur.ops.push((top) => b.draw(r, top + textTop))
     if (b.open) for (let k = 1; k < b.n; k++) cur.open.add(from + k)
     cur.used = from + b.n
@@ -573,6 +582,7 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
         index: 0, total: 0, width: PAGE_WIDTH, height: PH,
         ops: [rules(pad.top, l.open), ...l.ops.flatMap((f) => f(pad.top))],
         contentTop: pad.top, contentBottom: PH - pad.bottom, cover: false, num: i + 1, numTotal: leaves.length,
+        marks: l.marks, manual: l.manual, vertical: true,
       }),
     )
   } else {
