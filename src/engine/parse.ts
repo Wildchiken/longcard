@@ -1,4 +1,6 @@
-import { Lexer, type Token, type Tokens } from 'marked'
+import type { Token, Tokens } from 'marked'
+import { parseImageRef } from './imageref'
+import { markdown } from './markdown'
 import type { Block, Run } from './types'
 
 /** A line holding only `+++` forces a new card. */
@@ -6,15 +8,6 @@ const PAGEBREAK_RE = /^[ \t]*\+\+\+[ \t]*$/gm
 const PAGEBREAK_HTML = '<!--longcard:pagebreak-->'
 
 type Style = Omit<Run, 'text'>
-
-function splitMarks(text: string, style: Style, out: Run[]) {
-  // ==highlight== is not CommonMark, but it is what people type.
-  const parts = text.split(/==([^=\n]+?)==/)
-  parts.forEach((part, i) => {
-    if (!part) return
-    out.push(i % 2 === 1 ? { ...style, text: part, mark: true } : { ...style, text: part })
-  })
-}
 
 function decode(text: string) {
   return text
@@ -25,7 +18,7 @@ function decode(text: string) {
     .replace(/&amp;/g, '&')
 }
 
-type InlineItem = Run | { image: { src: string; alt: string } }
+type InlineItem = Run | { image: { src: string; alt: string; size?: number; caption?: string } }
 
 function inline(tokens: Token[] | undefined, style: Style, out: InlineItem[]) {
   if (!tokens) return
@@ -35,7 +28,7 @@ function inline(tokens: Token[] | undefined, style: Style, out: InlineItem[]) {
       case 'escape': {
         const tt = t as Tokens.Text
         if (tt.tokens && tt.tokens.length) inline(tt.tokens, style, out)
-        else splitMarks(decode(tt.text), style, out as Run[])
+        else if (tt.text) out.push({ ...style, text: decode(tt.text) })
         break
       }
       case 'strong':
@@ -43,6 +36,9 @@ function inline(tokens: Token[] | undefined, style: Style, out: InlineItem[]) {
         break
       case 'em':
         inline((t as Tokens.Em).tokens, { ...style, italic: true }, out)
+        break
+      case 'mark':
+        inline((t as Tokens.Generic).tokens, { ...style, mark: true }, out)
         break
       case 'del':
         inline((t as Tokens.Del).tokens, { ...style, strike: true }, out)
@@ -58,14 +54,15 @@ function inline(tokens: Token[] | undefined, style: Style, out: InlineItem[]) {
         break
       case 'image': {
         const img = t as Tokens.Image
-        out.push({ image: { src: img.href, alt: img.text } })
+        const ref = parseImageRef(img.href)
+        out.push({ image: ref ? { src: 'lc:' + ref.id, alt: img.text, size: ref.size, caption: ref.caption } : { src: img.href, alt: img.text } })
         break
       }
       case 'html':
         break
       default: {
         const raw = (t as { text?: string }).text
-        if (raw) splitMarks(decode(raw), style, out as Run[])
+        if (raw) out.push({ ...style, text: decode(raw) })
       }
     }
   }
@@ -96,7 +93,7 @@ function emitInline(
   for (const it of items) {
     if ('image' in it) {
       flush()
-      out.push({ type: 'image', src: it.image.src, alt: it.image.alt, quote })
+      out.push({ type: 'image', ...it.image, quote })
     } else buf.push(it)
   }
   flush()
@@ -203,7 +200,7 @@ function walk(tokens: Token[], quote: number, out: Block[], depth = 0) {
 
 export function parseMarkdown(src: string): Block[] {
   const prepared = src.replace(/\r\n?/g, '\n').replace(PAGEBREAK_RE, `\n${PAGEBREAK_HTML}\n`)
-  const tokens = new Lexer({ gfm: true, breaks: true }).lex(prepared)
+  const tokens = markdown.lexer(prepared)
   const out: Block[] = []
   walk(tokens, 0, out)
   return out
@@ -212,13 +209,18 @@ export function parseMarkdown(src: string): Block[] {
 /** Plain text of a document, used for font preloading and titles. */
 export function plainText(blocks: Block[]): string {
   return blocks
-    .map((b) => ('runs' in b ? b.runs.map((r) => r.text).join('') : b.type === 'code' ? b.text : ''))
+    .map((b) => ('runs' in b ? b.runs.map((r) => r.text).join('') : b.type === 'code' ? b.text : b.type === 'image' ? (b.caption ?? '') : ''))
     .join('\n')
 }
 
 export function docTitle(src: string): string {
   for (const line of src.split('\n')) {
-    const t = line.replace(/^#+\s*/, '').replace(/[*_=`>]/g, '').trim()
+    const t = line
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '') // a picture has no words for a title
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/^#+\s*/, '')
+      .replace(/[*_=`>\\]/g, '')
+      .trim()
     if (t && t !== '+++') return t.slice(0, 40)
   }
   return ''

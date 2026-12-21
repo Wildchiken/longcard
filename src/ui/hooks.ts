@@ -75,7 +75,7 @@ export const useToast = create<{ toast: Toast | null; show: (text: string, actio
       show(text, action) {
         clearTimeout(timer)
         set({ toast: { id: Date.now(), text, action } })
-        timer = setTimeout(() => set({ toast: null }), action ? 8000 : 2600)
+        timer = setTimeout(() => set({ toast: null }), action ? 8000 : Math.max(2600, text.length * 150))
       },
       hide: () => set({ toast: null }),
     }

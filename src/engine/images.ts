@@ -58,6 +58,11 @@ async function load(src: string, resolveBlob: BlobResolver) {
   }
 }
 
+/** Look again for images that were missing, after a backup brought them back. */
+export function retryFailedImages() {
+  failed.clear()
+}
+
 /** Decode every image of a document. Resolves when all are ready or failed. */
 export async function loadImages(srcs: string[], resolveBlob: BlobResolver): Promise<boolean> {
   let changed = false

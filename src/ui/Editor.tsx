@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { domToMd, mdToHtml, pastedText } from '../editor/md'
+import { domToMd, mdToHtml, pastedHtml, pastedText } from '../editor/md'
 import { autoTitle } from '../engine/render'
+import { IMAGE_SIZES } from '../engine/imageref'
 import { useT } from '../i18n'
 import { getImageBlob, putImage } from '../store/db'
 import { useDocs } from '../store/docs'
@@ -23,6 +24,15 @@ async function hydrate(root: HTMLElement) {
       imageUrls.set(id, URL.createObjectURL(blob))
     }
     if (img.getAttribute('src') !== imageUrls.get(id)) img.src = imageUrls.get(id)!
+  }
+}
+
+/** The paragraph around a picture shows its caption, as the page will. */
+function showCaptions(root: HTMLElement) {
+  for (const p of Array.from(root.querySelectorAll<HTMLElement>('[data-below]'))) if (!p.querySelector('img[data-cap]')) p.removeAttribute('data-below')
+  for (const img of Array.from(root.querySelectorAll<HTMLImageElement>('img[data-cap]'))) {
+    const p = img.parentElement
+    if (p && p !== root && p.dataset.below !== img.dataset.cap) p.dataset.below = img.dataset.cap
   }
 }
 
@@ -102,7 +112,7 @@ async function compress(file: File): Promise<Blob> {
 type State = { block: string; bold: boolean; mark: boolean }
 type Tool = { key: string; label: string; icon?: () => React.ReactNode; text?: string; on?: boolean; run: () => void }
 
-export const charCount = (md: string) => md.replace(/[\s#>*=`\-[\]()!\\]/g, '').length
+export const charCount = (md: string) => md.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/[\s#>*=`\-[\]()!\\]/g, '').length
 
 const keep = (e: React.MouseEvent) => e.preventDefault() // keep the caret, and the keyboard, where they are
 
@@ -112,6 +122,8 @@ export function Editor() {
   const [fmt, setFmt] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const replaceRef = useRef<HTMLInputElement>(null)
+  const [pic, setPic] = useState<HTMLImageElement | null>(null)
   const docId = useDocs((s) => s.doc?.id)
   const content = useDocs((s) => s.doc?.content ?? '')
   const setContent = useDocs((s) => s.setContent)
@@ -127,6 +139,8 @@ export function Editor() {
     if (!el || content === shown.current) return
     el.innerHTML = mdToHtml(content) || '<p><br></p>'
     shown.current = content
+    setPic(null)
+    showCaptions(el)
     void hydrate(el)
   }, [docId, content])
 
@@ -135,6 +149,8 @@ export function Editor() {
     frame.current = window.setTimeout(() => {
       const el = ref.current
       if (!el) return
+      showCaptions(el)
+      setPic((p) => (p && !el.contains(p) ? null : p)) // cut or undone
       const md = domToMd(el)
       shown.current = md
       setContent(md)
@@ -200,17 +216,114 @@ export function Editor() {
       }
     })
 
+  /** Store a picture; null, and a word to the user, when it cannot be read. */
+  const store = async (f: File) => {
+    try {
+      return await putImage(await compress(f))
+    } catch {
+      toast(t('imageBad'))
+      return null
+    }
+  }
+
   const addImages = async (files: File[]) => {
     const html: string[] = []
     for (const f of files) {
       if (!f.type.startsWith('image/')) continue
-      const id = await putImage(await compress(f))
-      html.push(`<p><img data-lc="${id}" contenteditable="false"></p>`)
+      const id = await store(f)
+      if (id) html.push(`<p><img data-lc="${id}" contenteditable="false"></p>`)
     }
     if (!html.length) return
     run(() => cmd('insertHTML', html.join('')))
     void hydrate(ref.current!)
   }
+
+  const paste = async (data: DataTransfer) => {
+    const files = Array.from(data.files)
+    const text = data.getData('text/plain')
+    const from = data.getData('text/html')
+    const rich = from ? pastedHtml(from, text) : null
+    if (rich) {
+      let html = rich.html
+      let lost = rich.lost
+      for (let i = 0; i < rich.images.length; i++) {
+        let id: string | null = null
+        try {
+          const blob = await (await fetch(rich.images[i])).blob()
+          id = await putImage(await compress(new File([blob], 'image', { type: blob.type })))
+        } catch {
+          lost++
+        }
+        html = id ? html.replaceAll(`paste-${i}"`, `${id}"`) : html.replace(new RegExp(`<img[^>]*paste-${i}"[^>]*>`, 'g'), '')
+      }
+      run(() => cmd('insertHTML', html))
+      void hydrate(ref.current!)
+      if (lost) toast(t('pasteLost', { n: lost }))
+      return
+    }
+    // Word and Excel add a picture of the text: take it only when there is no text
+    if (files.some((f) => f.type.startsWith('image/')) && (!text.trim() || /^\s*https?:\S+\s*$/.test(text))) return addImages(files)
+    if (!text) return
+    const md = pastedText(text)
+    // one line stays inline; anything longer comes in as paragraphs
+    run(() => (md.includes('\n') ? cmd('insertHTML', mdToHtml(md)) : cmd('insertText', md)))
+  }
+
+  const setData = (img: HTMLImageElement, key: 'size' | 'cap', value: string) => {
+    if (value) img.dataset[key] = value
+    else delete img.dataset[key]
+    sync()
+  }
+
+  const swap = async (img: HTMLImageElement, f?: File) => {
+    const id = f && (await store(f))
+    if (!id) return
+    const before = img.dataset.lc!
+    const use = (x: string) => {
+      img.dataset.lc = x
+      void hydrate(ref.current!)
+      sync()
+    }
+    use(id)
+    toast(t('imgReplaced'), { label: t('undo'), run: () => use(before) })
+  }
+
+  const drop = (img: HTMLImageElement) => {
+    setPic(null)
+    run(() => {
+      const r = document.createRange()
+      r.selectNode(img)
+      const sel = getSelection()!
+      sel.removeAllRanges()
+      sel.addRange(r)
+      cmd('delete')
+    })
+  }
+
+  // mark the chosen picture, and let go of it with Escape
+  useEffect(() => {
+    if (!pic) return
+    pic.dataset.on = '1'
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setPic(null)
+    window.addEventListener('keydown', k)
+    return () => {
+      delete pic.dataset.on
+      window.removeEventListener('keydown', k)
+    }
+  }, [pic])
+
+  const picTools = pic && (
+    <PictureTools
+      key={pic.dataset.lc}
+      img={pic}
+      floating={!compact}
+      onSize={(n) => setData(pic, 'size', n === 100 ? '' : String(n))}
+      onCaption={(c) => setData(pic, 'cap', c.trim())}
+      onReplace={() => replaceRef.current?.click()}
+      onDelete={() => drop(pic)}
+      onClose={() => setPic(null)}
+    />
+  )
 
   const tools: (Tool | null)[] = [
     { key: 'h1', label: t('heading') + ' 1', text: 'H1', on: state.block === 'H1', run: () => heading('H1') },
@@ -272,6 +385,16 @@ export function Editor() {
           e.target.value = ''
         }}
       />
+      <input
+        ref={replaceRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          if (pic) void swap(pic, e.target.files?.[0])
+          e.target.value = ''
+        }}
+      />
       <div className="rich-scroll">
         <div
           ref={ref}
@@ -284,17 +407,13 @@ export function Editor() {
           aria-multiline="true"
           aria-label={t('write')}
           onInput={sync}
+          onClick={(e) => {
+            const el = e.target as HTMLElement
+            setPic(el instanceof HTMLImageElement && el.dataset.lc ? el : null)
+          }}
           onPaste={(e) => {
-            const files = Array.from(e.clipboardData.files)
             e.preventDefault()
-            if (files.some((f) => f.type.startsWith('image/'))) return void addImages(files)
-            const text = e.clipboardData.getData('text/plain')
-            if (!text) return
-            const md = pastedText(text)
-            // one line stays inline; anything longer comes in as paragraphs
-            if (!md.includes('\n')) cmd('insertText', md)
-            else cmd('insertHTML', mdToHtml(md))
-            sync()
+            void paste(e.clipboardData)
           }}
           onDrop={(e) => {
             const files = Array.from(e.dataTransfer.files)
@@ -350,10 +469,11 @@ export function Editor() {
             }
           }}
         />
+        {!compact && picTools}
       </div>
       {compact ? (
         <div className="ptools">
-          <div className={'pcard' + (fmt ? ' open' : '')}>
+          {picTools || <div className={'pcard' + (fmt ? ' open' : '')}>
           {fmt && (
             <div className="fmt-tray" role="toolbar" aria-label={t('format2')}>
               <div className="seg fmt-blocks">
@@ -414,7 +534,7 @@ export function Editor() {
               <Icon.kbDown />
             </button>
           </div>
-          </div>
+          </div>}
         </div>
       ) : (
         <div className="editor-foot">
@@ -422,6 +542,66 @@ export function Editor() {
           <span>{t('editorHint')}</span>
         </div>
       )}
+    </div>
+  )
+}
+
+/** What can be done with one picture. Under it on wide screens; in place of the bar on phones. */
+function PictureTools({
+  img,
+  floating,
+  onSize,
+  onCaption,
+  onReplace,
+  onDelete,
+  onClose,
+}: {
+  img: HTMLImageElement
+  floating: boolean
+  onSize: (n: number) => void
+  onCaption: (c: string) => void
+  onReplace: () => void
+  onDelete: () => void
+  onClose: () => void
+}) {
+  const t = useT()
+  const [size, setSize] = useState(Number(img.dataset.size) || 100)
+  const [cap, setCap] = useState(img.dataset.cap ?? '')
+  const [top, setTop] = useState(0)
+  useLayoutEffect(() => {
+    if (!floating) return
+    const box = img.closest<HTMLElement>('.rich-scroll')!
+    const place = () => setTop(img.getBoundingClientRect().bottom - box.getBoundingClientRect().top + box.scrollTop + 8)
+    place()
+    const ro = new ResizeObserver(place)
+    ro.observe(img)
+    ro.observe(box)
+    return () => ro.disconnect()
+  }, [img, floating])
+  const labels = [t('imgSmall'), t('imgMedium'), t('imgLarge')]
+  return (
+    <div className={'pic-tools' + (floating ? ' floating' : ' pcard open')} style={floating ? { top } : undefined} role="toolbar" aria-label={t('imgTools')}>
+      <input className="input" value={cap} maxLength={60} placeholder={t('imgCaption')} aria-label={t('imgCaption')} onChange={(e) => (setCap(e.target.value), onCaption(e.target.value))} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && onClose()} />
+      <div className="pic-row">
+        <div className="seg">
+          {IMAGE_SIZES.map((n, i) => (
+            <button key={n} aria-pressed={size === n} onMouseDown={keep} onClick={() => (setSize(n), onSize(n))}>
+              {labels[i]}
+            </button>
+          ))}
+        </div>
+        <button className="btn ghost sm" onMouseDown={keep} onClick={onReplace}>
+          <Icon.image /> {t('imgReplace')}
+        </button>
+        <button className="btn ghost icon sm" aria-label={t('delete')} title={t('delete')} onMouseDown={keep} onClick={onDelete}>
+          <Icon.trash />
+        </button>
+        {!floating && (
+          <button className="btn sm" onClick={onClose}>
+            {t('imgDone')}
+          </button>
+        )}
+      </div>
     </div>
   )
 }

@@ -28,7 +28,7 @@ export type Block =
     }
   | { type: 'code'; text: string; quote: number }
   | { type: 'hr'; quote: number }
-  | { type: 'image'; src: string; alt: string; quote: number }
+  | { type: 'image'; src: string; alt: string; quote: number; size?: number; caption?: string }
   | { type: 'pagebreak'; quote: number }
 
 export type Mode = 'long' | 'cards'

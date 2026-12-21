@@ -388,28 +388,42 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
       case 'image': {
         const info = image(b.src)
         const ratio = info ? info.height / info.width : 0.6
+        const share = (b.size ?? 100) / 100
+        // its caption is read after it: small columns on its left
+        const note: TextStyle = { ...body, size: em * 0.8, color: T.footer.color }
+        const capRuns = b.caption ? map([{ text: b.caption }]) : []
+        const capFont = fontOf(note, false)
+        const capLines = b.caption ? breakLines(capRuns, { maxWidth: H * 0.86, size: note.size, fontOf: capFont, measure, vertical: true }) : []
+        const capAdv = note.size * 1.5
+        const capN = capLines.length ? Math.ceil((capLines.length * capAdv) / P - 0.05) : 0
         // a picture keeps its shape and stands in the flow with text beside it
-        const picture = (columns: number): VBox => {
+        const picture = (total: number): VBox => {
+          const columns = Math.max(1, total - capN)
           let w = Math.min(W, P * columns - em * 0.4)
           let h = w * ratio
           if (h > H * 0.86) {
             h = H * 0.86
             w = h / ratio
           }
+          w *= share
+          h *= share
           const n = Math.min(columns, Math.ceil((w + em * 0.4) / P - 0.01))
           return {
-            n,
+            n: n + capN,
             gap: 0,
             keep: false,
             open: true,
             draw: (r, top) => {
+              const cap = capLines.flatMap((l, i) =>
+                columnOps(l, capRuns, r - n * P - capAdv * (i + 0.5), top + (H - Math.max(h, capLines[0].width)) / 2, note, capFont, note.color, false),
+              )
               const at = { x: r - (n * P + w) / 2, y: top + (H - h) / 2, w, h, r: T.image.radius }
-              return [info ? { k: 'image', ...at, src: b.src } : { k: 'rect', ...at, color: 'rgba(127,127,127,0.15)' }]
+              return [info ? { k: 'image', ...at, src: b.src } : { k: 'rect', ...at, color: 'rgba(127,127,127,0.15)' }, ...cap]
             },
           }
         }
         // a little smaller rather than leaving the rest of a page empty
-        boxes.push({ ...picture(Math.max(3, Math.round(N * 0.67))), fit: (n) => (n >= N * 0.4 ? picture(n) : null) })
+        boxes.push({ ...picture(Math.min(N, Math.max(3, Math.round(N * 0.67)) + capN)), fit: (n) => (n >= N * 0.4 ? picture(n) : null) })
         break
       }
       case 'pagebreak':

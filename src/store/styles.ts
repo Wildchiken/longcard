@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { customFamily } from '../style/compile'
 import { PRESETS, presetById } from '../style/presets'
 import { sanitizeSpec, type StyleSpec } from '../style/spec'
-import { deleteFont, listFonts, putFont, uid } from './db'
+import { deleteFont, listFontBlobs, putFont, uid } from './db'
 
 // Saved templates, the default style for new documents, and uploaded fonts.
 // Templates are small, so they live in localStorage; font files go to IndexedDB.
@@ -21,7 +21,7 @@ export interface UserFont {
 const TPL_KEY = 'lc.templates'
 const DEFAULT_KEY = 'lc.defaultStyle'
 
-function readTemplates(): Template[] {
+export function readTemplates(): Template[] {
   try {
     const raw = JSON.parse(localStorage.getItem(TPL_KEY) || '[]')
     if (!Array.isArray(raw)) return []
@@ -67,6 +67,11 @@ interface State {
 
 const persist = (templates: Template[]) => localStorage.setItem(TPL_KEY, JSON.stringify(templates))
 
+export function writeTemplates(templates: Template[]) {
+  persist(templates)
+  useStyles.setState({ templates })
+}
+
 async function register(id: string, blob: Blob) {
   const face = new FontFace(customFamily(id), await blob.arrayBuffer())
   await face.load()
@@ -100,7 +105,7 @@ export const useStyles = create<State>((set, get) => ({
   },
 
   async loadFonts() {
-    const all = await listFonts().catch(() => [])
+    const all = await listFontBlobs().catch(() => [])
     await Promise.all(all.map((f) => register(f.id, f.blob).catch(() => undefined)))
     set({ fonts: all.map(({ id, name }) => ({ id, name })), fontsReady: true })
   },

@@ -3,7 +3,8 @@ import { docTitle } from '../engine/parse'
 import { DEFAULT_SETTINGS, type DocSettings } from '../engine/types'
 import { presetById } from '../style/presets'
 import { sanitizeSpec } from '../style/spec'
-import { deleteDoc, getDoc, listDocs, putDoc, uid, type Doc } from './db'
+import { imageIds } from './imageids'
+import { deleteDoc, deleteImage, getDoc, listDocs, putDoc, uid, type Doc } from './db'
 import { SAMPLE_EN, SAMPLE_ZH } from './sample'
 import { defaultStyle } from './styles'
 
@@ -78,14 +79,43 @@ interface State {
   ready: boolean
   doc: Doc | null
   docs: Doc[]
+  /** deleted texts, newest first */
+  bin: Doc[]
   dirty: boolean
+  saveFailed: boolean
   init: (lang: 'zh' | 'en') => Promise<void>
   open: (id: string) => Promise<void>
   create: (content?: string) => Promise<void>
-  remove: (id: string) => Promise<void>
+  /** Move to the bin. Resolves to false when there was nothing in it to keep. */
+  remove: (id: string) => Promise<boolean>
+  restore: (id: string) => Promise<void>
+  erase: (id: string) => Promise<void>
+  /** Read everything from the store again, after a backup came in. */
+  reload: () => Promise<void>
   setContent: (content: string) => void
   setSettings: (patch: Partial<DocSettings>) => void
   flush: () => Promise<void>
+}
+
+/** Deleted texts stay in the bin this long. */
+export const BIN_DAYS = 30
+
+/** Remove a text for good, with the pictures no other text uses. */
+async function eraseDoc(doc: Doc) {
+  await deleteDoc(doc.id)
+  const used = new Set((await listDocs()).flatMap((d) => imageIds(d.content)))
+  for (const id of imageIds(doc.content)) if (!used.has(id)) await deleteImage(id)
+}
+
+const byDate = (a: Doc, b: Doc) => b.updatedAt - a.updatedAt
+const byDeleted = (a: Doc, b: Doc) => b.deletedAt! - a.deletedAt!
+
+let askedToKeep = false
+/** Ask the browser not to clear the texts when the disk runs low. */
+function keepStorage() {
+  if (askedToKeep) return
+  askedToKeep = true
+  void navigator.storage?.persist?.().catch(() => undefined)
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null
@@ -101,18 +131,24 @@ export const useDocs = create<State>((set, get) => {
     ready: false,
     doc: null,
     docs: [],
+    bin: [],
     dirty: false,
+    saveFailed: false,
 
     async init(lang) {
-      let docs = (await listDocs()).map(migrate)
+      const all = (await listDocs()).map(migrate)
+      let docs = all.filter((d) => !d.deletedAt)
+      const old = Date.now() - BIN_DAYS * 86_400_000
+      const bin = all.filter((d) => d.deletedAt && d.deletedAt >= old).sort(byDeleted)
+      for (const d of all) if (d.deletedAt && d.deletedAt < old) void eraseDoc(d)
       if (!docs.length) {
-        const d = makeDoc(lang === 'zh' ? SAMPLE_ZH : SAMPLE_EN)
+        const d = makeDoc(bin.length ? '' : lang === 'zh' ? SAMPLE_ZH : SAMPLE_EN)
         await putDoc(d)
         docs = [d]
       }
       const last = localStorage.getItem(LAST_KEY)
       const doc = docs.find((d) => d.id === last) ?? docs[0]
-      set({ docs, doc, ready: true })
+      set({ docs, doc, bin, ready: true })
       for (const ev of ['pagehide', 'visibilitychange'] as const)
         window.addEventListener(ev, () => {
           if (ev === 'pagehide' || document.visibilityState === 'hidden') void get().flush()
@@ -136,7 +172,16 @@ export const useDocs = create<State>((set, get) => {
     },
 
     async remove(id) {
-      await deleteDoc(id)
+      // save first: a late save would bring the text back to the list
+      await get().flush()
+      const gone = get().docs.find((d) => d.id === id)
+      if (!gone) return false
+      const keep = !!gone.content.trim()
+      if (keep) {
+        const binned = { ...gone, deletedAt: Date.now() }
+        await putDoc(binned)
+        set({ bin: [binned, ...get().bin] })
+      } else await deleteDoc(id)
       const docs = get().docs.filter((d) => d.id !== id)
       if (get().doc?.id === id) {
         if (docs.length) {
@@ -148,6 +193,31 @@ export const useDocs = create<State>((set, get) => {
           set({ docs: [d], doc: d })
         }
       } else set({ docs })
+      return keep
+    },
+
+    async restore(id) {
+      const d = get().bin.find((x) => x.id === id)
+      if (!d) return
+      const back = { ...d }
+      delete back.deletedAt
+      await putDoc(back)
+      set({ bin: get().bin.filter((x) => x.id !== id), docs: [back, ...get().docs].sort(byDate) })
+      await get().open(id)
+    },
+
+    async erase(id) {
+      const d = get().bin.find((x) => x.id === id)
+      if (!d) return
+      await get().flush() // a picture may just have been copied out of it
+      await eraseDoc(d)
+      set({ bin: get().bin.filter((x) => x.id !== id) })
+    },
+
+    async reload() {
+      await get().flush()
+      const all = (await listDocs()).map(migrate)
+      set({ docs: all.filter((d) => !d.deletedAt), bin: all.filter((d) => d.deletedAt).sort(byDeleted) })
     },
 
     setContent(content) {
@@ -173,8 +243,15 @@ export const useDocs = create<State>((set, get) => {
       }
       const doc = get().doc
       if (!doc || !get().dirty) return
-      await putDoc(doc)
-      set({ dirty: false, docs: [doc, ...get().docs.filter((d) => d.id !== doc.id)] })
+      try {
+        await putDoc(doc)
+      } catch {
+        set({ saveFailed: true })
+        return
+      }
+      keepStorage()
+      // typing may have gone on while this was being written
+      set({ saveFailed: false, dirty: get().doc !== doc && get().doc?.id === doc.id, docs: [doc, ...get().docs.filter((d) => d.id !== doc.id)] })
     },
   }
 })

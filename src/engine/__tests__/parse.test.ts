@@ -1,3 +1,4 @@
+import { parseImageRef } from '../imageref'
 import { describe, expect, it } from 'vitest'
 import { docTitle, parseMarkdown } from '../parse'
 
@@ -46,5 +47,17 @@ describe('parseMarkdown', () => {
 
   it('finds a title', () => {
     expect(docTitle('\n\n## **你好** 世界\n正文')).toBe('你好 世界')
+  })
+})
+
+describe('pictures in a document', () => {
+  it('reads size and caption, and survives damage', () => {
+    expect(parseImageRef('lc:a1?w=50&c=%E5%9B%BE')).toEqual({ id: 'a1', size: 50, caption: '图' })
+    expect(parseImageRef('lc:a1?w=9999&c=%E5')).toEqual({ id: 'a1' })
+    expect(parseImageRef('https://a.com/1.jpg')).toBeNull()
+  })
+
+  it('does not name a document after its picture', () => {
+    expect(docTitle('![](lc:a1?c=x)\n\n**重点：**第一句')).toBe('重点：第一句')
   })
 })

@@ -8,6 +8,8 @@ export interface Doc {
   settings: DocSettings
   createdAt: number
   updatedAt: number
+  /** in the bin since; kept for a while so that it can come back */
+  deletedAt?: number
 }
 
 export interface StoredImage {
@@ -74,11 +76,19 @@ export async function putImage(blob: Blob): Promise<string> {
   return id
 }
 
+export async function putImageAs(id: string, blob: Blob) {
+  await (await db()).put('images', { id, blob, createdAt: Date.now() })
+}
+
+export async function deleteImage(id: string) {
+  await (await db()).delete('images', id)
+}
+
 export async function getImageBlob(id: string): Promise<Blob | undefined> {
   return (await (await db()).get('images', id))?.blob
 }
 
-export async function listFonts(): Promise<StoredFont[]> {
+export async function listFontBlobs(): Promise<StoredFont[]> {
   return (await db()).getAll('fonts')
 }
 
