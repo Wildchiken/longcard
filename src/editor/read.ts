@@ -142,22 +142,24 @@ const rowOf = (s: string) => (/[。；;]$/.test(s) || (/[a-z]\.$/i.test(s) && !S
 const isFact = (s: string) => FACT.test(SAYS.exec(s)?.[1] ?? '')
 /** ends as a sentence does */
 const isSaid = (s: string) => /[。！？!?…；;：:.][”"’」』）)]*$/.test(s)
-/** nothing in it says that it goes on, or that somebody says it */
+/** nothing in it says that it goes on, that somebody says it, or that it is the row of a sheet or a command */
 const isLabel = (l: Line, s = l.text) =>
   !l.as &&
   !isFixed(l) &&
   (ems(s) > 1 || /^(?![完终好嗯哦对是行啊哈赞])[\u4e00-\u9fff]$/.test(s)) &&
   ems(s) <= 20 &&
-  !/[。，,；;：:、….!！—~～]$|[。！？；].|\||^(?:https?:|www\.|[#@—“"「])|(?:(?<![小学传])说|[说喊问笑]道|[了着和与在])$/.test(s) &&
+  !/[。，,；;：:、….!！—~～]$|[。！？；].|\||^(?:https?:|www\.|[#@—“"「])|(?:(?<![小学传])说|[说喊问笑]道|[了着和与在])$|\S(?:\t| {3,}| --?(?=[a-z]))\S/.test(s) &&
   !SAYS.test(s) &&
   !STAMP.test(s)
 const isBold = (l: Line) => !!l.text && Array.from(l.el.querySelectorAll('strong')).map((b) => b.textContent).join('').trim() === l.text
 const BRACKETS = /^(?:【[^】]+】[^，。！？；]{0,14}|\[[^\]]+\]|([—=~·☆★])\1*\s*\S.*\S\s*\1+)$/
 /** the parts of a song */
 const PART = /^[（([]?(?:重复)?(?:前奏|主歌|副歌|间奏|桥段|尾奏|verse|pre-?chorus|chorus|bridge|intro|outro|hook)[^。，]{0,6}$/i
+/** the parts of a list of changes */
+const CHANGE = /^(?:added|changed|fixed|removed|deprecated|security|improved|new|新增|新功能|修复|优化|调整|改进|移除)$/i
 const PRICED = /^[^\s\d]{1,10}\s*(?:[¥￥$€]\s?\d+(?:\.\d+)?|\d+(?:\.\d+)?\s?元)(?:\/\S{1,2})?$/
-/** "周一" and "周二", "3月" and "4月" are the same thing counted, and so are A. and B., 小点 ¥16 and 大点 ¥28 */
-const shapeOf = (s: string) => s.replace(PRICED, '¥0').replace(/^[a-z](?=[.．、)）])/i, '0').replace(/(?<=周|星期|礼拜)[一二三四五六日天末]/g, '0').replace(/[一二三四五六七八九十]+|\d+/g, '0')
+/** "周一" and "周二", "3月" and "4月" are the same thing counted, and so are A. and B., 小点 ¥16 and 大点 ¥28, 1.8.0 and 1.7.2（旧版） */
+const shapeOf = (s: string) => s.replace(PRICED, '¥0').replace(/^\[?v?\d+(?:\.\d+){2,}.*/i, '0.0.0').replace(/^[a-z](?=[.．、)）])/i, '0').replace(/(?<=周|星期|礼拜)[一二三四五六日天末]/g, '0').replace(/[一二三四五六七八九十]+|\d+/g, '0')
 /** a price, a telephone number, a time; but v2.1.0 and 12月 can be headings */
 const isAmount = (s: string) => (/^\D{0,2}\d[\d.,:]*\s*\D{0,2}$/.test(s) && !/[年月日号周楼]|^v|^\d+\.\d+\.\d+$/i.test(s)) || /^[\s()+-]*(?:\d[\s()+-]*){10,}$|^[\d\s./-]+:\d\d(?::\d\d)?$/.test(s)
 /** 周一, 12/24, Monday: a day begins, with or without its name */
@@ -188,6 +190,7 @@ function labelsOfAKind(lines: Line[]): Set<Line> {
   }
   all((l) => EMOJI.test(l.text) && isLabel(l))
   all((l) => BRACKETS.test(l.text) || PART.test(l.text))
+  all((l) => CHANGE.test(l.text), 20, 'change')
   // [间奏] has no words
   const song = lines.filter((l) => PART.test(l.text))
   if (song.length > 1) song.forEach((l) => found.add(l))
@@ -270,7 +273,8 @@ function findSubheads(lines: Line[]) {
   const above = (sure: boolean) =>
     lines.filter((l, i) => {
       const [before, below] = [lines[i - 1], lines[i + 1]]
-      if (i === 1 && before.as === 'title' && byline(l.text)) return false
+      // a poet, but not Light, Water, Harvest
+      if (i === 1 && before.as === 'title' && byline(l.text) && !/^[a-z]+$/i.test(l.text)) return false
       const least = Math.max(!sure ? 10 : /[？?]$/.test(l.text) ? 12 : 16, ems(l.text) * 1.5)
       return isLabel(l) && !!below?.text && !below.as && isSaid(below.text) && !SAYS.test(below.text) && ems(below.text) >= least && (l.gap || !before?.text || (before.as ? before.as !== 'head' : isSaid(before.text)))
     })
@@ -373,6 +377,9 @@ function hasTitle(lines: Line[]): boolean {
     if (poem || (third?.gap && isTitle(first.text, textOf(rest.slice(1)))) || group.slice(1, 3).some(long)) return true
   }
   if (isUnlike(first.text, group.flatMap((l) => l.text || []))) return true
+  // a few words, a few words, a paragraph, a few words, a paragraph
+  const opens = (l: Line, i: number) => isLabel(l) && said(rest[i + 1]) && ems(rest[i + 1].text) >= ems(l.text) * 1.5
+  if (opens(next, 0) && rest.slice(2).some((l, i) => opens(l, i + 2))) return true
   const inTwoTongues = isLatin(first.text) !== isLatin(next.text) && (blank(1) - 1 !== 2 || NAMED.test(first.text))
   return (group.length === 1 || third?.as === 'head') && !!third && !said(next) && ems(next.text) <= 20 && (!!third.as || long(third) || (/\d/.test(next.text) && blank(1) - 1 !== 2 && size >= 40) || inTwoTongues || (isLabel(third) && said(rest[2])))
 }
@@ -487,15 +494,29 @@ function build(lines: Line[], split: boolean, chat: boolean): HTMLElement {
   return out
 }
 
+/** An empty line after every line, as <p> after <p> comes from a web page: it parts nothing. */
+function isSpaced(lines: Line[]): boolean {
+  const short = lines.filter((l) => l.text && !isSaid(l.text) && ems(l.text) <= 20)
+  return lines.length > 3 && lines.every((l) => l.gap) && short.length * 2 > lines.length
+}
+
 /** `fresh`: on an empty page, where a text can begin with its title. `split`: a line may be a paragraph. */
 export function understand(lines: Line[], fresh: boolean, split: boolean): HTMLElement {
   // who types ## for a heading leaves other lines what they are
   const chat = isChat(lines)
   const plain = !chat && !lines.some(isTyped)
+  const spaced = isSpaced(lines)
+  if (spaced) lines.forEach((l, i) => (l.gap = !i))
   findMarks(lines, false)
   if (plain) findLabels(lines)
-  if (fresh && !lines.some((l) => l.el.tagName === 'H1') && hasTitle(lines)) lines[0].as = 'title'
+  if (fresh && !lines.some((l) => l.el.tagName === 'H1') && hasTitle(lines)) {
+    lines[0].as = 'title'
+    // the title in another language, not the only section
+    const heads = lines.filter((l) => l.as === 'head')
+    if (heads.length === 1 && heads[0] === lines[1] && !lines[1].mark && isLatin(lines[0].text) !== isLatin(lines[1].text)) lines[1].as = undefined
+  }
   if (plain) findSubheads(lines)
+  if (spaced) for (const l of lines) l.gap = true
   nest(lines)
   return build(lines, split, chat)
 }

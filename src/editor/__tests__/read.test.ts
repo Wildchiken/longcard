@@ -215,6 +215,28 @@ const READ: Record<string, [string, string]> = {
     "图书馆元旦开放时间\nLibrary Hours on New Year's Day\n\n12月31日 9:00–17:00\nDec 31, 9 am–5 pm\n\n1月1日 闭馆\nJan 1, closed\n\n1月2日起恢复正常。\nRegular hours resume on Jan 2.",
     "# 图书馆元旦开放时间\n\nLibrary Hours on New Year's Day\n\n12月31日 9:00–17:00\nDec 31, 9 am–5 pm\n\n1月1日 闭馆\nJan 1, closed\n\n1月2日起恢复正常。\nRegular hours resume on Jan 2.",
   ],
+  'an empty line after every line': [
+    '老灶火锅\n\n锅底\n\n牛油锅 68元\n\n番茄锅 48元\n\n酒水\n\n酸梅汤 12元\n\n啤酒 8元',
+    '# 老灶火锅\n\n## 锅底\n\n牛油锅 68元\n\n番茄锅 48元\n\n## 酒水\n\n酸梅汤 12元\n\n啤酒 8元',
+  ],
+  'a poem with an empty line after every line': ['登鹳雀楼\n\n王之涣（唐）\n\n白日依山尽，\n\n黄河入海流。', '# 登鹳雀楼\n\n王之涣（唐）\n\n白日依山尽，\n\n黄河入海流。'],
+  'the rows of a sheet with empty lines between them': ['联系方式\n\n姓名\t部门\t电话\n\n林一\t设计\t8126\n\n周二\t运营\t8127', '# 联系方式\n\n姓名\t部门\t电话\n\n林一\t设计\t8126\n\n周二\t运营\t8127'],
+  'a title right above the first section': [
+    'Keeping a basil plant alive\nLight\nPut it on a sunny windowsill, at least six hours a day.\nWater\nWater from below when the top of the soil feels dry.',
+    '# Keeping a basil plant alive\n\n## Light\n\nPut it on a sunny windowsill, at least six hours a day.\n\n## Water\n\nWater from below when the top of the soil feels dry.',
+  ],
+  'versions, the last one with a word more': [
+    '1.8.0 更新内容（12月18日）\n- 新增：订单可以分开寄\n- 修复：部分安卓机型无法付款\n1.7.2（12月2日）\n- 修复：优惠券不显示',
+    '## 1.8.0 更新内容（12月18日）\n\n- 新增：订单可以分开寄\n- 修复：部分安卓机型无法付款\n\n## 1.7.2（12月2日）\n\n- 修复：优惠券不显示',
+  ],
+  'what was added and fixed in each version': [
+    'v2.1.0\nAdded\nDark mode for the reader\nSwipe to go back\nFixed\nPage numbers in PDF export\n\nv2.0.1\nFixed\nLogin on old devices',
+    '## v2.1.0\n\n### Added\n\nDark mode for the reader\nSwipe to go back\n\n### Fixed\n\nPage numbers in PDF export\n\n## v2.0.1\n\n### Fixed\n\nLogin on old devices',
+  ],
+  'a title in two languages, above facts': [
+    '冬日市集\nWinter Market\n时间 Time：12月24日 14:00\n地点 Place：老码头 Old Pier\n热红酒、手作、现场音乐',
+    '# 冬日市集\n\nWinter Market\n时间 Time：12月24日 14:00\n地点 Place：老码头 Old Pier\n热红酒、手作、现场音乐',
+  ],
   'commands': ['Git 常用命令\ngit status 查看状态\ngit add . 添加改动\ngit push 推送', '# Git 常用命令\n\ngit status 查看状态\ngit add . 添加改动\ngit push 推送'],
   'a song with its writer': ["Lantern Street\nWords and music: May Lin\n\nThere's a light on Lantern Street\nWhere we used to meet", "# Lantern Street\n\nWords and music: May Lin\n\nThere's a light on Lantern Street\nWhere we used to meet"],
   'one sentence in three languages': ['中文：请勿触摸展品。\nEnglish: Please do not touch.\n日本語：展示品に触れないでください。', '中文：请勿触摸展品。\n\nEnglish: Please do not touch.\n\n日本語：展示品に触れないでください。'],
@@ -330,6 +352,8 @@ describe('the title of a paste', () => {
   ])('%s', (_, text) => expect(titled(text)).toBe(true))
 
   it.each([
+    ['somebody who says who he is', '大家好，我是小林\n\n今年刚来杭州，平时喜欢爬山、拍照、逛菜市场，也喜欢下雨天待在家里看书。\n\n想认识周末能一起出门的朋友。'],
+    ['a chat out of Telegram', 'Anna, [22.12.26 12:03]\n\nAre we still on for tomorrow? I would like to bring my sister.\n\nTom, [22.12.26 12:05]\n\nYes, of course!'],
     ['a short talk', '晚饭吃什么？\n随便\n那就吃面'],
     ['a list with a few words before it', '麻烦分别寄到：\n1. 北京 张敏\n2. 成都 刘洋'],
     ['things to buy', '鸡胸肉\n西兰花\n糙米饭\n水煮蛋'],
