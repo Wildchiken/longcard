@@ -144,6 +144,36 @@ const READ: Record<string, [string, string]> = {
     '浣溪沙\n晏殊〔宋〕\n一曲新词酒一杯，去年天气旧亭台。夕阳西下几时回？\n无可奈何花落去，似曾相识燕归来。小园香径独徘徊。',
     '# 浣溪沙\n\n晏殊〔宋〕\n\n一曲新词酒一杯，去年天气旧亭台。夕阳西下几时回？\n无可奈何花落去，似曾相识燕归来。小园香径独徘徊。',
   ],
+  'a chat with two blanks before the date': [
+    '舅妈  2026/12/20 19:02\n年夜饭订哪家？\n表哥  2026/12/20 19:05\n老地方吧，包间大\n舅妈  2026/12/20 19:06\n那我明天去交定金，每家先转300\n我  2026/12/20 19:10\n收到',
+    '舅妈  2026/12/20 19:02\n年夜饭订哪家？\n\n表哥  2026/12/20 19:05\n老地方吧，包间大\n\n舅妈  2026/12/20 19:06\n那我明天去交定金，每家先转300\n\n我  2026/12/20 19:10\n收到',
+  ],
+  'a week with one time in it': ['第51周计划\n周一 交季度报告\n周二 牙医 16:30\n周三 和小北吃饭', '# 第51周计划\n\n周一 交季度报告\n周二 牙医 16:30\n周三 和小北吃饭'],
+  'the last thing needed, right above the steps': [
+    '红豆沙\n红豆 200克\n陈皮 一小块\n清水 1.5升\n1. 红豆提前泡一晚。\n2. 冷水下锅。',
+    '# 红豆沙\n\n红豆 200克\n陈皮 一小块\n清水 1.5升\n\n1. 红豆提前泡一晚。\n2. 冷水下锅。',
+  ],
+  'days, and a sentence at the end': [
+    '考试安排\n1月8日\n上午 语文\n下午 物理\n1月9日\n上午 英语\n考试前十五分钟进场，迟到半小时不得入场。',
+    '# 考试安排\n\n## 1月8日\n\n上午 语文\n下午 物理\n\n## 1月9日\n\n上午 英语\n\n考试前十五分钟进场，迟到半小时不得入场。',
+  ],
+  'two parts, each with a name': [
+    "What's new in 5.4\n\nEditor\nPaste tables from a sheet\nUndo goes back 200 steps\n\nExport\nFiles are half the size\nCards keep their order\n\nThanks for the reports.",
+    "# What's new in 5.4\n\n## Editor\n\nPaste tables from a sheet\nUndo goes back 200 steps\n\n## Export\n\nFiles are half the size\nCards keep their order\n\nThanks for the reports.",
+  ],
+  'a menu with a line under its name': [
+    'Sunday Brunch\nserved until 3 pm\n\nEggs\nEggs Benedict 11\nShakshuka 10\n\nDrinks\nOrange juice 5\nMimosa 8',
+    '# Sunday Brunch\n\nserved until 3 pm\n\n## Eggs\n\nEggs Benedict 11\nShakshuka 10\n\n## Drinks\n\nOrange juice 5\nMimosa 8',
+  ],
+  'a song with three names': [
+    '雨夜的士\n曲：阿Ken\n词：小鹿\n唱：小鹿\n\nVerse 1\n雨水打湿霓虹\n司机问我去哪\n\nChorus\n带我回那年夏天\n那里还有你的声音',
+    '# 雨夜的士\n\n曲：阿Ken\n词：小鹿\n唱：小鹿\n\n## Verse 1\n\n雨水打湿霓虹\n司机问我去哪\n\n## Chorus\n\n带我回那年夏天\n那里还有你的声音',
+  ],
+  'two poems under one title': [
+    '悯农二首\n李绅 唐\n其一\n春种一粒粟，秋收万颗子。\n其二\n锄禾日当午，汗滴禾下土。',
+    '# 悯农二首\n\n李绅 唐\n\n## 其一\n\n春种一粒粟，秋收万颗子。\n\n## 其二\n\n锄禾日当午，汗滴禾下土。',
+  ],
+  'a poem in short stanzas, with its poet': ['站台\n陆小弦\n\n火车开走以后\n站台忽然宽了\n\n像一个人\n拿不定主意', '# 站台\n\n陆小弦\n\n火车开走以后\n站台忽然宽了\n\n像一个人\n拿不定主意'],
   'commands': ['Git 常用命令\ngit status 查看状态\ngit add . 添加改动\ngit push 推送', '# Git 常用命令\n\ngit status 查看状态\ngit add . 添加改动\ngit push 推送'],
   'a song with its writer': ["Lantern Street\nWords and music: May Lin\n\nThere's a light on Lantern Street\nWhere we used to meet", "# Lantern Street\n\nWords and music: May Lin\n\nThere's a light on Lantern Street\nWhere we used to meet"],
   'one sentence in three languages': ['中文：请勿触摸展品。\nEnglish: Please do not touch.\n日本語：展示品に触れないでください。', '中文：请勿触摸展品。\n\nEnglish: Please do not touch.\n\n日本語：展示品に触れないでください。'],

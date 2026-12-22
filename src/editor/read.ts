@@ -136,7 +136,7 @@ export function linesOf(root: Element): Line[] {
 const EMOJI = /^(?!\d)\p{Extended_Pictographic}/u
 const BOOK = /^《[^》]+》[^，。！？；：:,]{0,12}$/
 /** What the lines of a column have in common: 7:30 起床, 地点：3楼, 番茄 2个, 《晴天》周杰伦, [新增] 横排, Summer / 久石让, apple 苹果, 📍 河边 */
-const KINDS = [/^[\d½¼¾⅓⅔]/, SAYS, /\d\s*\S{0,3}$/, BOOK, /^(?:\[[^\]]+\]|【[^】]+】)./, /\S (?:[/|–—-]|\.{3,}) ?\S/, /^[a-z][a-z.' -]* [\u4e00-\u9fff]|^[\u4e00-\u9fff]+ [a-z]/i, EMOJI]
+const KINDS = [/^[\d½¼¾⅓⅔]/, SAYS, /\d(?! ?[ap]m$)\s*\S{0,3}$/i, /\d ?[ap]m$/i, BOOK, /^(?:\[[^\]]+\]|【[^】]+】)./, /\S (?:[/|–—-]|\.{3,}) ?\S/, /^[a-z][a-z.' -]* [\u4e00-\u9fff]|^[\u4e00-\u9fff]+ [a-z]/i, EMOJI]
 /** which of these a line shows, bit by bit; a sentence is none of them */
 const rowOf = (s: string) => (/[。；;]$/.test(s) || (/[a-z]\.$/i.test(s) && !SAYS.test(s)) ? 0 : KINDS.reduce((bits, kind, i) => bits | (kind.test(s) ? 1 << i : 0), 0))
 const isFact = (s: string) => FACT.test(SAYS.exec(s)?.[1] ?? '')
@@ -204,8 +204,8 @@ function labelsOfAKind(lines: Line[]): Set<Line> {
   // 冷盘, 热菜, 点心: every part of the page begins with a very short line
   const starts = lines.flatMap((l, i) => (l.gap ? [i] : []))
   const parts = starts.map((i, k) => lines.slice(i, starts[k + 1])).filter((part, k) => k && part.length > 1)
-  const isShort = ([l, ...under]: Line[]) => isLabel(l) && ems(l.text) <= 6 && under.reduce((n, x) => n + ems(x.text), 0) >= ems(l.text) * 1.5 * under.length
-  if (parts.length > 2 && parts.every(isShort) && new Set(parts.map(([l]) => l.text)).size === parts.length) parts.forEach(([l]) => found.add(l))
+  const isShort = ([l, ...under]: Line[]) => isLabel(l) && ems(l.text) <= 6 && !TALK.test(l.text) && under.reduce((n, x) => n + ems(x.text), 0) >= ems(l.text) * 1.5 * under.length
+  if (parts.length > 1 && parts.every(isShort) && new Set(parts.map(([l]) => l.text)).size === parts.length) parts.forEach(([l]) => found.add(l))
   return found
 }
 
@@ -215,9 +215,15 @@ function findLabels(lines: Line[]) {
   const under = new Set<string>()
   const thin: Line[] = []
   let rows = 0
+  /** 清水 1.5升, after 红豆 200克 */
+  const inColumn = (i: number) => {
+    let j = i
+    while (!lines[j].gap && lines[j - 1]?.text && !lines[j - 1].as) if (rowOf(lines[--j].text) & rowOf(lines[i].text)) return true
+    return false
+  }
   lines.forEach((l, i) => {
     const below = lines[i + 1]
-    if (!below || !(found.has(l) || (isLabel(l) && ems(l.text) <= 12 && !/[？?]$/.test(l.text)))) return
+    if (!below || !(found.has(l) || (isLabel(l) && ems(l.text) <= 12 && !/[？?]$/.test(l.text) && !inColumn(i)))) return
     if (below.as === 'item') {
       const { kind, n } = below.mark!
       const before = lines.slice(0, i).reverse().find((x) => x.as === 'item' && x.mark!.kind === kind)
@@ -251,7 +257,7 @@ function findSubheads(lines: Line[]) {
       const [before, below] = [lines[i - 1], lines[i + 1]]
       if (i === 1 && before.as === 'title' && byline(l.text)) return false
       const least = Math.max(!sure ? 10 : /[？?]$/.test(l.text) ? 12 : 16, ems(l.text) * 1.5)
-      return isLabel(l) && !!below?.text && !below.as && isSaid(below.text) && !SAYS.test(below.text) && ems(below.text) >= least && (l.gap || !before?.text || before.as || isSaid(before.text))
+      return isLabel(l) && !!below?.text && !below.as && isSaid(below.text) && !SAYS.test(below.text) && ems(below.text) >= least && (l.gap || !before?.text || (before.as ? before.as !== 'head' : isSaid(before.text)))
     })
   // where there are some, others need not have as much under them
   if (above(true).length < 2 && !lines.some((l) => l.as === 'head' && !l.mark)) return
@@ -312,12 +318,17 @@ function hasTitle(lines: Line[]): boolean {
     // 用料 with 做法 further down is a heading like that one, but not with [做法]
     const formOf = (s: string) => [EMOJI, BRACKETS, /[：:]$/].findIndex((form) => form.test(s))
     const alike = rest.filter((l) => l.as === 'head' && l.mark?.kind === first.mark?.kind && formOf(l.text) === formOf(first.text))
-    const below = (l: Line) => lines[lines.indexOf(l) + 1]
-    const same = alike.some((l) => shapeOf(l.text) === shapeOf(first.text) || (below(l)?.as === next.as && isFixed(below(l)) === isFixed(next) && !(ems(first.text) > 8 && ems(first.text) > ems(l.text) * 1.5)))
+    // nor if something else stands under it: 词：, 曲： and then verses
+    const under = (l: Line) => {
+      const [below, more] = lines.slice(lines.indexOf(l) + 1)
+      return !below ? '' : below.as ?? (isFixed(below) ? 'fixed' : String(rowOf(below.text) & (!more || more.as || more.gap ? -1 : rowOf(more.text))))
+    }
+    const same = alike.some((l) => shapeOf(l.text) === shapeOf(first.text) || (under(l) === under(first) && !(ems(first.text) > 8 && ems(first.text) > ems(l.text) * 1.5)))
     return !same || (NAMED.test(first.text) && !alike.some((l) => NAMED.test(l.text)))
   }
   if (isBold(first) || next.as || isFixed(next) || isSeries(next, third)) return true
-  if (next.gap) return isTitle(first.text, texts.join('\n\n'))
+  const textOf = (some: Line[]) => some.map((l) => (l.gap ? '\n' : '') + l.text).join('\n')
+  if (next.gap) return isTitle(first.text, textOf(rest))
   const blank = (from: number) => ((i) => (i < 0 ? rest.length : i))(rest.findIndex((l, i) => i > from && l.gap))
   const group = rest.slice(0, blank(0))
   const said = (l?: Line) => !!l?.text && isSaid(l.text)
@@ -326,7 +337,7 @@ function hasTitle(lines: Line[]): boolean {
   if (/[？！?!]$/.test(first.text) && size < 80) return false
   // facts, a letter, a paragraph
   const [own, a, b, c] = [first, ...group].map((l) => (SAYS.test(l.text) ? 2 : 0) | rowOf(l.text))
-  if (a & b & ~own || (a && b && c && !own)) return true
+  if (((a & b) | (a & c) | (b & c)) & ~own || (a && b && c && !own)) return true
   const called = (s: string) => /[：:]$/.test(s) && SAYS.test(s)
   if (/[：:]$/.test(next.text) && (!called(next.text) || (said(group[1]) && texts.filter(called).length < 2))) return true
   if (said(next) && ems(next.text) >= Math.max(20, ems(first.text) * 1.5)) return true
@@ -340,7 +351,7 @@ function hasTitle(lines: Line[]): boolean {
       third.gap = true
       for (const l of rest) l.verse = ems(l.text) <= 30
     }
-    if (poem || (third?.gap && size >= 40) || group.slice(1, 3).some(long)) return true
+    if (poem || (third?.gap && isTitle(first.text, textOf(rest.slice(1)))) || group.slice(1, 3).some(long)) return true
   }
   if (isUnlike(first.text, group.flatMap((l) => l.text || []))) return true
   const inTwoTongues = isLatin(first.text) !== isLatin(next.text) && blank(1) - 1 !== 2
@@ -348,11 +359,17 @@ function hasTitle(lines: Line[]): boolean {
 }
 
 const AGE = '(?:先秦|两?汉|魏晋|南北朝|隋|唐|五代|宋|元|明|清|近代|现代|当代)代?'
-const POET = new RegExp(`^[[【（(〔]?${AGE}[\\]】）)〕·・：:\\s]|[[【（(〔]${AGE}[\\]】）)〕]$`)
+const POET = new RegExp(`^[[【（(〔]?${AGE}[\\]】）)〕·・：:\\s]|[[【（(〔\\s]${AGE}[\\]】）)〕]?$`)
 const CREDIT = /^(?:作者|文|撰文|来源|译|[作填]?词曲?|作?曲|演唱|原唱|by|words|music|lyrics|written|translated)(?:[\s：:/｜|]|$)|^(?:19|20)\d\d[-./年]\s?\d{1,2}[-./月]/i
 const byline = (s: string) => (ems(s) <= 4 && !/[\d，。！？]/.test(s)) || CREDIT.test(s) || POET.test(s)
 
 // ── building ───────────────────────────────────────────────────
+
+/** "小林 12:03" above what he says, and again; but not a day after a day of a timetable. */
+function isChat(lines: Line[]): boolean {
+  const stamps = lines.flatMap((l, i) => (STAMP.test(l.text) ? [i] : []))
+  return stamps.length > 1 && stamps.filter((i) => lines[i + 1] && !stamps.includes(i + 1)).length * 3 > stamps.length * 2
+}
 
 /** Take the mark off the front of a line. */
 function strip(el: Element, n: number) {
@@ -377,7 +394,7 @@ function linesArePars(lines: Line[]): boolean {
   return lines.filter((l) => l.gap).length < 3 ? said.some((w) => w > 12) : said.filter((w) => w > 24).length * 2 > said.length
 }
 
-function build(lines: Line[], split: boolean): HTMLElement {
+function build(lines: Line[], split: boolean, chat: boolean): HTMLElement {
   const out = make('div')
   const depths = depthsOf(lines, lines.filter(isTyped).map((l) => ({ level: Number(l.el.tagName[1]) })))
   const pars = split && linesArePars(lines)
@@ -393,7 +410,7 @@ function build(lines: Line[], split: boolean): HTMLElement {
     group.forEach((l, i) => {
       const before = group[i - 1]?.text ?? ''
       // facts are over where a sentence begins; a name and a date at the end stay together
-      const starts = twins ? pars && i % 2 === 0 : !STAMP.test(before) && ((apart && (ends[i] || ends[i - 1])) || (split && (STAMP.test(l.text) || (l.indent > 3 && !verse) || (isFact(before) && ends[i]) || (list && i === group.length - 1 && /[：:]$/.test(l.text)))))
+      const starts = twins ? pars && i % 2 === 0 : !(chat && STAMP.test(before)) && ((apart && (ends[i] || ends[i - 1])) || (split && ((chat && STAMP.test(l.text)) || (l.indent > 3 && !verse) || (isFact(before) && ends[i]) || (list && i === group.length - 1 && /[：:]$/.test(l.text)))))
       if (i && !starts) out.lastElementChild!.append(make('br'), ...Array.from(l.el.childNodes))
       else out.append(l.el)
     })
@@ -450,11 +467,12 @@ function build(lines: Line[], split: boolean): HTMLElement {
 /** `fresh`: on an empty page, where a text can begin with its title. `split`: a line may be a paragraph. */
 export function understand(lines: Line[], fresh: boolean, split: boolean): HTMLElement {
   // who types ## for a heading leaves other lines what they are
-  const typed = lines.some(isTyped)
+  const chat = isChat(lines)
+  const plain = !chat && !lines.some(isTyped)
   findMarks(lines, false)
-  if (!typed) findLabels(lines)
+  if (plain) findLabels(lines)
   if (fresh && !lines.some((l) => l.el.tagName === 'H1') && hasTitle(lines)) lines[0].as = 'title'
-  if (!typed) findSubheads(lines)
+  if (plain) findSubheads(lines)
   nest(lines)
-  return build(lines, split)
+  return build(lines, split, chat)
 }
