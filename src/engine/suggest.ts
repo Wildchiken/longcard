@@ -31,6 +31,8 @@ export function suggestStyle(blocks: Block[]): Suggestion | null {
   const code = rest.some((b) => b.type === 'code' || b.type === 'table')
 
   const lines = paras.flatMap((b) => wordsOf(b).split('\n')).filter((l) => l.trim())
+  // prices, times, phone numbers: lines to look things up in, not to recite
+  const facts = lines.length > 2 && lines.filter((l) => /\d/.test(l)).length * 3 > lines.length
 
   // people talking: at least two of them, one more than once
   const who = speakers(rest)
@@ -41,11 +43,11 @@ export function suggestStyle(blocks: Block[]): Suggestion | null {
   const tasks = items.filter((b) => b.type === 'listItem' && b.task !== null).length
   if (!code && items.length >= 3 && short * 4 >= items.length * 3 && paras.length * 2 <= items.length && (tasks * 2 > items.length || TO_DO.test(title) || (items.length >= 5 && heads.length < 3))) return 'list'
 
-  // verse: nearly everything is short lines, broken by hand
+  // verse: nearly everything is short lines, broken by hand; the poet may stand alone
   const broken = paras.filter((b) => wordsOf(b).includes('\n')).length
-  if (chinese && !items.length && !code && lines.length >= 4 && size <= 600 && broken * 2 > paras.length && lines.every((l) => Array.from(l.trim()).length <= 18)) return 'vertical'
+  if (chinese && !items.length && !code && !facts && lines.length >= 4 && size <= 600 && broken * 2 >= paras.length && lines.every((l) => Array.from(l.trim()).length <= 18)) return 'vertical'
 
-  if (!heads.length && !items.length && !code && size <= 80 && rest.length <= 3) return 'quote'
+  if (!heads.length && !items.length && !code && !facts && size <= 80 && rest.length <= 3) return 'quote'
 
   if (heads.length >= 3) {
     const numbered = heads.filter((h) => STEP_HEAD.test(wordsOf(h))).length
