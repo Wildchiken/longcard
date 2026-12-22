@@ -246,13 +246,18 @@ describe('pasting plain text', () => {
     expect(domToMd(html(md))).toBe(md)
   })
 
+  it('keeps a signature together, and paragraphs apart', () => {
+    expect(pastedText('致毕业生：\n愿你们走出校门的时候，仍然记得第一次走进来的样子。\n                  班主任 陈老师\n                  2026年6月')).toMatch(/班主任 陈老师\n2026年6月$/)
+    expect(pastedText('　　第一段话\n　　第二段话写得比第一段长一些，也比一句诗要长')).toBe('第一段话\n\n第二段话写得比第一段长一些，也比一句诗要长')
+  })
+
   it('reads nothing where there is nothing', () => {
     for (const text of ['', '\n', ' \n\t\n']) expect(pastedText(text, true)).toBe('')
   })
 
   it('finds a table right under lines, without an empty one', () => {
     expect(pastedText('班委\n先开会\n先报名\n职务\t姓名\n班长\t周航\n学委\t苏晴', true)).toBe(
-      '班委\n先开会\n\n## 先报名\n\n| 职务 | 姓名 |\n| --- | --- |\n| 班长 | 周航 |\n| 学委 | 苏晴 |',
+      '# 班委\n\n先开会\n\n## 先报名\n\n| 职务 | 姓名 |\n| --- | --- |\n| 班长 | 周航 |\n| 学委 | 苏晴 |',
     )
   })
 
@@ -276,10 +281,16 @@ describe('the title of a paste', () => {
     ['is much shorter', '小满\n麦粒渐满\n雨水渐满\n心事刚刚好'],
     ['is longer than the things below', '面包店今日上新\n海盐可颂\n黑芝麻贝果\n肉桂卷'],
     ['only names what the others say', '第三次搬家\n箱子比上次少了一半\n带走的只有书和锅\n钥匙放在鞋柜上了'],
+    ['is a question', 'iPad 和笔记本怎么选？\n记笔记、画画选 iPad\n写论文、写代码选笔记本\n出门多就选轻的'],
+    ['is a question with options', '你是哪种朋友？\nA. 随叫随到\nB. 一年见一次\nC. 带大家吃好吃的'],
+    ['is a name with a colon', '家长会记录：\n1、每天阅读30分钟\n2、寒假作业1月20日发'],
+    ['has one line between it and the first heading', 'Weekly sync, Dec 21\nAttendees: Priya, Tom\nDecisions\n- Ship on Jan 6\n- Drop the beta flag\nAction items\n- Tom: update the docs'],
     ['is an invitation, with a letter below', '诚挚邀请\n张先生阖家：\n我们定于2027年1月16日举行婚礼。'],
   ])('%s', (_, text) => expect(titled(text)).toBe(true))
 
   it.each([
+    ['a short talk', '晚饭吃什么？\n随便\n那就吃面'],
+    ['a list with a few words before it', '麻烦分别寄到：\n1. 北京 张敏\n2. 成都 刘洋'],
     ['things to buy', '鸡胸肉\n西兰花\n糙米饭\n水煮蛋'],
     ['things to buy, counted', '胡萝卜两根\n土豆三个\n洋葱一个\n牛腩一斤'],
     ['a song', '没有什么能够阻挡\n你对自由的向往\n天马行空的生涯\n你的心了无牵挂'],

@@ -156,8 +156,8 @@ const BRACKETS = /^(?:【[^】]+】[^，。！？；]{0,14}|\[[^\]]+\]|([—=~·
 /** the parts of a song */
 const PART = /^[（([]?(?:重复)?(?:前奏|主歌|副歌|间奏|桥段|尾奏|verse|pre-?chorus|chorus|bridge|intro|outro|hook)[^。，]{0,6}$/i
 const PRICED = /^[^\s\d]{1,10}\s*(?:[¥￥$€]\s?\d+(?:\.\d+)?|\d+(?:\.\d+)?\s?元)(?:\/\S{1,2})?$/
-/** "周一" and "周二", "3月" and "4月" are the same thing counted, and so are 小点 ¥16 and 大点 ¥28 */
-const shapeOf = (s: string) => s.replace(PRICED, '¥0').replace(/(?<=周|星期|礼拜)[一二三四五六日天末]/g, '0').replace(/[一二三四五六七八九十]+|\d+/g, '0')
+/** "周一" and "周二", "3月" and "4月" are the same thing counted, and so are A. and B., 小点 ¥16 and 大点 ¥28 */
+const shapeOf = (s: string) => s.replace(PRICED, '¥0').replace(/^[a-z](?=[.．、)）])/i, '0').replace(/(?<=周|星期|礼拜)[一二三四五六日天末]/g, '0').replace(/[一二三四五六七八九十]+|\d+/g, '0')
 /** a price, a telephone number, a time; but v2.1.0 and 12月 can be headings */
 const isAmount = (s: string) => (/^\D{0,2}\d[\d.,:]*\s*\D{0,2}$/.test(s) && !/[年月日号周楼]|^v/i.test(s)) || /^[\s()+-]*(?:\d[\s()+-]*){10,}$|^[\d\s./-]+:\d\d(?::\d\d)?$/.test(s)
 const isLatin = (s: string) => /[a-z]/i.test(s) && !/[\u4e00-\u9fff]/.test(s)
@@ -299,6 +299,7 @@ function isUnlike(first: string, rest: string[]): boolean {
   const name = NAMED.exec(first)?.[0]
   if (name ? !rest.some((s) => NAMED.exec(s)?.[0] === name) : NOUN.test(first) && rest.filter((s) => NOUN.test(s)).length * 2 < rest.length) return true
   if (talks) return false
+  if (/[？?]$/.test(first)) return !rest.some((s) => /[？?]$/.test(s))
   // it is much shorter, or longer than the things in a list, or they say something and it does not
   const width = ems(first)
   const widths = rest.map(ems).sort((a, b) => a - b)
@@ -309,7 +310,8 @@ function isUnlike(first: string, rest: string[]): boolean {
 /** Is the first line the title? It need not have an empty line after it. */
 function hasTitle(lines: Line[]): boolean {
   const [first, next, third] = lines
-  if (!first?.text || !next || !titleLike(first.text)) return false
+  const called = first?.text.replace(/[：:]$/, '')
+  if (!called || !next || !titleLike(called) || (called !== first.text && !NAMED.test(called))) return false
   const rest = lines.slice(1)
   const texts = rest.map((l) => l.text)
   const bars = (s: string) => s.split(/[|｜]/).length
@@ -334,12 +336,12 @@ function hasTitle(lines: Line[]): boolean {
   const said = (l?: Line) => !!l?.text && isSaid(l.text)
   const long = (l?: Line) => said(l) && ems(l!.text) > 24
   const size = texts.join('').length
-  if (/[？！?!]$/.test(first.text) && size < 80) return false
+  if (/[？！?!]$/.test(first.text) && size < 80 && group.length < 3) return false
   // facts, a letter, a paragraph
   const [own, a, b, c] = [first, ...group].map((l) => (SAYS.test(l.text) ? 2 : 0) | rowOf(l.text))
   if (((a & b) | (a & c) | (b & c)) & ~own || (a && b && c && !own)) return true
-  const called = (s: string) => /[：:]$/.test(s) && SAYS.test(s)
-  if (/[：:]$/.test(next.text) && (!called(next.text) || (said(group[1]) && texts.filter(called).length < 2))) return true
+  const greets = (s: string) => /[：:]$/.test(s) && SAYS.test(s)
+  if (/[：:]$/.test(next.text) && (!greets(next.text) || (said(group[1]) && texts.filter(greets).length < 2))) return true
   if (said(next) && ems(next.text) >= Math.max(20, ems(first.text) * 1.5)) return true
   // verse, with or without its poet
   const broken = (some: Line[]) => some.length > 1 && some.every((l) => ems(l.text) <= 20 && /[，。！？；、,.!?;][”"’」』）)]*$/.test(l.text))
@@ -355,7 +357,7 @@ function hasTitle(lines: Line[]): boolean {
   }
   if (isUnlike(first.text, group.flatMap((l) => l.text || []))) return true
   const inTwoTongues = isLatin(first.text) !== isLatin(next.text) && blank(1) - 1 !== 2
-  return group.length === 1 && !!third && !said(next) && ems(next.text) <= 20 && (!!third.as || long(third) || inTwoTongues || (isLabel(third) && said(rest[2])))
+  return (group.length === 1 || third?.as === 'head') && !!third && !said(next) && ems(next.text) <= 20 && (!!third.as || long(third) || inTwoTongues || (isLabel(third) && said(rest[2])))
 }
 
 const AGE = '(?:先秦|两?汉|魏晋|南北朝|隋|唐|五代|宋|元|明|清|近代|现代|当代)代?'
@@ -400,6 +402,8 @@ function build(lines: Line[], split: boolean, chat: boolean): HTMLElement {
   const pars = split && linesArePars(lines)
   let lists: { el: HTMLElement; mark: Mark }[] = []
   let group: Line[] = []
+  /** a paragraph's first line is set in; two lines far to the right are one signature */
+  const isSetIn = (l: Line, before?: Line) => l.indent > 3 && !(l.indent > 8 && l.indent === before?.indent)
   const flush = (list = false) => {
     const ends = group.map((l) => isSaid(l.text) && !rowOf(l.text))
     const many = ends.filter(Boolean).length
@@ -410,7 +414,7 @@ function build(lines: Line[], split: boolean, chat: boolean): HTMLElement {
     group.forEach((l, i) => {
       const before = group[i - 1]?.text ?? ''
       // facts are over where a sentence begins; a name and a date at the end stay together
-      const starts = twins ? pars && i % 2 === 0 : !(chat && STAMP.test(before)) && ((apart && (ends[i] || ends[i - 1])) || (split && ((chat && STAMP.test(l.text)) || (l.indent > 3 && !verse) || (isFact(before) && ends[i]) || (list && i === group.length - 1 && /[：:]$/.test(l.text)))))
+      const starts = twins ? pars && i % 2 === 0 : !(chat && STAMP.test(before)) && ((apart && (ends[i] || ends[i - 1])) || (split && ((chat && STAMP.test(l.text)) || (isSetIn(l, group[i - 1]) && !verse) || (isFact(before) && ends[i]) || (list && i === group.length - 1 && /[：:]$/.test(l.text)))))
       if (i && !starts) out.lastElementChild!.append(make('br'), ...Array.from(l.el.childNodes))
       else out.append(l.el)
     })
