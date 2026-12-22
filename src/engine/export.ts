@@ -1,14 +1,15 @@
 import { zipSync } from 'fflate'
 import { cutPage } from './cuts'
 import { paintPage } from './paint'
+import type { Order } from './pack.worker'
 import { makePdf, type PdfPage } from './pdf'
 import { encodePng } from './png'
 import { complete, type Composition } from './render'
 import { MAX_CANVAS_AREA, mustHold, type ExportFormat } from './share'
 import type { Page } from './types'
 
-/** Pixels worked on at a time: the tallest card at 2×. A canvas of this size is
- *  there on any phone, and packing it takes less than a tenth of a second. */
+/** The tallest card at 2×, in pixels. A canvas of this size is there on any phone,
+ *  so up to here the browser packs a PNG by itself, two or three times as fast. */
 const PIECE = 2160 * 3840
 
 // ── what a canvas can hold ──
@@ -109,39 +110,30 @@ const pause = () =>
     port2.postMessage(0)
   })
 
-function toBlob(canvas: HTMLCanvasElement, format: ExportFormat): Promise<Blob> {
-  return new Promise((resolve, reject) =>
-    canvas.toBlob(
-      (b) => {
-        if (b) return resolve(b)
-        // there was less memory than it seemed: when it is tried again, ask for less
-        known = SAFE
-        reject(new Error('encode failed'))
-      },
-      `image/${format}`,
-      format === 'png' ? undefined : mustHold() ? 0.85 : 0.92,
-    ),
-  )
-}
-
-const newCanvas = () => {
+/** Paints pages and has them packed. Rows are counted in pixels of the picture;
+ *  `step` hears after every strip how far down the page it is. */
+function press(c: Composition, step: (y: number) => Promise<void>, signal?: AbortSignal) {
   const canvas = document.createElement('canvas')
-  return { canvas, ctx: canvas.getContext('2d', { alpha: false, willReadFrequently: true })! }
-}
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true })!
+  let worker: Worker | null = null
+  let stop: (reason: unknown) => void = () => {}
+  signal?.addEventListener('abort', () => stop(signal.reason))
 
-/** Paints pages and packs them. Rows are counted in pixels of the picture; `step`
- *  hears after every strip how far down the page it is. */
-function press(c: Composition, step: (y: number) => Promise<void>) {
-  // a small canvas paints strips, a larger one collects them for the browser to pack
-  const strip = newCanvas()
-  const sheet = newCanvas()
+  /** Wait for each answer: strips sent all at once fill the memory, and the page stands still. */
+  const ask = (order: Order, give: Transferable[] = []) =>
+    new Promise<boolean | Blob>((resolve, reject) => {
+      stop = reject
+      worker ??= new Worker(new URL('./pack.worker.ts', import.meta.url), { type: 'module' })
+      worker.onmessage = ({ data }) => (data ? resolve(data) : reject(new Error('not packed')))
+      worker.onerror = () => reject(new Error('no worker'))
+      worker.postMessage(order, give)
+    })
 
   /** Paint some rows of a page; returns where on the strip they begin. A letter
    *  that only just reaches into a canvas can lose its edge, so there is more
    *  around them. It starts at a multiple of 8 units: from a crooked number, Safari
    *  may round the same line up on one strip and down on the next. */
   const paint = (page: Page, scale: number, from: number, rows: number) => {
-    const { canvas, ctx } = strip
     const w = Math.round(page.width * scale)
     const unit = Math.ceil(8 * scale)
     const top = (Math.floor(from / unit) - 1) * unit
@@ -166,18 +158,18 @@ function press(c: Composition, step: (y: number) => Promise<void>) {
           const end = Math.min(to, top + share)
           there = { from: top, to: end, at: paint(page, scale, top, end - top) }
         }
-        return strip.ctx.getImageData(0, there.at + top - there.from, w, rows).data
+        return ctx.getImageData(0, there.at + top - there.from, w, rows).data
       }
       return encodePng(w, to - from, pixels, (done) => step((from + done * (to - from)) / scale))
     }
-    sheet.canvas.width = w
-    sheet.canvas.height = to - from
+    await ask({ width: w, height: to - from })
     for (let y = from; y < to; y += share) {
       const rows = Math.min(share, to - y)
-      sheet.ctx.drawImage(strip.canvas, 0, paint(page, scale, y, rows), w, rows, 0, y - from, w, rows)
+      const strip = await createImageBitmap(canvas, 0, paint(page, scale, y, rows), w, rows)
+      await ask({ strip, y: y - from }, [strip])
       await step((y + rows) / scale)
     }
-    return toBlob(sheet.canvas, format)
+    return (await ask({ type: `image/${format}`, quality: mustHold() ? 0.85 : 0.92 })) as Blob
   }
 
   return {
@@ -197,9 +189,10 @@ function press(c: Composition, step: (y: number) => Promise<void>) {
       return { w: page.width, h: (to - from) / scale, images }
     },
 
-    /** Safari keeps the memory of a canvas until it is made small. */
     clear() {
-      for (const { canvas } of [strip, sheet]) canvas.width = canvas.height = 0
+      worker?.terminate()
+      // Safari keeps the memory of a canvas until it is made small
+      canvas.width = canvas.height = 0
     },
   }
 }
@@ -235,7 +228,7 @@ export async function exportComposition(
     await pause()
     signal?.throwIfAborted()
   }
-  const { picture, pdfPage, clear } = press(c, step)
+  const { picture, pdfPage, clear } = press(c, step, signal)
   const blobs: Blob[] = []
   const sheets: PdfPage[] = []
   try {
@@ -249,6 +242,10 @@ export async function exportComposition(
       }
       above += page.height
     }
+  } catch (e) {
+    // perhaps there is less memory than it seemed: when it is tried again, ask for less
+    if (!signal?.aborted) known = SAFE
+    throw e
   } finally {
     clear()
   }

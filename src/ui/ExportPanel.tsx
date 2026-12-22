@@ -19,11 +19,12 @@ export function ExportPanel({ comp, title, onClose }: { comp: Composition; title
   const setSettings = useDocs((s) => s.setSettings)
   const toast = useToast((s) => s.show)
   const [webp] = useState(canWriteWebp)
+  const [held] = useState(() => mustHold())
   const [format, setFormat] = useState<ExportFormat>(() => {
     const was = localStorage.getItem('lc.format') as ExportFormat | null
     return !was || (was === 'webp' && !webp) ? 'png' : was
   })
-  const [scale, setScale] = useState(() => Number(localStorage.getItem('lc.scale')) || 2)
+  const [scale, setScale] = useState(() => Math.min(held ? 2 : 3, Number(localStorage.getItem('lc.scale')) || 2))
   const { files, state, progress, parts, notes, hold, retry } = useExport(comp, doc.title, format, scale)
   useEffect(() => {
     localStorage.setItem('lc.format', format)
@@ -34,7 +35,6 @@ export function ExportPanel({ comp, title, onClose }: { comp: Composition; title
     if (n.kind === 'scale') return t(notes[0] === n ? 'imageTooBig' : 'shrunk', { s: +n.scale.toFixed(1) })
     return t('fontsMissing')
   }
-  const held = mustHold()
 
   const first = comp.pages[0]
   const real = notes.find((n) => n.kind === 'scale')?.scale ?? scale
@@ -181,7 +181,7 @@ export function ExportPanel({ comp, title, onClose }: { comp: Composition; title
       <div className="field">
         <span className="label">{t('resolution')}</span>
         <div className="chips">
-          {SCALES.map((s) => (
+          {SCALES.filter((s) => s < 3 || !held).map((s) => (
             <button key={s} className="chip" aria-pressed={scale === s} onClick={() => setScale(s)}>
               {s}×
             </button>
