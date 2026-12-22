@@ -159,7 +159,9 @@ const PRICED = /^[^\s\d]{1,10}\s*(?:[¥￥$€]\s?\d+(?:\.\d+)?|\d+(?:\.\d+)?\s?
 /** "周一" and "周二", "3月" and "4月" are the same thing counted, and so are A. and B., 小点 ¥16 and 大点 ¥28 */
 const shapeOf = (s: string) => s.replace(PRICED, '¥0').replace(/^[a-z](?=[.．、)）])/i, '0').replace(/(?<=周|星期|礼拜)[一二三四五六日天末]/g, '0').replace(/[一二三四五六七八九十]+|\d+/g, '0')
 /** a price, a telephone number, a time; but v2.1.0 and 12月 can be headings */
-const isAmount = (s: string) => (/^\D{0,2}\d[\d.,:]*\s*\D{0,2}$/.test(s) && !/[年月日号周楼]|^v/i.test(s)) || /^[\s()+-]*(?:\d[\s()+-]*){10,}$|^[\d\s./-]+:\d\d(?::\d\d)?$/.test(s)
+const isAmount = (s: string) => (/^\D{0,2}\d[\d.,:]*\s*\D{0,2}$/.test(s) && !/[年月日号周楼]|^v|^\d+\.\d+\.\d+$/i.test(s)) || /^[\s()+-]*(?:\d[\s()+-]*){10,}$|^[\d\s./-]+:\d\d(?::\d\d)?$/.test(s)
+/** 周一, 12/24, Monday: a day begins, with or without its name */
+const DAY = /^(?:(?:周|星期|礼拜)[一二三四五六日天末]|\d{1,2}(?:月\d{1,2}[日号]?|\/\d{1,2})|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?=[\s：:]|$)/i
 const isLatin = (s: string) => /[a-z]/i.test(s) && !/[\u4e00-\u9fff]/.test(s)
 
 /** 步骤1 and 步骤2, ✅ and ✅: a list of which each line keeps its mark */
@@ -188,13 +190,17 @@ function labelsOfAKind(lines: Line[]): Set<Line> {
   if (new Set(names).size === names.length) all(isNamed, 12)
   // 09:00 外滩, 12月24日 抵达: what is done then comes under it
   all((l) => !l.mark && /^\d[\d:./年月日号点-]*\s+[^\s\d，。；！？：:][^，。；！？：:]*$/.test(l.text) && isSaid(next.get(l) ?? ''), 20, 'time')
+  // 周一：腿, Monday: legs; a day right after a day is a row
+  all((l) => DAY.test(l.text) && !isSaid(l.text), 20, 'day')
   // 《秋园》杨本芬 above what is said of it; under the words it is their source
   if (!BOOK.test(lines.at(-1)?.text ?? '')) all((l) => BOOK.test(l.text))
   const shapes = new Map<string, Line[]>()
   for (const l of lines) if (isLabel(l) && !isAmount(l.text)) shapes.set(shapeOf(l.text), [...(shapes.get(shapeOf(l.text)) ?? []), l])
   for (const [shape, same] of shapes) {
     const some = same.filter((l) => next.get(l) !== undefined)
-    if (!/0/.test(shape) || some.some((l) => shapeOf(next.get(l)!) === shape) || new Set(some.map((l) => l.text)).size < 2) continue
+    // 12/22 周二 小林 above 12/23 周三 阿泽
+    const begins = (s: string) => /^\S*/.exec(shapeOf(s))![0]
+    if (!/0/.test(shape) || some.some((l) => begins(next.get(l)!) === begins(shape)) || new Set(some.map((l) => l.text)).size < 2) continue
     for (const l of some) {
       if (!found.has(l)) l.kind = shape
       found.add(l)
@@ -223,7 +229,7 @@ function findLabels(lines: Line[]) {
   }
   lines.forEach((l, i) => {
     const below = lines[i + 1]
-    if (!below || !(found.has(l) || (isLabel(l) && ems(l.text) <= 12 && !/[？?]$/.test(l.text) && !inColumn(i)))) return
+    if (!below || !(found.has(l) || (isLabel(l) && ems(l.text) <= 12 && !/[？?]$/.test(l.text) && !PAIR.test(l.text) && !inColumn(i)))) return
     if (below.as === 'item') {
       const { kind, n } = below.mark!
       const before = lines.slice(0, i).reverse().find((x) => x.as === 'item' && x.mark!.kind === kind)
@@ -304,7 +310,7 @@ function isUnlike(first: string, rest: string[]): boolean {
   const width = ems(first)
   const widths = rest.map(ems).sort((a, b) => a - b)
   const middle = widths[widths.length >> 1]
-  return width <= widths[0] * 0.6 || width >= Math.max(6, middle * 1.4) || (width < middle && rest.filter((s) => TALK.test(s)).length * 2 >= rest.length)
+  return width <= widths[0] * 0.6 || (middle <= 6 && width >= Math.max(6, middle * 1.4)) || (width < middle && rest.filter((s) => TALK.test(s)).length * 2 >= rest.length)
 }
 
 /** Is the first line the title? It need not have an empty line after it. */
@@ -336,6 +342,8 @@ function hasTitle(lines: Line[]): boolean {
   const said = (l?: Line) => !!l?.text && isSaid(l.text)
   const long = (l?: Line) => said(l) && ems(l!.text) > 24
   const size = texts.join('').length
+  const isPair = (l: Line, i: number, all: Line[]) => isLatin(l.text) !== isLatin(all[i ^ 1]?.text ?? '')
+  if (group.length > 2 && [first, ...group].every(isPair)) return false
   if (/[？！?!]$/.test(first.text) && size < 80 && group.length < 3) return false
   // facts, a letter, a paragraph
   const [own, a, b, c] = [first, ...group].map((l) => (SAYS.test(l.text) ? 2 : 0) | rowOf(l.text))
@@ -357,7 +365,7 @@ function hasTitle(lines: Line[]): boolean {
   }
   if (isUnlike(first.text, group.flatMap((l) => l.text || []))) return true
   const inTwoTongues = isLatin(first.text) !== isLatin(next.text) && blank(1) - 1 !== 2
-  return (group.length === 1 || third?.as === 'head') && !!third && !said(next) && ems(next.text) <= 20 && (!!third.as || long(third) || inTwoTongues || (isLabel(third) && said(rest[2])))
+  return (group.length === 1 || third?.as === 'head') && !!third && !said(next) && ems(next.text) <= 20 && (!!third.as || long(third) || (/\d/.test(next.text) && blank(1) - 1 !== 2 && size >= 40) || inTwoTongues || (isLabel(third) && said(rest[2])))
 }
 
 const AGE = '(?:先秦|两?汉|魏晋|南北朝|隋|唐|五代|宋|元|明|清|近代|现代|当代)代?'
@@ -407,14 +415,16 @@ function build(lines: Line[], split: boolean, chat: boolean): HTMLElement {
   const flush = (list = false) => {
     const ends = group.map((l) => isSaid(l.text) && !rowOf(l.text))
     const many = ends.filter(Boolean).length
-    const apart = pars && !group.some((l) => l.verse) && many > 0 && many * 2 >= group.filter((l) => !rowOf(l.text)).length && !group.some((l) => /[，、,]$/.test(l.text))
+    const apart = pars && !group.some((l) => l.verse) && many > 0 && many * 2 >= group.filter((l) => !rowOf(l.text)).length && !group.some((l, i) => /[，、,]$/.test(l.text) || (i && /^[a-z]/.test(l.text)))
     // a text and its translation, line by line
     const twins = group.length > 1 && !group.every((l) => SAYS.test(l.text)) && group.every((l, i) => !i || isLatin(l.text) !== isLatin(group[i - 1].text))
     const verse = group.every((l) => ems(l.text) <= 20)
     group.forEach((l, i) => {
       const before = group[i - 1]?.text ?? ''
+      // 每日出炉： with something under it, but not 日期： to be filled in
+      const opens = /[：:]$/.test(l.text) && (list ? i === group.length - 1 : rowOf(before) && !/[：:]$/.test(before) && !!group[i + 1] && !/^\D[^：:]*[：:]/.test(group[i + 1].text))
       // facts are over where a sentence begins; a name and a date at the end stay together
-      const starts = twins ? pars && i % 2 === 0 : !(chat && STAMP.test(before)) && ((apart && (ends[i] || ends[i - 1])) || (split && ((chat && STAMP.test(l.text)) || (isSetIn(l, group[i - 1]) && !verse) || (isFact(before) && ends[i]) || (list && i === group.length - 1 && /[：:]$/.test(l.text)))))
+      const starts = twins ? pars && i % 2 === 0 : !(chat && STAMP.test(before)) && ((apart && (ends[i] || ends[i - 1])) || (split && (opens || (chat && STAMP.test(l.text)) || (isSetIn(l, group[i - 1]) && !verse) || (isFact(before) && ends[i]))))
       if (i && !starts) out.lastElementChild!.append(make('br'), ...Array.from(l.el.childNodes))
       else out.append(l.el)
     })

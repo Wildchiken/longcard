@@ -174,6 +174,27 @@ const READ: Record<string, [string, string]> = {
     '# 悯农二首\n\n李绅 唐\n\n## 其一\n\n春种一粒粟，秋收万颗子。\n\n## 其二\n\n锄禾日当午，汗滴禾下土。',
   ],
   'a poem in short stanzas, with its poet': ['站台\n陆小弦\n\n火车开走以后\n站台忽然宽了\n\n像一个人\n拿不定主意', '# 站台\n\n陆小弦\n\n火车开走以后\n站台忽然宽了\n\n像一个人\n拿不定主意'],
+  'an order': ['三号桌\n酸菜鱼 不要花椒\n米饭 x3\n可乐 x2 去冰\n加急', '# 三号桌\n\n酸菜鱼 不要花椒\n米饭 x3\n可乐 x2 去冰\n加急'],
+  'a recipe with a line under its name': [
+    'Miso butter salmon\nServes 2 | 20 minutes\n\n2 salmon fillets\n1 tbsp white miso\n1 tsp honey\n\nMash the miso and honey together. Spread it on the salmon.',
+    '# Miso butter salmon\n\nServes 2 | 20 minutes\n\n2 salmon fillets\n1 tbsp white miso\n1 tsp honey\n\nMash the miso and honey together. Spread it on the salmon.',
+  ],
+  'days with a name each': [
+    'Monday: legs\nSquats 4x8\nLunges 3x12\nWednesday: push\nBench press 4x8\nDips 3x10',
+    '## Monday: legs\n\nSquats 4x8\nLunges 3x12\n\n## Wednesday: push\n\nBench press 4x8\nDips 3x10',
+  ],
+  'a rota, in which a name comes back': ['本周值班\n12/22 周二 小林\n12/23 周三 阿泽\n12/24 周四 小林\n12/25 周五 老何', '# 本周值班\n\n12/22 周二 小林\n12/23 周三 阿泽\n12/24 周四 小林\n12/25 周五 老何'],
+  'versions without a v': [
+    '2.8.1\nFIX crash on empty file\nFIX wrong date in header\n2.8.0\nADD dark theme\nCHANGE smaller download',
+    '## 2.8.1\n\nFIX crash on empty file\nFIX wrong date in header\n\n## 2.8.0\n\nADD dark theme\nCHANGE smaller download',
+  ],
+  'a song and its translation, line by line': ['Somewhere the rivers meet\n在河流相遇的某处\nI will wait for you\n我会等你', 'Somewhere the rivers meet\n在河流相遇的某处\nI will wait for you\n我会等你'],
+  'verse in sentences that run over two lines': ['The moon came in without knocking\nand sat down on the bed.\nI had nothing to offer\nbut the last of the bread.', 'The moon came in without knocking\nand sat down on the bed.\nI had nothing to offer\nbut the last of the bread.'],
+  'facts, and a list that begins with a colon': [
+    '麦田面包\n营业时间：7:30-20:00（周一休息）\n地址：桂花路17号\n每日出炉：\n8:00 吐司\n10:30 可颂\n15:00 欧包',
+    '# 麦田面包\n\n营业时间：7:30-20:00（周一休息）\n地址：桂花路17号\n\n每日出炉：\n8:00 吐司\n10:30 可颂\n15:00 欧包',
+  ],
+  'fields to fill in': ['租金：每月3200元，押一付一。\n\n借款人：李某\n身份证号：\n日期：2026年12月22日\n\n甲方签字：\n乙方签字：', '租金：每月3200元，押一付一。\n\n借款人：李某\n身份证号：\n日期：2026年12月22日\n\n甲方签字：\n乙方签字：'],
   'commands': ['Git 常用命令\ngit status 查看状态\ngit add . 添加改动\ngit push 推送', '# Git 常用命令\n\ngit status 查看状态\ngit add . 添加改动\ngit push 推送'],
   'a song with its writer': ["Lantern Street\nWords and music: May Lin\n\nThere's a light on Lantern Street\nWhere we used to meet", "# Lantern Street\n\nWords and music: May Lin\n\nThere's a light on Lantern Street\nWhere we used to meet"],
   'one sentence in three languages': ['中文：请勿触摸展品。\nEnglish: Please do not touch.\n日本語：展示品に触れないでください。', '中文：请勿触摸展品。\n\nEnglish: Please do not touch.\n\n日本語：展示品に触れないでください。'],
