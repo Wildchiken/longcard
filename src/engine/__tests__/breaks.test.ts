@@ -72,6 +72,13 @@ describe('style suggestions', () => {
     expect(s('开一次，酸一次，急什么。')).toBe('quote')
     expect(s('# 外婆\n\n' + '外婆家灶台边上一直摆着三个腌菜坛子。'.repeat(12) + '\n\n' + '那时候不懂，觉得酸菜就是酸菜。'.repeat(12))).toBe('book')
   })
+  it('knows a talk and a checklist', () => {
+    expect(s('老板：早\n客人：早，一碗面\n老板：好')).toBe('talk')
+    expect(s('问：什么时候开始写？\n答：现在。\n问：写不出来呢？\n答：写“写不出来”。')).toBe('talk')
+    expect(s('# 出门\n\n- [x] 身份证\n- [ ] 充电器和线\n- [ ] 一双不怕湿的鞋')).toBe('list')
+    // facts about an event are not a talk
+    expect(s('# 读书会\n\n时间：周六下午两点\n\n地点：城南旧书店\n\n费用：每人二十元')).not.toBe('talk')
+  })
   it('stays quiet when nothing stands out', () => {
     expect(s('')).toBeNull()
     expect(s('# 清单\n\n- 牛奶\n- 鸡蛋\n- 面包')).toBeNull()

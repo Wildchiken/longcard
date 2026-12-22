@@ -101,16 +101,28 @@ export function StyleStrip({ go }: { go: boolean }) {
     return () => clearTimeout(t)
   }, [doc.content, current])
 
-  // the chosen style may be past the edge of the row
+  // the chosen style may be past the edge of the row, also when the row was
+  // out of sight (on a phone it lives in a tab)
   const row = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = row.current
-    const on = el?.querySelector<HTMLElement>('[aria-selected="true"]')
-    if (!el || !on) return
-    const a = on.getBoundingClientRect()
-    const b = el.getBoundingClientRect()
-    if (a.left < b.left) el.scrollLeft -= b.left - a.left + 16
-    else if (a.right > b.right) el.scrollLeft += a.right - b.right + 16
+    if (!el) return
+    const show = () => {
+      const on = el.querySelector<HTMLElement>('[aria-selected="true"]')
+      if (!on || !el.clientWidth) return
+      const a = on.getBoundingClientRect()
+      const b = el.getBoundingClientRect()
+      if (a.left < b.left) el.scrollLeft -= b.left - a.left + 16
+      else if (a.right > b.right) el.scrollLeft += a.right - b.right + 16
+    }
+    show()
+    let was = el.clientWidth
+    const seen = new ResizeObserver(() => {
+      if (!was && el.clientWidth) show()
+      was = el.clientWidth
+    })
+    seen.observe(el)
+    return () => seen.disconnect()
   }, [current])
 
   const items = [

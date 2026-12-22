@@ -4,8 +4,10 @@ import { breakBalanced, breakLines, type Line } from '../linebreak'
 import { drawOps } from '../paint'
 import { RATIO_HEIGHT, type Block, type Op, type Run } from '../types'
 import { poster } from './cover'
+import { CELL, cell, formGroup, formHead, formItem } from './form'
 import { HAN, U, baselineIn, isSection, readingTime, scaled, shift, textOf, type Box, type Kit, type Styler } from './kit'
 import { clauses, closingBracket, isSpeaker, openingBracket, speaker } from './quotecard'
+import { bubble } from './talk'
 import { railClosing, railOpener, sectionHeading } from './section'
 
 type Of<K extends Block['type']> = Extract<Block, { type: K }>
@@ -27,7 +29,7 @@ export function flow(kit: Kit, blocks: Block[]): Box[] {
   const rail = SEC?.kind === 'rail'
   const full: Place = { x: X, w: W }
   const beside: Place = SEC ? { x: X + SEC.inset + SEC.gap, w: W - SEC.inset - SEC.gap } : full
-  let col = rail ? beside : full
+  let col = rail ? beside : T.form ? { x: X + CELL, w: W - CELL * 2 } : full
 
   let dropCapPending = true
   let leadPending = false
@@ -43,6 +45,15 @@ export function flow(kit: Kit, blocks: Block[]): Box[] {
       return
     }
     const isTitle = b.level === 1 && !inQuote && !titled
+    if (T.form && isTitle && !boxes.length) {
+      titled = true
+      boxes.push(...formHead(kit, b.runs, blocks))
+      return
+    }
+    if (T.form && isSection(b)) {
+      boxes.push(...formGroup(kit, b.runs))
+      return
+    }
     if (isTitle) titled = true
     if (T.hero && isTitle && !boxes.length) {
       const room = kit.cards ? RATIO_HEIGHT[kit.settings.ratio] * 0.34 : undefined
@@ -51,7 +62,7 @@ export function flow(kit: Kit, blocks: Block[]): Box[] {
       leadPending = !!T.lead
       return
     }
-    const place = b.level === 1 && !inQuote ? full : at
+    const place = b.level === 1 && !inQuote && !T.form ? full : at
     // a chapter opens some way down the page
     if (isTitle && !boxes.length && T.sink) boxes.push({ h: T.sink, mt: 0, mb: 0, keep: true, quote: 0, ops: [] })
     const style = T.headings[b.level]
@@ -126,6 +137,10 @@ export function flow(kit: Kit, blocks: Block[]): Box[] {
   }
 
   function paragraph(b: Of<'paragraph'>, at: Place) {
+    if (T.talk && b.say) {
+      boxes.push(...bubble(kit, b))
+      return
+    }
     const inQuote = b.quote > 0
     const isLead = leadPending && T.lead && !inQuote
     const wantsCap = dropCapPending && !inQuote
@@ -167,6 +182,10 @@ export function flow(kit: Kit, blocks: Block[]): Box[] {
   }
 
   function listItem(b: Of<'listItem'>, at: Place) {
+    if (T.form && !b.quote) {
+      boxes.push(...formItem(kit, b))
+      return
+    }
     const font = fontString(T.list.font ?? T.body.font, body.size)
     const marker = T.list.marker(b.ordered, b.index, b.depth)
     // wide markers like "一、" or "10." must still sit inside the margin
@@ -286,10 +305,15 @@ export function flow(kit: Kit, blocks: Block[]): Box[] {
     else if (b.type === 'paragraph') paragraph(b, at)
     else if (b.type === 'listItem') listItem(b, at)
     else if (b.type === 'code') code(b, at)
-    else if (b.type === 'hr') divider(b, at)
+    else if (b.type === 'hr') {
+      // the cells of a form are divided already
+      if (!T.form) divider(b, at)
+    }
     else if (b.type === 'image') image(b, at)
     else boxes.push({ h: 0, mt: 0, mb: 0, keep: false, quote: 0, ops: [], brk: true })
     if (b.type !== 'paragraph' && b.type !== 'heading') dropCapPending = leadPending = false
+    // whatever else is in a form gets a cell of its own
+    if (T.form && boxes.length > from && !boxes[from].panel && !boxes[from].brk) boxes.push(...cell(kit, boxes.splice(from)))
     for (const box of boxes.slice(from)) {
       box.cx = col.x
       box.cw = col.w

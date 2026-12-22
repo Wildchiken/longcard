@@ -14,10 +14,20 @@ export interface Run {
   mark?: boolean
 }
 
+/** One turn of a conversation: on which side, whether somebody else spoke just
+ *  before, and the name to show above it, if any. */
+export interface Say {
+  left: boolean
+  fresh: boolean
+  name: string
+  /** the items of a list: every line begins with its mark */
+  items?: boolean
+}
+
 /** `at`: where the block starts in the text, for card breaks (see breaks.ts) */
 export type Block = { at?: string } & (
   | { type: 'heading'; level: 1 | 2 | 3; runs: Run[]; quote: number }
-  | { type: 'paragraph'; runs: Run[]; quote: number }
+  | { type: 'paragraph'; runs: Run[]; quote: number; say?: Say }
   | {
       type: 'listItem'
       ordered: boolean
