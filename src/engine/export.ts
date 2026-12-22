@@ -4,7 +4,7 @@ import { paintPage } from './paint'
 import { makePdf, type PdfPage } from './pdf'
 import { encodePng } from './png'
 import { complete, type Composition } from './render'
-import { MAX_CANVAS_AREA, type ExportFormat } from './share'
+import { MAX_CANVAS_AREA, mustHold, type ExportFormat } from './share'
 import type { Page } from './types'
 
 /** Pixels worked on at a time: the tallest card at 2×. A canvas of this size is
@@ -36,7 +36,9 @@ function holds(w: number, h: number) {
   }
 }
 
-let known: Room | null = null
+/** What every phone can do. A picture to press and hold stands in the page as text, and has to be smaller still. */
+const SAFE: Room = { side: 16_380, area: mustHold() ? 10e6 : MAX_CANVAS_AREA }
+let known: Room | null = mustHold() ? SAFE : null
 
 /** The largest canvas to be had here. iPhones stop at 16 million pixels, newer
  *  ones at 67; Firefox stops at 32,767 rows. A phone that promises more has no
@@ -46,8 +48,8 @@ function canvasRoom(): Room {
     const areas = matchMedia('(pointer: coarse)').matches ? [64e6, 32e6] : [142e6, 64e6, 32e6]
     const square = (area: number) => Math.floor(Math.sqrt(area))
     known = {
-      side: [65_500, 32_700].find((rows) => holds(1, rows)) ?? 16_380,
-      area: areas.find((a) => holds(square(a), square(a))) ?? MAX_CANVAS_AREA,
+      side: [65_500, 32_700].find((rows) => holds(1, rows)) ?? SAFE.side,
+      area: areas.find((a) => holds(square(a), square(a))) ?? SAFE.area,
     }
   }
   return known
@@ -68,7 +70,7 @@ export function planPage(page: Page, format: ExportFormat, scale: number, room: 
   if (format === 'pdf') return { scale, cuts: cutPage(page, 19_000) } // a page has at most 200 inches: 19,200
   const { width, height } = page
   const rows = format === 'webp' ? 16_380 : 65_500 // what the format allows
-  if (width * height * scale ** 2 <= MAX_CANVAS_AREA && height * scale <= Math.min(rows, 16_380)) return { scale, cuts: whole }
+  if (width * height * scale ** 2 <= SAFE.area && height * scale <= SAFE.side) return { scale, cuts: whole }
   const { side, area } = room()
   const most = Math.min(side, rows)
   /** the largest scale at which one file holds this much of the page. In eighths:
@@ -112,12 +114,12 @@ function toBlob(canvas: HTMLCanvasElement, format: ExportFormat): Promise<Blob> 
     canvas.toBlob(
       (b) => {
         if (b) return resolve(b)
-        // less memory than it seemed: when it is tried again, be content with what every phone can do
-        known = { side: 16_380, area: MAX_CANVAS_AREA }
+        // there was less memory than it seemed: when it is tried again, ask for less
+        known = SAFE
         reject(new Error('encode failed'))
       },
       `image/${format}`,
-      format === 'png' ? undefined : 0.92,
+      format === 'png' ? undefined : mustHold() ? 0.85 : 0.92,
     ),
   )
 }
