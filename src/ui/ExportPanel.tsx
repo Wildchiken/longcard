@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { canShareFiles, downloadFile, MAX_CANVAS_AREA, shareFiles, type ExportFormat } from '../engine/share'
+import { canShareFiles, canWriteWebp, downloadFile, MAX_CANVAS_AREA, shareFiles, type ExportFormat } from '../engine/share'
 import type { Composition } from '../engine/render'
 import { useT } from '../i18n'
 import { useDocs } from '../store/docs'
@@ -17,7 +17,11 @@ export function ExportPanel({ comp, title, onClose }: { comp: Composition; title
   const settings = useDocs((s) => s.doc!.settings)
   const setSettings = useDocs((s) => s.setSettings)
   const toast = useToast((s) => s.show)
-  const [format, setFormat] = useState<ExportFormat>(() => (localStorage.getItem('lc.format') as ExportFormat) || 'png')
+  const [webp] = useState(canWriteWebp)
+  const [format, setFormat] = useState<ExportFormat>(() => {
+    const was = localStorage.getItem('lc.format') as ExportFormat | null
+    return !was || (was === 'webp' && !webp) ? 'png' : was
+  })
   const [scale, setScale] = useState(() => Number(localStorage.getItem('lc.scale')) || 2)
   const [progress, setProgress] = useState<number | null>(null)
   const [files, setFiles] = useState<File[] | null>(null)
@@ -70,8 +74,11 @@ export function ExportPanel({ comp, title, onClose }: { comp: Composition; title
     else downloadFile(files[0])
   }
 
-  const canShare = files ? canShareFiles(files) : false
-  const canCopy = !!files && files.length === 1 && files[0].type === 'image/png' && typeof ClipboardItem !== 'undefined' && !!navigator.clipboard?.write
+  const cards = comp.settings.mode === 'cards'
+  // known before the files are ready, so the buttons do not move under a waiting thumb
+  const type = format === 'pdf' ? 'application/pdf' : `image/${format}`
+  const canShare = canShareFiles(files ?? [new File(['-'], `a.${format}`, { type })])
+  const canCopy = format === 'png' && (files ?? comp.pages).length === 1 && typeof ClipboardItem !== 'undefined' && !!navigator.clipboard?.write
 
   const copy = async () => {
     if (!files) return
@@ -85,7 +92,6 @@ export function ExportPanel({ comp, title, onClose }: { comp: Composition; title
 
   const sizeMB = files ? (files.reduce((a, f) => a + f.size, 0) / 1024 / 1024).toFixed(1) : ''
   const busy = !files
-  const cards = comp.settings.mode === 'cards'
   const shown = cards ? comp.pages.slice(0, 3) : comp.pages.slice(0, 1)
   const more = comp.pages.length - shown.length
 
@@ -111,13 +117,14 @@ export function ExportPanel({ comp, title, onClose }: { comp: Composition; title
               </>
             )}
           </button>
-          {!busy && canShare && (
-            <button className="btn ghost" onClick={download}>
-              <Icon.download /> {files!.length > 1 ? t('zip') : t('download')} · {sizeMB} MB
+          {canShare && (
+            <button className="btn ghost" disabled={busy} onClick={download}>
+              <Icon.download /> {(files ?? comp.pages).length > 1 && format !== 'pdf' ? t('zip') : t('download')}
+              {files && ` · ${sizeMB} MB`}
             </button>
           )}
-          {!busy && !canShare && canCopy && (
-            <button className="btn ghost" onClick={copy}>
+          {!canShare && canCopy && (
+            <button className="btn ghost" disabled={busy} onClick={copy}>
               <Icon.copy /> {t('copyImage')}
             </button>
           )}
@@ -164,7 +171,7 @@ export function ExportPanel({ comp, title, onClose }: { comp: Composition; title
       <div className="field">
         <span className="label">{t('format')}</span>
         <div className="chips">
-          {FORMATS.map((f) => (
+          {FORMATS.filter((f) => webp || f !== 'webp').map((f) => (
             <button key={f} className="chip" aria-pressed={format === f} onClick={() => (setFormat(f), setFiles(null))}>
               {f.toUpperCase()}
             </button>

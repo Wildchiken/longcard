@@ -5,6 +5,13 @@ export const MAX_CANVAS_AREA = 16_000_000
 
 export type ExportFormat = 'png' | 'jpeg' | 'webp' | 'pdf'
 
+/** Safari cannot write WebP: asked for it, a canvas quietly gives a PNG. */
+export function canWriteWebp() {
+  const c = document.createElement('canvas')
+  c.width = c.height = 1
+  return c.toDataURL('image/webp').startsWith('data:image/webp')
+}
+
 export function downloadFile(file: File) {
   const url = URL.createObjectURL(file)
   const a = document.createElement('a')

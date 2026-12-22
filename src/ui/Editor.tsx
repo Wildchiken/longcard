@@ -54,6 +54,34 @@ function selectionIn(root: HTMLElement) {
   return root.contains(r.commonAncestorContainer) ? r : null
 }
 
+/** Scroll the editor, if need be, so that the line being written can be seen. */
+function showCaret(root: HTMLElement) {
+  const box = root.closest<HTMLElement>('.rich-scroll')
+  const r = selectionIn(root)
+  if (!box || !r || document.activeElement !== root) return
+  let at = r.getBoundingClientRect()
+  // an empty line has no box of its own
+  if (!at.height) at = (blockOf(r.startContainer, root) ?? root).getBoundingClientRect()
+  const view = box.getBoundingClientRect()
+  const gap = 14
+  if (at.bottom > view.bottom - gap) box.scrollTop += Math.min(at.bottom - view.bottom + gap, at.top - view.top - gap)
+}
+
+/** iPhones put the caret before the full stop when the end of a line is
+ *  tapped: a picture added there goes after it. */
+export function passPunctuation(root: HTMLElement) {
+  const r = selectionIn(root)
+  const block = r?.collapsed && blockOf(r.startContainer, root)
+  if (!r || !block) return
+  const rest = document.createRange()
+  rest.setStart(r.startContainer, r.startOffset)
+  rest.setEnd(block, block.childNodes.length)
+  if (!/^[\p{P}\s]+$/u.test(rest.toString())) return
+  const sel = getSelection()!
+  sel.selectAllChildren(block)
+  sel.collapseToEnd()
+}
+
 function htmlOf(range: Range) {
   const box = document.createElement('div')
   box.append(range.cloneContents())
@@ -180,6 +208,24 @@ export function Editor() {
     return () => document.removeEventListener('selectionchange', onSel)
   }, [])
 
+  // the keyboard and the format tray make the page shorter, a heading makes
+  // the line taller: keep it in sight
+  useEffect(() => {
+    const el = ref.current
+    const box = el?.closest('.rich-scroll')
+    if (!el || !box) return
+    let last = box.clientHeight
+    const watch = new ResizeObserver(() => {
+      if (box.clientHeight < last) showCaret(el)
+      last = box.clientHeight
+    })
+    watch.observe(box)
+    return () => watch.disconnect()
+  }, [])
+  useEffect(() => {
+    if (fmt && ref.current) showCaret(ref.current)
+  }, [state.block, fmt])
+
   const run = (f: () => void) => {
     const el = ref.current
     if (!el) return
@@ -244,6 +290,7 @@ export function Editor() {
       getSelection()!.selectAllChildren(root)
       getSelection()!.collapseToEnd()
     }
+    passPunctuation(root)
     run(() => cmd('insertHTML', html.join('')))
     void hydrate(ref.current!)
   }

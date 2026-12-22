@@ -4,7 +4,9 @@ import type { FontSpec, Theme } from '../themes/types'
 // into ~100 unicode-range slices each, so we ask the browser for exactly the
 // characters a document uses before measuring anything.
 
-const FALLBACK = '"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif'
+// The system font by its generic name: asked for "PingFang SC" outright, iOS 26
+// paints a box for every character.
+const FALLBACK = '-apple-system, system-ui, "Microsoft YaHei", sans-serif'
 
 export function fontString(f: FontSpec, size: number): string {
   const fams = (Array.isArray(f.family) ? f.family : [f.family]).map((x) => `"${x}"`).join(', ')
@@ -76,4 +78,29 @@ export async function ensureFonts(theme: Theme, text: string, extra = ''): Promi
     // never hang the UI on a slow network: give up after a while and use fallbacks
     await Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, 8000))])
   }
+}
+
+/**
+ * On the very first visit the fonts arrive before the service worker is there
+ * to keep them, and the app would open offline without them. So once it has
+ * taken over, put the ones already used in its cache (named in vite.config.ts).
+ */
+export function keepFonts() {
+  const sw = typeof navigator === 'undefined' ? undefined : navigator.serviceWorker
+  if (!sw || sw.controller || typeof caches === 'undefined') return
+  performance.setResourceTimingBufferSize?.(3000)
+  const keep = async () => {
+    const cache = await caches.open('longcard-fonts')
+    const urls = new Set(performance.getEntriesByType('resource').map((e) => e.name).filter((u) => u.endsWith('.woff2')))
+    for (const u of urls) if (!(await cache.match(u))) await cache.add(u).catch(() => undefined)
+  }
+  sw.addEventListener(
+    'controllerchange',
+    () => {
+      void keep()
+      // and those that were still on their way
+      setTimeout(() => void keep(), 8000)
+    },
+    { once: true },
+  )
 }
