@@ -1,21 +1,23 @@
 import { compileStyle } from '../style/compile'
 import type { PageInfo, Theme } from '../themes/types'
-import { ensureFonts } from './fonts'
+import { getPieces, loadLetters, measured, missing, widthsVersion, type Rank } from './fonts'
 import { imageInfo, loadImages, type BlobResolver } from './images'
 import { layout } from './layout'
+import { lettersOf, type Letters } from './letters'
 import { canvasMeasurer } from './measure'
 import { paintPage } from './paint'
-import { docTitle, parseMarkdown, plainText } from './parse'
-import { autoHeadings } from './structure'
+import { docTitle, parseMarkdown } from './parse'
+import { autoHeadings, isTitle } from './structure'
 import { tidyBlocks } from './tidy'
 import type { Block, DocSettings, Measurer, Page } from './types'
 
 let measurer: Measurer | null = null
+let version = -1
 function getMeasurer() {
-  if (!measurer) {
+  // a font that has come since changes widths measured without it: start over
+  if (!measurer || version !== widthsVersion()) {
     measurer = canvasMeasurer()
-    // a font that finished late changes every width: start over
-    document.fonts?.addEventListener('loadingdone', () => (measurer = canvasMeasurer()))
+    version = widthsVersion()
   }
   return measurer
 }
@@ -28,19 +30,64 @@ export interface Composition {
   blocks: Block[]
   settings: DocSettings
   info: Omit<PageInfo, 'page' | 'scale'>
+  /** every letter of it can be drawn */
+  ready: boolean
+  /** how long to wait for a font before the system's stands in, in ms */
+  patience: number
 }
 
+/** The letters of a composition, from the top down to `upTo`. */
+export function lettersIn(c: Composition, upTo = Infinity): Letters {
+  const notes: Letters = new Map()
+  const { width } = getMeasurer()
+  for (const page of c.pages) {
+    if (upTo <= 0) break
+    lettersOf(c, page, width, 0, Math.min(page.height, upTo), notes)
+    upTo -= page.height
+  }
+  return notes
+}
+
+/** Fetch what a part of a page needs; null if it can be painted right away. */
+export function waitFor(c: Composition, page: Page, y0: number, y1: number): Promise<boolean> | null {
+  if (c.ready) return null
+  const need = missing(lettersOf(c, page, getMeasurer().width, y0, y1))
+  return need.length ? getPieces(need, 0, c.patience) : null
+}
+
+/** Fetch every letter of a composition. False if some did not come. */
+export async function complete(c: Composition, rank: Rank, patience = c.patience) {
+  if (!c.ready) c.ready = await loadLetters(lettersIn(c), rank, patience)
+  return c.ready
+}
+
+type Kind = DocSettings['style']['detail']['layout']
+
+/** What somebody said is shorter than this; anything longer is an article, on a quote card too. */
+export const SAYING = 240
+
 /**
- * Plain text pasted without any marks: a short first line followed by a blank
- * line is the title, as people expect from the original app.
+ * Text without any marks: a short first line followed by a blank one, or by a
+ * list, is the title. Not on a quote card, where it is the first half of the
+ * quote; nor when somebody has said so (`not`).
  */
-export function autoTitle(src: string) {
-  const m = /^\s*([^\n#>\-*+\d`!\[|][^\n]{0,39})\n\s*\n/.exec(src)
-  if (!m || /[。！？.!?，,]$/.test(m[1].trim())) return src
-  // "老板：早" opens a conversation, it does not name one
-  const who = /^\s*([^\s：:]{1,12})\s*[：:]/.exec(m[1])
-  if (who && src.split('\n').filter((l) => l.trim().startsWith(who[1]) && /^\s*[：:]/.test(l.trim().slice(who[1].length))).length > 1) return src
-  return src.replace(m[1], '# ' + m[1].trim())
+export function autoTitle(src: string, kind?: Kind, not?: string) {
+  const m = kind === 'quote' && src.length < SAYING ? null : /^\s*([^\s#>|`<+-][^\n]*)\n(?:\s*\n|(?=[-*+] |1[.)] |#{1,6} |```))([\s\S]*)$/.exec(src)
+  if (!m || m[1].trim() === not || /^(?:\* |!\[|\d+[.)] )/.test(m[1])) return src
+  const line = m[1].trim().replace(/^\*\*([^*]+)\*\*$/, '$1').replace(/\\([!-/:-@[-`{-~])/g, '$1')
+  return isTitle(line, m[2]) ? src.replace(m[1], () => '# ' + m[1].trim()) : src
+}
+
+/** The blocks to set. One line alone is the title of the page, or, on a quote card, the quote. */
+export function toBlocks(content: string, kind?: Kind, not?: string): Block[] {
+  const blocks = autoHeadings(tidyBlocks(parseMarkdown(autoTitle(content, kind, not), true)))
+  const only = blocks[0]
+  if (blocks.length !== 1 || !('runs' in only) || only.quote) return blocks
+  const { runs, at } = only
+  const words = runs.map((r) => r.text).join('')
+  if (kind === 'quote') return only.type === 'heading' ? [{ type: 'paragraph', runs, quote: 0, at }] : blocks
+  if (only.type !== 'paragraph' || kind === 'vertical' || content.trim() === not || words.includes('\n') || Array.from(words).length > 40) return blocks
+  return [{ type: 'heading', level: 1, runs, quote: 0, at }]
 }
 
 export function formatDate(t: number) {
@@ -53,25 +100,30 @@ export function imageSrcs(blocks: Block[]) {
   return blocks.filter((b) => b.type === 'image').map((b) => (b as { src: string }).src)
 }
 
-/** Markdown + settings → laid out pages, with fonts and images ready. */
-export async function compose(
-  content: string,
-  settings: DocSettings,
-  opts: { date: number; seed: number; resolveBlob: BlobResolver },
-): Promise<Composition> {
-  const blocks = autoHeadings(tidyBlocks(parseMarkdown(autoTitle(content), true)))
+export interface ComposeOptions {
+  date: number
+  seed: number
+  resolveBlob: BlobResolver
+  /** have the letters ready this far down; the rest can follow (`complete`) */
+  upTo?: number
+  rank?: Rank
+  patience?: number
+}
+
+/** Markdown + settings → laid out pages, with images and fonts ready. */
+export async function compose(content: string, settings: DocSettings, opts: ComposeOptions): Promise<Composition> {
+  const { upTo = Infinity, rank = 0, patience = 8000 } = opts
+  const blocks = toBlocks(content, settings.style.detail.layout, settings.notTitle)
   const theme = compileStyle(settings.style, settings.styleId)
-  await Promise.all([
-    ensureFonts(theme, plainText(blocks), settings.signature + settings.watermark),
-    loadImages(imageSrcs(blocks), opts.resolveBlob),
-  ])
-  const pages = layout({ blocks, theme, settings, measure: getMeasurer(), image: imageInfo, date: formatDate(opts.date) })
-  return {
+  await loadImages(imageSrcs(blocks), opts.resolveBlob)
+  const c: Composition = {
     content,
-    pages,
+    pages: [],
     theme,
     blocks,
     settings,
+    ready: false,
+    patience,
     info: {
       mode: settings.mode,
       seed: opts.seed,
@@ -83,6 +135,24 @@ export async function compose(
       watermark: settings.watermark,
     },
   }
+  // A Chinese character is as wide as it is high in every font, so lines can
+  // be broken before its font is here. Letters and figures have to be measured:
+  // set the pages once to learn which are used, fetch those, and set them again.
+  for (let round = 0; ; round++) {
+    c.pages = layout({ blocks, theme, settings, measure: getMeasurer(), image: imageInfo, date: formatDate(opts.date) })
+    const need = missing(lettersIn(c))
+    const narrow = need.filter(measured)
+    if (!need.length) c.ready = true
+    if (!narrow.length || round === 2) break
+    // what is on screen will hardly change: ask for it in the same breath
+    if (!round) void loadLetters(lettersIn(c, upTo), rank, patience)
+    if (!(await getPieces(narrow, rank, patience))) break
+  }
+  if (!c.ready) {
+    const seen = await loadLetters(lettersIn(c, upTo), rank, patience)
+    if (upTo === Infinity) c.ready = seen
+  }
+  return c
 }
 
 /** Paint a page, or a strip of it, onto a new canvas. */

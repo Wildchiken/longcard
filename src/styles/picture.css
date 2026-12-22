@@ -1,0 +1,361 @@
+/* The desk with the pages on it. */
+
+.scroller {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 24px 24px 40px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+
+.room {
+  flex: 1 0 auto;
+}
+
+.sheet-long {
+  margin: 0 auto;
+  box-shadow: var(--paper-shadow);
+  line-height: 0;
+}
+
+.sheet-long canvas {
+  display: block;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), var(--card));
+  justify-content: center;
+  gap: 24px;
+}
+
+.card {
+  margin: 0;
+}
+
+.card-face {
+  position: relative;
+}
+
+.card-face canvas {
+  display: block;
+  border-radius: 2px;
+  box-shadow: var(--paper-shadow);
+}
+
+.card figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.card figcaption button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.card figcaption button::after {
+  content: '';
+  position: absolute;
+  inset: -9px -4px;
+}
+
+.card figcaption svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* one card for itself */
+.card-tools {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  gap: 6px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.card-face:hover .card-tools,
+.card-tools:focus-within {
+  opacity: 1;
+}
+
+.card-tools .btn {
+  border-color: transparent;
+  box-shadow: var(--shadow);
+}
+
+.out-size {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* a click on a paragraph finds it in the text */
+:root[data-screen='desk'] [data-page] {
+  cursor: text;
+}
+
+/* ── where a new card can start: dashed lines ── */
+
+[data-breaking] [data-page] {
+  cursor: default;
+}
+
+.breaks button {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  translate: 0 -50%;
+  background: linear-gradient(to right, var(--accent) 60%, transparent 0) 0 50% / 9px 1.5px repeat-x;
+}
+
+.breaks svg {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  padding: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+}
+
+.breaks.is-v button {
+  top: 0;
+  left: auto;
+  width: 30px;
+  height: 100%;
+  translate: -50% 0;
+  background: linear-gradient(to bottom, var(--accent) 60%, transparent 0) 50% 0 / 1.5px 9px repeat-y;
+}
+
+.breaks.is-v svg {
+  top: 6px;
+  right: 4px;
+  rotate: 90deg;
+}
+
+/* as tall as a finger, where two lines are not closer than that */
+@media (pointer: coarse) {
+  .breaks button {
+    height: 44px;
+  }
+
+  .breaks svg {
+    top: 11px;
+  }
+
+  .breaks.is-v button {
+    width: 44px;
+  }
+}
+
+@media (hover: hover) {
+  .breaks button:hover {
+    background-color: color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+}
+
+.break-bar {
+  position: absolute;
+  z-index: 4;
+  right: 16px;
+  bottom: 16px;
+  left: 16px;
+  width: fit-content;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 5px 5px 5px 18px;
+  border-radius: 16px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  line-height: 1.35;
+  animation: rise 0.2s var(--out);
+}
+
+.foot .break-bar {
+  position: static;
+}
+
+.break-bar .btn {
+  height: 44px;
+  border-radius: 12px;
+}
+
+/* ── nothing to show, or not yet ── */
+
+.stage-empty {
+  height: 100%;
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.stage-empty svg {
+  width: 28px;
+  height: 28px;
+  opacity: 0.6;
+}
+
+.stage-empty p {
+  max-width: 17em;
+  margin: 0;
+  line-height: 1.7;
+  text-wrap: balance;
+}
+
+.page-wait-sheet {
+  margin: 0 auto;
+  padding: 14% 10%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: var(--paper-shadow);
+}
+
+.page-wait-sheet i {
+  height: 9px;
+  border-radius: 5px;
+  background: currentColor;
+  opacity: 0.1;
+  animation: wait 1.6s ease-in-out infinite;
+}
+
+.page-wait-sheet .t {
+  align-self: center;
+  width: 56%;
+  height: 22px;
+  margin-bottom: 26px;
+}
+
+.page-wait p {
+  margin: 16px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+  opacity: 0;
+  animation: wait-word 0.3s 1.2s forwards;
+}
+
+@keyframes wait {
+  50% {
+    opacity: 0.05;
+  }
+}
+
+@keyframes wait-word {
+  to {
+    opacity: 1;
+  }
+}
+
+.busy {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  left: 50%;
+  translate: -50% 0;
+  padding: 6px 12px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+/* only when it takes long enough to wonder */
+.busy.on {
+  opacity: 0.9;
+  transition-delay: 0.5s;
+}
+
+/* ── phone: the tools lie on the lower edge of the desk ── */
+
+:root[data-screen='phone'] {
+  .scroller {
+    padding: 6px 0 0;
+    scrollbar-width: none;
+  }
+
+  .room {
+    margin: 0 24px;
+    padding-bottom: 20px;
+  }
+
+  .foot {
+    position: sticky;
+    z-index: 4;
+    bottom: 0;
+    display: grid;
+    gap: 8px;
+    padding: 26px 10px calc(10px + var(--safe-b));
+    pointer-events: none;
+    background: linear-gradient(to top, var(--desk) calc(68px + var(--safe-b)), transparent);
+  }
+
+  .foot > * {
+    pointer-events: auto;
+  }
+
+  .break-bar {
+    width: auto;
+    justify-content: space-between;
+  }
+}
+
+:root[data-screen='tablet'] .scroller {
+  padding: 12px 20px 32px;
+}
+
+:root[data-screen='flat'] .scroller {
+  padding: 14px 16px 24px;
+}
+
+@media (max-width: 1199px) {
+  :root[data-screen='desk'] .scroller {
+    padding: 16px 12px 32px;
+  }
+}
+
+@media (max-height: 799px) {
+  :root[data-screen='desk'] .scroller {
+    padding-top: 16px;
+  }
+}

@@ -20,8 +20,10 @@ export interface Say {
   left: boolean
   fresh: boolean
   name: string
-  /** the items of a list: every line begins with its mark */
-  items?: boolean
+  /** the items of a list, said in one breath */
+  items?: Extract<Block, { type: 'listItem' }>[]
+  /** words of somebody else, quoted in the bubble */
+  quoted?: boolean
 }
 
 /** `at`: where the block starts in the text, for card breaks (see breaks.ts) */
@@ -37,7 +39,8 @@ export type Block = { at?: string } & (
       runs: Run[]
       quote: number
     }
-  | { type: 'code'; text: string; quote: number }
+  | { type: 'code'; text: string; quote: number; say?: Say }
+  | { type: 'table'; head: Run[][]; rows: Run[][][]; align: ('left' | 'center' | 'right' | null)[]; quote: number; say?: Say }
   | { type: 'hr'; quote: number }
   | { type: 'image'; src: string; alt: string; quote: number; size?: number; caption?: string }
   | { type: 'pagebreak'; quote: number }
@@ -60,6 +63,8 @@ export interface DocSettings {
   /** preset id, `tpl:<id>` for a saved template, or '' once edited from scratch */
   styleId: string
   style: StyleSpec
+  /** other styles this text has been tried in, as they were left (see store/choose.ts) */
+  tuned?: Record<string, StyleSpec>
   mode: Mode
   ratio: Ratio
   fontScale: number
@@ -69,6 +74,8 @@ export interface DocSettings {
   cover: boolean
   watermark: string
   showDate: boolean
+  /** the first line of the text, when it is not to be the title that it looks like */
+  notTitle?: string
 }
 
 export const DEFAULT_SETTINGS: DocSettings = {
@@ -99,7 +106,8 @@ export type Op =
    *  along the column, `mid` centres its ink, `corner` puts it top right (，。、) */
   | { k: 'glyph'; x: number; y: number; text: string; font: string; size: number; color: string; as: 'up' | 'side' | 'mid' | 'corner' }
   | { k: 'rect'; x: number; y: number; w: number; h: number; color: string; r?: number }
-  | { k: 'image'; x: number; y: number; w: number; h: number; src: string; r?: number }
+  /** `cut`: how far down the picture the frame begins, and how high the whole picture is, when only a part of it shows */
+  | { k: 'image'; x: number; y: number; w: number; h: number; src: string; r?: number; cut?: { from: number; h: number } }
   | { k: 'fn'; x: number; y: number; h: number; fn: (ctx: CanvasRenderingContext2D) => void }
 
 export interface Page {
@@ -116,9 +124,13 @@ export interface Page {
   marks?: { at: string; pos: number }[]
   /** the break in the text that started this card */
   manual?: string
+  /** where each block of the text begins: how far down, and on a vertical sheet how far across */
+  starts: { at: string; y: number; x?: number }[]
   vertical?: boolean
   /** shows its place in the set some other way than with a number */
   bare?: boolean
+  /** no page has said who and when: the foot of the last one does */
+  unsaid?: { name: boolean; date: boolean }
   /** card number shown in the footer (a cover is not counted) */
   num: number
   numTotal: number

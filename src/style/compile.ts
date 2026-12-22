@@ -27,6 +27,20 @@ function mix(a: string, b: string, t: number) {
   return '#' + [1, 3, 5].map((i) => Math.round(at(a, i) * (1 - t) + at(b, i) * t).toString(16).padStart(2, '0')).join('')
 }
 
+const contrast = (a: string, b: string) => {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p)
+  return (x + 0.05) / (y + 0.05)
+}
+
+/** The colour itself, or as little of the way to `to` as it takes to read small print in it on all of `papers`. */
+function legible(colour: string, to: string, papers: string[]) {
+  for (let t = 0; t < 1; t += 0.02) {
+    const c = t ? mix(colour, to, t) : colour
+    if (papers.every((p) => contrast(c, p) >= 4.55)) return c
+  }
+  return to
+}
+
 const CN_NUM = '一二三四五六七八九十'
 const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
 const pad2 = (n: number) => (n < 10 ? '0' + n : String(n))
@@ -48,9 +62,24 @@ function build(S: StyleSpec, id: string): Theme {
   // on a board all text but the title is on paper slips: the tape's colour and
   // the label's stay out of it
   const isBoard = D.layout === 'collage'
-  const C = isBoard ? { ...S.colors, heading: S.colors.text, accent: S.colors.text } : S.colors
+  const isRail = D.layout === 'rail'
+  const isBands = D.layout === 'steps'
+  const isTalk = D.layout === 'talk'
+  const isForm = D.layout === 'list'
+  const isCover = D.layout === 'cover'
+  const isQuote = D.layout === 'quote'
+  const isVertical = D.layout === 'vertical'
+  /** a bound book, with running heads */
+  const running = D.masthead === 'running'
+  const given = isBoard ? { ...S.colors, heading: S.colors.text, accent: S.colors.text } : S.colors
+  const dark = isBoard ? !isDark(given.text) : isDark(given.bg)
+  const tinted = mix(given.bg, given.accent, dark ? 0.14 : 0.1)
+  const papers = isBands ? [given.bg, tinted] : [given.bg]
+  // muted is for small print: author, date, captions, folios
+  const C = { ...given, muted: legible(given.muted, isBoard && isDark(given.bg) ? '#FFFFFF' : given.text, papers) }
+  /** the accent as the colour of words, not of areas */
+  const accentText = legible(C.accent, C.text, papers)
   const z = S.size
-  const dark = isBoard ? !isDark(C.text) : isDark(C.bg)
   const hf: FontSpec = { family: familyOf(S.fonts.heading), weight: D.headingBold ? 700 : 400 }
   const bf: FontSpec = { family: familyOf(S.fonts.body), weight: 400 }
   const body = z.body * U
@@ -60,12 +89,8 @@ function build(S: StyleSpec, id: string): Theme {
 
   // ── title (first heading of a long image) ──
   const hero = D.titleDeco === 'hero'
-  const titleColor = D.titleDeco === 'stamp' || hero ? C.bg : C.heading
-  // three kinds of page set their title and headings by their own rules
-  const isRail = D.layout === 'rail'
-  const isBands = D.layout === 'steps'
-  const isTalk = D.layout === 'talk'
-  const isForm = D.layout === 'list'
+  // some pages set their title themselves, without any of these
+  const titleColor = (D.titleDeco === 'stamp' || hero) && !isVertical && !isForm && !isQuote ? C.bg : C.heading
   const h1: HeadingStyle = {
     font: { ...hf, weight: D.headingBold ? 900 : 400 },
     size: z.title * U,
@@ -140,10 +165,11 @@ function build(S: StyleSpec, id: string): Theme {
   // ── section headings ──
   const h2Indent = D.h2 === 'bar' ? 10 * U : 0
   const h2: HeadingStyle = {
-    font: hf,
+    // on a grid only the title is in the heading font: the others stand next to the numbers
+    font: isRail ? { family: familyOf('sans'), weight: 700 } : isCover ? { ...hf, weight: 900 } : hf,
     size: z.h2 * U,
-    lineHeight: 1.45,
-    color: D.h2 === 'accent' ? C.accent : D.h2 === 'label' ? C.bg : C.heading,
+    lineHeight: isCover ? 1.25 : 1.45,
+    color: D.h2 === 'accent' ? accentText : D.h2 === 'label' && !isRail && !isBands && !isVertical ? C.bg : C.heading,
     align: D.h2 === 'center' ? 'center' : 'left',
     before: Math.max(z.para * 2, 26) * U + (D.h2 === 'number' || D.h2 === 'rule' ? 12 * U : 0),
     after: Math.max(z.para * 0.7, 8) * U + (D.h2 === 'underline' || D.h2 === 'squiggle' ? 6 * U : 0),
@@ -160,7 +186,10 @@ function build(S: StyleSpec, id: string): Theme {
           break
         case 'label':
           ctx.fillStyle = C.accent
-          b.lineWidths.forEach((w, i) => ctx.fillRect(-5 * U, i * b.lineHeight + b.lineHeight * 0.1, w + 10 * U, b.lineHeight * 0.82))
+          b.lineWidths.forEach((w, i) => {
+            const h = Math.max(b.lineHeight * 0.82, z.h2 * U * 1.3)
+            ctx.fillRect(-5 * U, (i + 0.51) * b.lineHeight - h / 2, w + 10 * U, h)
+          })
           b.redraw(ctx, 0, 0, C.bg)
           break
         case 'number':
@@ -184,20 +213,22 @@ function build(S: StyleSpec, id: string): Theme {
 
   const h3: HeadingStyle = {
     font: hf,
-    size: (z.body + 1.5) * U,
+    // never larger than the headings above it
+    size: Math.min(z.body + 1.5, Math.max(z.body, z.h2 - 1)) * U,
     lineHeight: 1.6,
-    color: isForm ? C.heading : C.accent,
+    color: isForm || running ? C.heading : accentText,
     before: Math.max(z.para * 1.4, 18) * U,
     after: Math.max(z.para * 0.4, 4) * U,
   }
 
   // ── quote ──
-  const quoteIndent = { bar: 16, block: 18, marks: 30, corner: 22, plain: 22, note: 18, frame: 18 }[D.quote] * U
+  const book = (running || isVertical) && D.quote === 'plain'
+  const quoteIndent = book ? body * 2 : { bar: 16, block: 18, marks: 30, corner: 22, plain: 22, note: 18, frame: 18 }[D.quote] * U
   const quote: Theme['quote'] = {
     indent: quoteIndent,
     space: { bar: 2, block: 8, marks: 10, corner: 6, plain: 9, note: 12, frame: 10 }[D.quote] * U,
-    color: D.quote === 'plain' ? C.muted : C.text,
-    font: D.quote === 'note' || D.quote === 'marks' ? { family: familyOf('kai'), weight: 400 } : undefined,
+    color: D.quote === 'plain' && !book && !isForm ? C.muted : C.text,
+    font: book || D.quote === 'note' || D.quote === 'marks' ? { family: familyOf('kai'), weight: 400 } : undefined,
     paint(ctx, _x, _y, w, h) {
       const p = 8 * U
       switch (D.quote) {
@@ -303,8 +334,8 @@ function build(S: StyleSpec, id: string): Theme {
     gap: Math.max(z.para * 0.3, 2.5) * U,
     color: D.list === 'dash' || D.list === 'dot' ? C.muted : C.accent,
     font: D.list === 'number' ? { family: ['Fraunces', ...familyOf(S.fonts.body)], weight: 700 } : { ...bf, weight: 700 },
-    marker(ordered, i, depth) {
-      if (D.list === 'cn') return ordered ? (CN_NUM[i - 1] ?? String(i)) + '、' : '·'
+    marker(ordered, i, depth, counted) {
+      if (D.list === 'cn') return !ordered ? '·' : counted && CN_NUM[i - 1] ? CN_NUM[i - 1] + '、' : `${i}.`
       if (D.list === 'circle') return ordered ? CIRCLED[i - 1] ?? `${i}.` : depth ? '·' : '○'
       if (ordered) return D.list === 'number' ? pad2(i) : `${i}.`
       if (depth) return '·'
@@ -330,13 +361,17 @@ function build(S: StyleSpec, id: string): Theme {
 
   // ── paper ──
   const lineAdv = body * z.line
-  const running = D.masthead === 'running'
   const background: Theme['background'] = (ctx, w, h, info) => {
     ctx.fillStyle = C.bg
     ctx.fillRect(0, 0, w, h)
     const pad = info.mode === 'cards' ? cardPadding : padding
     if (running) binding(ctx, w, h, pad.x, info)
     else if (D.masthead !== 'none' && !info.page.cover) masthead(ctx, w, pad.x, info)
+    // a poster ends in the ink it began with
+    if (isCover && info.mode === 'long') {
+      ctx.fillStyle = C.accent
+      ctx.fillRect(0, h - 30 * U, w, 30 * U)
+    }
     switch (D.paper) {
       case 'dots':
         dotGrid(ctx, w, h, 18 * U, 0.9 * U, hexA(C.muted, 0.35), (w % (18 * U)) / 2)
@@ -406,19 +441,27 @@ function build(S: StyleSpec, id: string): Theme {
     const edge = right ? w - x : x
     if (folio) ctx.fillText(folio, edge, base)
     const step = folio ? ctx.measureText(folio).width + 10 * U : 0
-    const title = shorten(ctx, info.title || (info.showSignature ? info.signature : ''), small, w * 0.66)
+    // without a title, who wrote it stands with the date at the end
+    const title = shorten(ctx, info.title, small, w * 0.66)
     ctx.fillStyle = C.muted
     if (title) ctx.fillText(title, right ? edge - step : edge + step, base)
   }
 
   function masthead(ctx: CanvasRenderingContext2D, w: number, x: number, info: Parameters<Theme['background']>[3]) {
     const band = D.masthead === 'band'
+    // a poster covers it, and says the same
+    if (isCover && info.mode === 'long' && info.title) return
     const bh = 30 * U
     const y = band ? 0 : 16 * U
     const cards = info.mode === 'cards'
     const bandFont = fontString({ ...bf, weight: 700 }, 10.5 * U)
-    const left = band && cards && info.title ? shorten(ctx, info.title, bandFont, w * 0.62) : info.showSignature ? info.signature : ''
-    const right = band && cards ? (info.pageNumbers && info.page.numTotal > 1 ? `${info.page.num} / ${info.page.numTotal}` : '') : info.date
+    const who = info.showSignature ? info.signature : ''
+    const number = band && cards && info.pageNumbers && info.page.numTotal > 1 ? `${info.page.num} / ${info.page.numTotal}` : ''
+    // on cards the band runs the title; what no page has said yet comes on the last
+    const last = band && cards ? info.page.unsaid : undefined
+    const names = band && cards ? [info.title || who, info.title && last?.name ? who : '', number && last?.date ? info.date : ''] : [who]
+    const left = shorten(ctx, names.filter(Boolean).join('　'), bandFont, w * 0.7)
+    const right = number || (!band || !cards || last?.date ? info.date : '')
     ctx.font = fontString({ ...bf, weight: band ? 700 : 400 }, 10.5 * U)
     if (band) {
       ctx.fillStyle = C.accent
@@ -462,26 +505,27 @@ function build(S: StyleSpec, id: string): Theme {
   }
 
   const headRoom = D.masthead === 'none' || running ? 0 : 28 * U
-  const padding = { x: z.padX * U, top: z.padY * U + headRoom, bottom: Math.max(z.padY, 40) * U }
+  const padding = { x: z.padX * U, top: z.padY * U + headRoom, bottom: (Math.max(z.padY, 40) + (isCover ? 34 : 0)) * U }
   const cardPadding = { x: z.padX * U, top: Math.max(z.padY * 0.85, 30) * U + headRoom, bottom: Math.max(z.padY * 0.85, 40) * U }
 
   // ── cover (cards) ──
   const poster = D.cover === 'poster'
   const cover: Theme['cover'] = {
     kind: running ? 'titlepage' : isRail ? 'grid' : isBands ? 'contents' : 'plain',
+    frame: running ? C.accent : undefined,
     small: { font: bf, size: 11 * U, lineHeight: 1.65, color: C.muted, align: isRail ? 'left' : D.titleAlign },
     title: {
       font: { ...hf, weight: D.headingBold ? 900 : 400 },
-      // on a grid or over a contents list the title grows to fill the width
-      size: Math.min(z.title * (isRail || isBands ? 2.6 : isTalk || isForm || isBoard ? 2 : poster ? 1.75 : 1.3), isRail || isBands ? 96 : 62) * U,
+      // where the title is set to fill the page, this is as large as it may get
+      size: (isRail || isBands ? z.title * 4.4 : isForm ? z.title * 5 : isTalk ? z.title * 3.05 : isBoard ? z.title * 4 : Math.min(62, z.title * (poster ? 1.75 : 1.3))) * U,
       lineHeight: 1.25,
       color: C.heading,
       align: D.titleAlign,
     },
-    sub: { font: bf, size: (z.body + 0.5) * U, lineHeight: 1.75, color: C.muted, align: D.titleAlign },
+    sub: { font: bf, size: (z.body + 0.5) * U, lineHeight: 1.75, color: isRail || isBands ? C.text : C.muted, align: D.titleAlign },
     valign: D.cover === 'bottom' ? 'bottom' : D.cover === 'top' || poster ? 'top' : 'center',
     paint(ctx, w, h, info) {
-      if (D.layout === 'cover' || running || isRail || isBands || isTalk || isForm || isBoard || (D.layout === 'vertical' && info.page.ops[0]?.k === 'rect')) return
+      if (D.layout === 'cover' || running || isQuote || isRail || isBands || isTalk || isForm || isBoard || (D.layout === 'vertical' && info.page.ops[0]?.k === 'rect')) return
       const x = cardPadding.x
       ctx.fillStyle = C.muted
       ctx.font = fontString(bf, 11 * U)
@@ -498,8 +542,6 @@ function build(S: StyleSpec, id: string): Theme {
   }
 
   // ── page kinds ──
-  const isCover = D.layout === 'cover'
-  const isQuote = D.layout === 'quote'
   const heroBlock: Theme['hero'] = isCover
     ? {
         color: C.accent,
@@ -510,14 +552,6 @@ function build(S: StyleSpec, id: string): Theme {
       }
     : undefined
   const sans = familyOf('sans')
-  const quoteCard: Theme['quoteCard'] = isQuote
-    ? {
-        color: C.accent,
-        thick: 9 * U,
-        attribution: { font: bf, size: z.body * 0.72 * U, lineHeight: 1.6, color: C.text },
-        source: { font: { ...bf, weight: 400 }, size: 12 * U, lineHeight: 1.6, color: C.muted },
-      }
-    : undefined
 
   const section: Theme['section'] = isRail
     ? {
@@ -525,7 +559,7 @@ function build(S: StyleSpec, id: string): Theme {
         inset: 62 * U,
         gap: 12 * U,
         number: { font: { family: sans, weight: 900 }, size: (z.h2 + 10) * U, color: C.accent },
-        line: C.heading,
+        line: C.accent,
         rule: 3 * U,
         meta: { font: { family: sans, weight: 400 }, size: 10.5 * U, lineHeight: 1.7, color: C.muted },
         pad: 0,
@@ -538,27 +572,49 @@ function build(S: StyleSpec, id: string): Theme {
           number: { font: { family: sans, weight: 900 }, size: 104 * U, color: C.accent },
           line: tint(0.22),
           rule: 0,
-          tint: mix(C.bg, C.accent, dark ? 0.14 : 0.1),
+          tint: tinted,
           pad: 34 * U,
         }
       : undefined
 
-  const right = dark ? mix(C.bg, C.text, 0.13) : '#FFFFFF'
+  const loud = isDark(C.accent)
   const talk: Theme['talk'] = isTalk
-    ? { left: { fill: C.accent, ink: isDark(C.accent) ? '#FFFFFF' : isDark(C.bg) ? C.bg : C.heading }, right: { fill: right, ink: C.text }, name: C.heading }
+    ? {
+        left: { fill: C.accent, ink: loud ? '#FFFFFF' : dark ? C.bg : C.heading, mark: loud ? 'rgba(255,255,255,0.28)' : 'rgba(0,0,0,0.16)', code: loud ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.09)' },
+        // words are marked in the colour of the page
+        right: { fill: dark ? mix(C.bg, C.text, 0.13) : '#FFFFFF', ink: C.text, mark: dark ? hexA(C.accent, 0.34) : C.bg, code: dark ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.055)' },
+        name: C.heading,
+      }
     : undefined
   // paper that suits the text: light, unless someone picks light text
   const collage: Theme['collage'] = isBoard
     ? { print: isDark(C.bg) ? '#EFECE4' : '#FFFFFF', slip: dark ? mix(C.bg, C.text, 0.12) : isDark(C.bg) ? '#EFECE4' : '#FBFAF5', tape: hexA(S.colors.accent, 0.84), label: S.colors.heading, ink: isDark(S.colors.heading) ? '#FBFAF5' : isDark(C.bg) ? C.bg : C.text }
     : undefined
   const form: Theme['form'] = isForm
-    ? { font: { ...bf, family: familyOf(S.fonts.heading) }, line: C.heading, paper: C.bg, done: hexA(C.text, 0.5), tick: C.accent }
+    ? { font: { ...bf, family: familyOf(S.fonts.heading) }, line: C.heading, paper: C.bg, tick: C.accent }
     : undefined
 
-  const isVertical = D.layout === 'vertical'
+  // ruled the way each kind of page is printed
+  const hair = (a: number): [string, number] => [hexA(C.text, a), 0.5 * U]
+  const table: Theme['table'] = running
+    ? // three rules, as in books
+      { outer: [C.heading, 1.3 * U], under: [C.heading, 0.5 * U] }
+    : isCover
+      ? { outer: [C.accent, 1.6 * U], row: hair(0.16), head: { fill: C.accent, ink: C.bg }, first: true }
+      : isRail
+        ? { outer: [C.heading, 1.4 * U], under: [C.heading, 0.6 * U], row: hair(0.2), head: { ink: C.muted, font: { family: familyOf('sans'), weight: 700 } }, first: true }
+        : isBands
+          ? { outer: [C.accent, 1.6 * U], under: [C.accent, 0.8 * U], row: [tint(0.25), 0.8 * U], head: { ink: accentText }, first: true }
+          : isTalk
+            ? { under: [C.text, 0.8 * U], row: hair(0.18), first: true }
+          : isForm
+            ? { under: [C.heading, 1 * U], row: hair(0.3) }
+            : { outer: [C.text, 1.2 * U], under: [C.text, 0.6 * U], row: hair(0.25) }
+
   const vertical: Theme['vertical'] = isVertical
     ? {
-        line: hexA(C.accent, dark ? 0.4 : 0.42),
+        line: hexA(C.accent, dark ? 0.45 : 0.5),
+        edge: hexA(C.accent, dark ? 0.75 : 0.88),
         ruled: D.paper === 'ruled',
         frame: D.frame === 'inset' ? 'border' : D.frame,
         cover: dark ? '#22262C' : C.accent,
@@ -569,7 +625,7 @@ function build(S: StyleSpec, id: string): Theme {
       }
     : undefined
 
-  return {
+  const theme: Theme = {
     id,
     section,
     vertical,
@@ -577,33 +633,35 @@ function build(S: StyleSpec, id: string): Theme {
     form,
     collage,
     hero: heroBlock,
-    quoteCard,
-    minAspect: isQuote ? 4 / 3 : undefined,
-    sink: D.titleDeco === 'sunk' ? 92 * U : undefined,
+    sink: D.titleDeco === 'sunk' ? 44 * U : undefined,
+    colophon: running ? { font: bf, size: 14 * U, lineHeight: 1.6, color: C.text, align: 'right' } : undefined,
     swatch: [C.bg, C.text, C.accent],
     ink: C.heading,
     padding,
     cardPadding,
-    body: isQuote
-      ? { font: { ...bf, weight: 700 }, size: body, lineHeight: z.line, color: C.text, justify: false, paraGap: z.para * U, indent: 0 }
-      : { font: bf, size: body, lineHeight: z.line, color: C.text, justify: D.justify, paraGap: z.para * U, indent: D.indent ? 2 : 0 },
+    body: { font: bf, size: body, lineHeight: z.line, color: C.text, justify: D.justify, paraGap: z.para * U, indent: D.indent ? 2 : 0 },
     headings: { 1: h1, 2: h2, 3: h3 },
-    bold: { font: { ...bf, weight: isQuote ? 900 : 700 }, color: C.heading },
+    bold: { font: { ...bf, weight: 700 }, color: C.heading },
     italic: { font: { family: familyOf('kai'), weight: 400 }, color: C.text },
     mark: {
-      color: isBoard ? hexA(S.colors.accent, 0.7) : { band: tint(0.24), under: tint(0.55), box: tint(0.14), invert: C.accent }[D.mark],
+      color: isBoard && D.mark !== 'invert' ? hexA(S.colors.accent, 0.7) : { band: tint(0.24), under: isRail ? C.accent : tint(isForm ? 1 : 0.55), box: tint(0.14), invert: C.accent }[D.mark],
       kind: D.mark,
-      text: C.bg,
+      text: collage?.slip ?? C.bg,
     },
-    code: { font: { family: familyOf('mono'), weight: 400 }, color: C.text, bg: faint, inlineBg: faint, size: (z.body - 1.5) * U },
-    link: { color: C.accent },
+    code: { font: { family: familyOf('mono'), weight: 400 }, color: C.text, bg: mix(collage?.slip ?? C.bg, dark ? '#FFFFFF' : '#000000', dark ? 0.07 : 0.05), inlineBg: faint, size: (z.body - 1.5) * U },
+    link: { color: accentText },
     quote,
     list,
+    table,
     hr,
-    image: { radius: (isTalk ? 14 : 3) * U },
+    // printed photographs have square corners
+    image: { radius: isTalk ? 14 * U : 0 },
     dropCap: D.dropCap && !isQuote ? { font: { ...hf, weight: 900 }, color: C.accent, lines: 2 } : undefined,
     meta: D.meta && !isCover && !isQuote && !isRail
-      ? { font: bf, size: 11.5 * U, lineHeight: 1.6, color: C.muted, align: D.titleAlign, after: z.titleGap * U + (hero ? 6 * U : 0), timeOnly: D.masthead !== 'none' && !running }
+      ? running
+        ? // under the title of a book stands who wrote it, and nothing else
+          { font: { family: familyOf('kai'), weight: 400 }, size: 14 * U, lineHeight: 1.6, color: C.text, align: D.titleAlign, after: z.titleGap * U, only: 'name' }
+        : { font: bf, size: 11.5 * U, lineHeight: 1.6, color: C.muted, align: D.titleAlign, after: z.titleGap * U + (hero ? 6 * U : 0), only: D.masthead !== 'none' ? 'time' : undefined }
       : undefined,
     lead: D.lead
       ? { font: { ...bf, weight: 400 }, size: (z.body + 2) * U, lineHeight: Math.min(z.line, 1.8), color: C.heading, justify: D.justify, align: 'left' }
@@ -618,10 +676,33 @@ function build(S: StyleSpec, id: string): Theme {
       color: C.muted,
       layout: D.footer,
       numberStyle: D.number,
-      hideMeta: D.masthead !== 'none' || D.meta || isCover || isQuote || isRail || isVertical,
+      headed: D.masthead !== 'none',
+      once: isCover || isQuote || isVertical || D.meta,
       running: isRail,
       // the running head or the band already carries the number
       hidden: running || D.masthead === 'band',
     },
+  }
+  if (!isQuote) return theme
+  const brackets = { color: C.accent, thick: 9 * U, source: { font: bf, size: 12 * U, lineHeight: 1.6, color: C.muted } }
+  // the size of a quote is far too large to read an article in
+  const text = body * 0.66
+  const article: Theme = {
+    ...theme,
+    brackets,
+    body: { ...theme.body, size: text, lineHeight: 1.85, paraGap: z.para * 0.9 * U },
+    headings: {
+      1: { ...h1, size: body * 1.66, lineHeight: 1.32, font: { ...hf, weight: 900 } },
+      2: { ...h2, size: z.h2 * 0.72 * U, font: { ...hf, weight: 900 } },
+      3: { ...h3, size: text * 1.06, color: C.heading },
+    },
+    code: { ...theme.code, size: text * 0.9 },
+  }
+  return {
+    ...theme,
+    quoteCard: { ...brackets, article, attribution: { font: bf, size: body * 0.72, lineHeight: 1.6, color: C.text } },
+    minAspect: 4 / 3,
+    body: { ...theme.body, font: { ...bf, weight: 700 }, justify: false, indent: 0 },
+    bold: { ...theme.bold, font: { ...bf, weight: 900 } },
   }
 }

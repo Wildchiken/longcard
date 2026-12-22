@@ -1,7 +1,12 @@
-import type { FontSpec, TextStyle } from '../themes/types'
+import { rng } from '../themes/kit'
+import type { FontSpec, TextStyle, Theme } from '../themes/types'
 import { fontString } from './fonts'
-import { breakBalanced, breakLines, tokens, type Line } from './linebreak'
+import { breakBalanced, breakLines, codeLines, EMOJI, tokens, type Line } from './linebreak'
 import type { LayoutInput } from './layout'
+import { posterTitle } from './page/bigtitle'
+import { makeKit, shift, type Box, type Kit } from './page/kit'
+import { isSpeaker } from './page/quotecard'
+import { table } from './page/table'
 import { PAGE_WIDTH, RATIO_HEIGHT, type Block, type Measurer, type Op, type Page, type Run } from './types'
 
 // Vertical setting: characters run down, columns run from right to left.
@@ -11,7 +16,6 @@ import { PAGE_WIDTH, RATIO_HEIGHT, type Block, type Measurer, type Op, type Page
 /** four digits before 年 are stacked one by one; marked with private-use characters */
 const STACK = 0xe010
 const STACKED = /^[\ue010-\ue019]+$/
-const EMOJI = /\p{Extended_Pictographic}/u
 const SIDEWAYS = new Set(Array.from('（）「」『』《》〈〉【】〔〕—…～｜〜ー'))
 const CORNER = new Set(Array.from('，。、'))
 const MIDDLE = new Set(Array.from('！？：；·・'))
@@ -69,6 +73,14 @@ interface VBox {
   gap: number
   /** stay on the same page as the next box */
   keep: boolean
+  /** what parting them costs, where that is not a rule */
+  hold?: number
+  /** which block it is part of */
+  blk?: number
+  /** the first columns of a heading */
+  head?: boolean
+  /** the column ends with a full stop */
+  stop?: boolean
   /** no column rules inside */
   open?: boolean
   brk?: boolean
@@ -76,8 +88,10 @@ interface VBox {
   at?: string
   /** a divider: pointless at the start or end of a page */
   divider?: boolean
-  /** the same content in fewer columns, when that is all the page has left */
+  /** the same content in fewer columns, when that is all the page has left, or in more */
   fit?: (n: number) => VBox | null
+  /** the fewest columns `fit` can do with */
+  least?: number
   /** the signature: moves in close rather than onto a page of its own */
   signature?: boolean
   /** how far down the text of this column reaches */
@@ -85,39 +99,84 @@ interface VBox {
   draw: (right: number, top: number) => Op[]
 }
 
-export function layoutVertical(input: LayoutInput): Page[] {
-  if (input.settings.mode === 'cards') {
-    // a last card with only a column or two on it: set the columns a little
-    // closer if that saves the card
-    const first = build(input, 0)
-    if (first.leaves < 2 || first.last > 0.5) return first.pages
-    for (const extra of [1, 2]) {
-      const r = build(input, 0, extra)
-      if (r.leaves < first.leaves) return r.pages
-    }
-    return first.pages
+/** Lines that end where the poet ended them: how long the longest is, or 0 for prose. */
+function verseIn(blocks: Block[]): number {
+  let longest = 0
+  let broken = false
+  for (const b of blocks) {
+    if (b.type === 'listItem' || b.type === 'code' || b.type === 'table' || b.type === 'image') return 0
+    if (b.type !== 'paragraph') continue
+    const lines = b.runs.map((r) => r.text).join('').split('\n')
+    broken ||= lines.length > 1
+    longest = Math.max(longest, ...lines.map((l) => Array.from(l).length))
   }
+  return broken && longest <= 14 ? longest : 0
+}
+
+export function layoutVertical(input: LayoutInput): Page[] {
+  const { settings, blocks } = input
+  const verse = verseIn(blocks)
+  if (settings.mode === 'cards') {
+    const at = (k: number, cover = settings.cover, extra = 0) => build({ ...input, settings: { ...settings, cover, fontScale: settings.fontScale * k } }, 0, extra, verse)
+    let best = at(1)
+    if (best.leaves === 1 && best.last <= 0.56) {
+      // a letter of a few lines: the title on the page itself, and larger characters
+      const title = settings.cover && blocks[0]?.type === 'heading' && blocks[0].level === 1
+      if (title && blocks.length > 1 && !blocks.some((b) => b.type === 'pagebreak')) {
+        const whole = at(1, false)
+        if (whole.leaves === 1) best = whole
+      }
+      for (const k of [1.6, 1.45, 1.3, 1.15]) {
+        const r = at(k, best.covered)
+        if (r.leaves === 1 && r.last <= 0.9) return r.pages
+      }
+      return best.pages
+    }
+    // short lines leave the foot of the page empty: as large as they can be on as many cards
+    if (verse)
+      for (const k of [1.6, 1.5, 1.4, 1.3, 1.2, 1.1]) {
+        const r = at(k)
+        if (r.leaves <= best.leaves) return r.pages
+      }
+    // columns set a little closer, if that comes out better
+    let { cost } = best
+    if (best.leaves > 1)
+      for (const extra of [1, 2]) {
+        const r = at(1, settings.cover, extra)
+        if (r.cost + extra * 0.05 >= cost - 0.02) continue
+        best = r
+        cost = r.cost + extra * 0.05
+      }
+    return best.pages
+  }
+  // the pages of a poem are as deep as its longest line needs
+  if (verse) return build(input, Math.max(verse + 4, 13), 0, verse).pages
   // a long image is a stack of pages. Try column heights and keep the one that
   // leaves the fewest empty columns on the last page
-  let best: { pages: Page[]; score: number } | null = null
+  let best: { set: Built; score: number } | null = null
   for (let rows = 14; rows <= 24; rows++) {
-    const r = build(input, rows)
-    const score = r.empty + Math.abs(rows - 20) * 0.03 + (r.leaves === 1 ? 0 : rows < 18 ? 0.3 : 0)
-    if (!best || score < best.score - 1e-9) best = { pages: r.pages, score }
+    const set = build(input, rows)
+    const score = set.empty + Math.abs(rows - 20) * 0.03 + (set.leaves === 1 ? 0 : rows < 18 ? 0.3 : 0)
+    if (!best || score < best.score - 1e-9) best = { set, score }
   }
-  return best!.pages
+  return best!.set.pages
 }
 
 interface Built {
-  pages: Page[]
+  /** drawn when they are asked for */
+  readonly pages: Page[]
+  /** the title is on a cover */
+  covered: boolean
   /** columns left empty, in pages */
   empty: number
   leaves: number
   /** how much of the last page is used */
   last: number
+  /** the price of the cuts */
+  cost: number
 }
 
-function build(input: LayoutInput, rows: number, extra = 0): Built {
+function build(input: LayoutInput, rows: number, extra = 0, poem = 0): Built {
   const { theme: T, settings, image } = input
   const V = T.vertical!
   const s = settings.fontScale
@@ -215,6 +274,8 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
         n: 1,
         gap: i === 0 ? o.gap ?? 0 : 0,
         keep: !!o.keepAll || (lines.length > 1 && (i === 0 || i === lines.length - 2)),
+        hold: o.keepAll ? undefined : 1,
+        stop: /[。！？!?…]["”’」』）)]*$/.test(l.atoms.at(-1)?.text ?? ''),
         reach: drop + l.width + (l.atoms[0]?.x ?? 0),
         draw: (r, top) => [
           ...(i === 0 && o.head ? o.head(r - P / 2, top) : []),
@@ -230,7 +291,7 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
       const st = { ...base, size: base.size * k }
       return { st, lines: breakBalanced(runs, { maxWidth, size: st.size, fontOf: fontOf(st, false), measure, vertical: true }) }
     }
-    const paused = (ls: Line[]) => ls.slice(0, -1).every((l) => /[，。、；：！？」』》】）｜]$/.test(l.atoms[l.atoms.length - 1]?.text ?? ''))
+    const paused = (ls: Line[]) => ls.slice(0, -1).every((l) => l.paused || /[」』》】）]$/.test(l.atoms[l.atoms.length - 1]?.text ?? ''))
     const full = at(1)
     if (full.lines.length < 2 || paused(full.lines)) return full
     let fewer: typeof full | null = null
@@ -266,11 +327,12 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
 
   // ── cover ──
   let blocks = input.blocks
-  let cover: Page | null = null
+  let cover: (() => Page) | null = null
   const signature = settings.showSignature ? settings.signature.trim() : ''
   const date = settings.showDate && input.date ? verticalDate(input.date) : ''
   if (cards && settings.cover && blocks[0]?.type === 'heading' && blocks[0].level === 1) {
-    cover = coverPage(blocks[0].runs)
+    const title = blocks[0].runs
+    cover = () => coverPage(title)
     blocks = blocks.slice(1)
   }
 
@@ -278,14 +340,16 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
   function coverPage(runs0: Run[]): Page {
     const PH = RATIO_HEIGHT[settings.ratio]
     const runs = map(runs0)
-    const tall = PH * 0.62
+    const tall = PH * 0.64
     let base = scaled(T.cover.title)
     let lines: Line[] = []
-    for (let k = 1; k > 0.5; k -= 0.07) {
-      const r = titleLines(runs, { ...T.cover.title, size: T.cover.title.size * Math.min(1.1, s) * k }, tall)
+    // in one column or two; a long title in three before it gets small
+    for (const k of [1.06, 0.95, 0.85, 0.76, 0.68, 0.61, 0.54, 0.47, 0.4]) {
+      const r = titleLines(runs, { ...T.cover.title, size: T.cover.title.size * k }, tall)
       base = r.st
       lines = r.lines
-      if (lines.length <= 2) break
+      const large = k > 0.71
+      if (lines.length <= (k > 0.67 ? 2 : 3) && (!large || lines.length === 1 || Math.max(...lines.map((l) => l.width)) < tall * 0.8)) break
     }
     const font = fontOf(base, false)
     const adv = base.size * 1.35
@@ -296,30 +360,18 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
     const ops: Op[] = [
       { k: 'rect', x: 0, y: 0, w: PAGE_WIDTH, h: PH, color: V.cover },
       { k: 'fn', x: 0, y: 0, h: PH, fn: (ctx) => stitching(ctx, PAGE_WIDTH, PH, V.thread) },
-      { k: 'rect', ...slip, color: V.slip },
-      {
-        k: 'fn',
-        x: slip.x,
-        y: slip.y,
-        h: slip.h,
-        fn: (ctx) => {
-          ctx.strokeStyle = V.slipInk
-          ctx.lineWidth = line * 1.8
-          ctx.strokeRect(edge, edge, slip.w - edge * 2, slip.h - edge * 2)
-          ctx.lineWidth = line * 0.7
-          ctx.strokeRect(edge * 1.8, edge * 1.8, slip.w - edge * 3.6, slip.h - edge * 3.6)
-        },
-      },
+      { k: 'fn', x: slip.x, y: slip.y, h: slip.h, fn: (ctx) => pasted(ctx, slip.w, slip.h, V.slip, V.slipInk, edge, line) },
     ]
     lines.forEach((l, i) => ops.push(...columnOps(l, runs, slip.x + slip.w - base.size * 0.35 - adv * (i + 0.5), slip.y + base.size * 0.75, base, font, V.slipInk, false)))
     if (signature) {
       const small: TextStyle = { ...T.cover.sub, size: em * 0.92, color: V.thread }
       const r = map([{ text: signature }])
       const f = fontOf(small, false)
-      const l = breakLines(r, { maxWidth: PH * 0.5, size: small.size, fontOf: f, measure, vertical: true })[0]
-      ops.push(...columnOps(l, r, slip.x + small.size * 0.6, PH * 0.91 - l.width, small, f, small.color, false))
+      const l = breakLines(r, { maxWidth: PH * 0.6, size: small.size, fontOf: f, measure, vertical: true })[0]
+      // beside the slip, down to its foot: there it never meets the title
+      ops.push(...columnOps(l, r, slip.x + slip.w + small.size * 1.3, Math.max(slip.y, slip.y + slip.h - l.width), small, f, small.color, false))
     }
-    return { index: 0, total: 0, width: PAGE_WIDTH, height: PH, ops, contentTop: 0, contentBottom: PH, cover: true, num: 0, numTotal: 0 }
+    return { index: 0, total: 0, width: PAGE_WIDTH, height: PH, ops, contentTop: 0, contentBottom: PH, cover: true, num: 0, numTotal: 0, starts: [{ at: input.blocks[0].at ?? '0', y: 0 }] }
   }
 
   // ── blocks → columns ──
@@ -346,13 +398,19 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
         const stanza = verse && plain.split('\n').length <= N * 0.7
         const from = boxes.length
         text(b.runs, body, {
-          top: drop + (verse || label ? em * 2 : 0),
+          top: drop + (verse || label ? Math.max(em * 2, poem ? (H - poem * em) * 0.42 : 0) : 0),
           indent: verse || inQuote || label ? 0 : em * 2,
           font: quoteFont,
           color,
         })
-        if (label) boxes[boxes.length - 1].keep = true
-        if (stanza) for (let k = from; k < boxes.length - 1; k++) boxes[k].keep = true
+        // so do words and who said them
+        const next = blocks[blocks.indexOf(b) + 1]
+        if (label || (next && isSpeaker(next, b.quote))) boxes[boxes.length - 1].keep = true
+        if (stanza)
+          for (let k = from; k < boxes.length - 1; k++) {
+            boxes[k].keep = true
+            boxes[k].hold = 0.5
+          }
         break
       }
       case 'listItem': {
@@ -388,6 +446,9 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
       case 'code':
         codeBlock(b.text)
         break
+      case 'table':
+        tableBlock(b)
+        break
       case 'image': {
         const info = image(b.src)
         const ratio = info ? info.height / info.width : 0.6
@@ -402,7 +463,7 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
         // a picture keeps its shape and stands in the flow with text beside it
         const picture = (total: number): VBox => {
           const columns = Math.max(1, total - capN)
-          let w = Math.min(W, P * columns - em * 0.4)
+          let w = Math.min(W, P * columns - em * 0.7)
           let h = w * ratio
           if (h > H * 0.86) {
             h = H * 0.86
@@ -410,17 +471,18 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
           }
           w *= share
           h *= share
-          const n = Math.min(columns, Math.ceil((w + em * 0.4) / P - 0.01))
+          const n = Math.min(columns, Math.ceil((w + em * 0.7) / P - 0.01))
           return {
             n: n + capN,
             gap: 0,
             keep: false,
             open: true,
             draw: (r, top) => {
+              // it hangs from the top, like the text
+              const at = { x: r - (n * P + w) / 2, y: top + Math.min(em * 0.9, (H - h) / 2), w, h }
               const cap = capLines.flatMap((l, i) =>
-                columnOps(l, capRuns, r - n * P - capAdv * (i + 0.5), top + (H - Math.max(h, capLines[0].width)) / 2, note, capFont, note.color, false),
+                columnOps(l, capRuns, r - n * P - capAdv * (i + 0.5), Math.min(at.y, top + H - l.width), note, capFont, note.color, false),
               )
-              const at = { x: r - (n * P + w) / 2, y: top + (H - h) / 2, w, h, r: T.image.radius }
               return [info ? { k: 'image', ...at, src: b.src } : { k: 'rect', ...at, color: 'rgba(127,127,127,0.15)' }, ...cap]
             },
           }
@@ -434,6 +496,58 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
         break
     }
     if (b.at && boxes[start]) boxes[start].at = b.at
+    if (b.type === 'heading' && boxes[start]) boxes[start].head = true
+    for (const x of boxes.slice(start)) x.blk = blocks.indexOf(b)
+  }
+
+  /** A table stays horizontal too: as many columns wide as its words need. */
+  function tableBlock(b: Extract<Block, { type: 'table' }>) {
+    const kit = makeKit({ ...input, settings: { ...settings, mode: 'long' } })
+    const high = (rows: Box[]) => rows.reduce((a, x) => a + x.h, 0)
+    const pad = em * 0.4
+    let n = Math.min(N, 3)
+    let rows: Box[] = []
+    let least = Infinity
+    // the narrowest that costs no row a second line it would not have on the full page
+    const whole = high(table(kit, b, { x: 0, w: N * P - pad * 2 }))
+    for (let k = n; k <= N; k++) {
+      const set = table(kit, b, { x: 0, w: k * P - pad * 2 })
+      const h = high(set)
+      if (h < least - 1) {
+        least = h
+        n = k
+        rows = set
+      }
+      if (h <= whole + 1) break
+    }
+    const sheet = (part: Op[], n: number): VBox => ({ n, gap: 0, keep: false, open: true, draw: (r, top) => part.map((o) => ({ ...o, x: o.x + r - n * P + pad, y: o.y + top })) })
+    const stack = (set: Box[]) => {
+      let h = 0
+      return set.flatMap((x) => shift(x.ops, (h += x.h) - x.h))
+    }
+    if (high(rows) <= H) {
+      // a little closer rather than on a page of its own
+      const least = Math.max(3, Math.ceil(n * 0.6))
+      const fit = (k: number) => {
+        const set = k < least ? [] : table(kit, b, { x: 0, w: k * P - pad * 2 })
+        return set.length && high(set) <= H ? sheet(stack(set), k) : null
+      }
+      return void boxes.push({ ...sheet(stack(rows), n), fit })
+    }
+    for (let from = 0; from < rows.length; ) {
+      const part: Op[] = []
+      let h = 0
+      const add = (r: { h: number; ops: Op[] }) => {
+        part.push(...shift(r.ops, h))
+        h += r.h
+      }
+      if (from && rows[from].again) add(rows[from].again!)
+      let to = from
+      while (to < rows.length && (to === from || h + rows[to].h <= H)) add(rows[to++])
+      if (to < rows.length && rows[to - 1].closes) part.push(...shift(rows[to - 1].closes!, h - rows[to - 1].h))
+      boxes.push(sheet(part, n))
+      from = to
+    }
   }
 
   /** Code stays horizontal, in a panel as wide as it needs. */
@@ -442,12 +556,11 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
     const adv = size * 1.6
     const pd = size
     const font = fontString(T.code.font, size)
-    const runs = src.split('\n').map((t) => [{ text: t || ' ' }])
     const bo = { size, fontOf: () => font, measure: input.measure }
-    const natural = Math.max(...runs.map((r) => input.measure.width(r[0].text, font)))
+    const natural = Math.max(...codeLines(src, { ...bo, maxWidth: 1e6 }).map(({ line }) => (line.atoms[0]?.x ?? 0) + line.width))
     const wide = Math.min(N, Math.max(3, Math.ceil((natural + pd * 2 + 1) / P)))
     const per = Math.max(1, Math.floor((H - pd * 2) / adv))
-    const set = (n: number) => runs.flatMap((r) => breakLines(r, { ...bo, maxWidth: n * P - pd * 2 }))
+    const set = (n: number) => codeLines(src, { ...bo, maxWidth: n * P - pd * 2 }).map((l) => l.line)
     const panel = (part: Line[], n: number): VBox => ({
       n,
       gap: 0,
@@ -479,11 +592,14 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
   // ── signed at the end, like a letter: the date, then a seal ──
   if (signature || date) {
     const small: TextStyle = { ...body, size: em * 0.86, color: T.footer.color }
-    const f = fontOf(small, false)
-    // a seal holds up to four Chinese characters; other names are written out
-    const seal = /^[\u3400-\u9fff]{1,4}$/.test(signature)
+    // a seal holds up to nine Chinese characters; other names are written out
+    const seal = /^[\u3400-\u9fff]{1,9}$/.test(signature)
     const r = map([{ text: seal ? date : [date, signature].filter(Boolean).join('　') }])
-    const box = seal ? em * (signature.length === 1 ? 1.1 : signature.length === 2 ? 1.6 : 1.7) : 0
+    const box = seal ? em * [0, 1.5, 2.3, 1.95, 1.95, 2.6, 2.6, 2.7, 2.7, 2.7][signature.length] : 0
+    // in one column, whatever the size of the text
+    const long = r[0].text ? breakLines(r, { maxWidth: Infinity, size: small.size, fontOf: fontOf(small, false), measure, vertical: true })[0].width : 0
+    if (long > H - box - em * 2) small.size *= Math.max(0.6, ((H - box - em * 2) / long) * 0.99)
+    const f = fontOf(small, false)
     const l = r[0].text ? breakLines(r, { maxWidth: H - box - em * 2, size: small.size, fontOf: f, measure, vertical: true })[0] : null
     boxes.push({
       n: 1,
@@ -495,7 +611,9 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
         const cx = x - P / 2
         const end = top + H - em * 0.5
         const ops: Op[] = l ? columnOps(l, r, cx, end - box - (seal ? em * 0.5 : 0) - l.width, small, f, small.color, false) : []
-        if (seal) ops.push({ k: 'fn', x: cx, y: end - box, h: box, fn: (ctx) => stamp(ctx, signature, box, fontString({ ...T.headings[1].font, weight: 700 }, 10), V.seal) })
+        // a large seal is wider than its column, but stays inside the frame
+        const sx = Math.max(cx, right - W + sealWidth(signature.length, box) / 2 + em * 0.3)
+        if (seal) ops.push({ k: 'fn', x: sx, y: end - box, h: box, fn: (ctx) => stamp(ctx, signature, box, fontString({ ...T.headings[1].font, weight: 900 }, 10), V.seal, T.swatch[0]) })
         return ops
       },
     })
@@ -507,50 +625,42 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
     open: Set<number>
     used: number
     marks: { at: string; pos: number }[]
+    starts: { at: string; x: number }[]
     manual?: string
   }
   const leaves: Leaf[] = []
-  let cur: Leaf = { ops: [], open: new Set(), used: 0, marks: [] }
+  const blank = (): Leaf => ({ ops: [], open: new Set(), used: 0, marks: [], starts: [] })
+  let cur = blank()
   const next = () => {
     leaves.push(cur)
-    cur = { ops: [], open: new Set(), used: 0, marks: [] }
+    cur = blank()
   }
-  for (let i = 0; i < boxes.length; i++) {
-    let b = boxes[i]
-    if (b.brk) {
-      if (cur.used) next()
-      cur.manual = b.at
-      continue
-    }
-    let need = b.n
-    for (let j = i; boxes[j].keep && j + 1 < boxes.length && !boxes[j + 1].brk; j++) need += boxes[j + 1].n + boxes[j + 1].gap
-    let gap = cur.used ? b.gap : 0
-    if (b.signature && cur.used + gap + 1 > N) {
-      // no room for a column to spare: the next column, or the foot of the last
-      gap = 0
-      const before = boxes[i - 1]
-      if (cur.used === N && before?.reach && before.reach + b.reach! <= H) {
-        const r = right - (N - 1) * P
-        const draw = b.draw
-        cur.ops.push((top) => draw(r, top + textTop))
-        continue
+  const cut = planColumns(boxes, N, H, cards)
+  for (const c of cut.leaves) {
+    if (cur.used) next()
+    if (c.manual) cur.manual = c.manual
+    for (let i = c.from; i < c.to; i++) {
+      const b = c.sizes.get(i) ?? boxes[i]
+      if (b.brk || (b.divider && (!cur.used || i === c.to - 1))) continue
+      let gap = cur.used ? b.gap : 0
+      if (b.signature && cur.used + gap + 1 > N) {
+        // no room for a column to spare: the next column, or the foot of the last
+        gap = 0
+        if (cur.used >= N) {
+          const r = right - (N - 1) * P
+          cur.ops.push((top) => b.draw(r, top + textTop))
+          continue
+        }
       }
+      const from = cur.used + gap
+      const r = right - from * P
+      const { at } = boxes[i]
+      if (at) cur.starts.push({ at, x: r })
+      if (at && cur.used && !boxes[i - 1].keep) cur.marks.push({ at, pos: r + (gap * P) / 2 })
+      cur.ops.push((top) => b.draw(r, top + textTop))
+      if (b.open) for (let k = 1; k < b.n; k++) cur.open.add(from + k)
+      cur.used = from + b.n
     }
-    const room = N - cur.used - gap
-    if (b.fit && cur.used && room < b.n) b = b.fit(room) ?? b
-    need = Math.max(need === boxes[i].n ? b.n : need, b.n)
-    if (cur.used && (cur.used + gap + b.n > N || (need <= N && cur.used + gap + need > N))) {
-      next()
-      gap = 0
-    }
-    if (b.divider && (!cur.used || cur.used === N - 1)) continue
-    const from = cur.used + gap
-    const r = right - from * P
-    const at = boxes[i].at
-    if (at && cur.used && !boxes[i - 1].keep) cur.marks.push({ at, pos: r + (gap * P) / 2 })
-    cur.ops.push((top) => b.draw(r, top + textTop))
-    if (b.open) for (let k = 1; k < b.n; k++) cur.open.add(from + k)
-    cur.used = from + b.n
   }
   if (cur.used || !leaves.length) leaves.push(cur)
 
@@ -563,50 +673,214 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
       ctx.fillStyle = V.line
       if (V.ruled) for (let k = 1; k < N; k++) if (!open.has(k)) ctx.fillRect(W - k * P - 1, 0, 2, frameH)
       if (!V.frame) return
-      ctx.strokeStyle = V.line
-      ctx.lineWidth = 5
-      ctx.strokeRect(0, 0, W, frameH)
-      if (V.frame === 'double') {
-        ctx.lineWidth = 2
-        ctx.strokeRect(-10, -10, W + 20, frameH + 20)
-      }
+      border(ctx, W, frameH, V.edge, V.frame === 'double')
     },
   })
 
-  const pages: Page[] = []
-  if (cover) pages.push(cover)
-  if (cards) {
-    const PH = RATIO_HEIGHT[settings.ratio]
-    leaves.forEach((l, i) =>
+  const draw = () => {
+    const pages: Page[] = cover ? [cover()] : []
+    if (cards) {
+      const PH = RATIO_HEIGHT[settings.ratio]
+      leaves.forEach((l, i) =>
+        pages.push({
+          index: 0, total: 0, width: PAGE_WIDTH, height: PH,
+          ops: [rules(pad.top, l.open), ...l.ops.flatMap((f) => f(pad.top))],
+          contentTop: pad.top, contentBottom: PH - pad.bottom, cover: false, num: i + 1, numTotal: leaves.length,
+          marks: l.marks, manual: l.manual, vertical: true, starts: l.starts.map((s) => ({ ...s, y: pad.top })),
+        }),
+      )
+    } else {
+      const between = em * 1.4
+      const h = Math.round(pad.top + leaves.length * frameH + (leaves.length - 1) * between + pad.bottom)
+      const topOf = (i: number) => pad.top + i * (frameH + between)
       pages.push({
-        index: 0, total: 0, width: PAGE_WIDTH, height: PH,
-        ops: [rules(pad.top, l.open), ...l.ops.flatMap((f) => f(pad.top))],
-        contentTop: pad.top, contentBottom: PH - pad.bottom, cover: false, num: i + 1, numTotal: leaves.length,
-        marks: l.marks, manual: l.manual, vertical: true,
-      }),
-    )
-  } else {
-    const between = em * 1.4
-    const h = Math.round(pad.top + leaves.length * frameH + (leaves.length - 1) * between + pad.bottom)
-    pages.push({
-      index: 0, total: 0, width: PAGE_WIDTH, height: h,
-      ops: leaves.flatMap((l, i) => {
-        const top = pad.top + i * (frameH + between)
-        return [rules(top, l.open), ...l.ops.flatMap((f) => f(top))]
-      }),
-      contentTop: pad.top, contentBottom: h - pad.bottom, cover: false, num: 1, numTotal: 1,
-    })
+        index: 0, total: 0, width: PAGE_WIDTH, height: h,
+        ops: leaves.flatMap((l, i) => [rules(topOf(i), l.open), ...l.ops.flatMap((f) => f(topOf(i)))]),
+        starts: leaves.flatMap((l, i) => l.starts.map((s) => ({ ...s, y: topOf(i) }))),
+        contentTop: pad.top, contentBottom: h - pad.bottom, cover: false, num: 1, numTotal: 1,
+      })
+    }
+    return pages.map((p, index) => ({ ...p, index, total: pages.length }))
   }
-  pages.forEach((p, i) => {
-    p.index = i
-    p.total = pages.length
-  })
+  let drawn: Page[] | null = null
   return {
-    pages,
+    get pages() {
+      return (drawn ??= draw())
+    },
+    covered: !!cover,
     empty: leaves.reduce((sum, l) => sum + (N - l.used) / N, 0),
     leaves: leaves.length,
     last: leaves[leaves.length - 1].used / N,
+    cost: cut.cost,
   }
+}
+
+// ── where the pages end ──
+
+interface Cut {
+  from: number
+  to: number
+  /** pictures that take fewer columns here, or more */
+  sizes: Map<number, VBox>
+  manual?: string
+}
+
+/** All cuts are chosen together, as for pages read across (page/plan.ts): every
+ *  way to end a page has a price, and the cheapest set of cuts wins. */
+function planColumns(boxes: VBox[], N: number, H: number, cards: boolean): { leaves: Cut[]; cost: number } {
+  const n = boxes.length
+  const best = Array.from({ length: n + 1 }, () => ({ cost: Infinity, from: -1, used: 0 }))
+  best[0].cost = 0
+  for (const b of boxes)
+    if (b.fit && b.least === undefined) {
+      b.least = b.n
+      for (let k = Math.ceil(N * 0.4); k < b.n; k++) {
+        const small = b.fit(k)
+        if (!small) continue
+        b.least = small.n
+        break
+      }
+    }
+  const ends = (j: number) => j === n || !!boxes[j].brk
+  for (let i = 0; i < n; i++) {
+    if (best[i].cost === Infinity) continue
+    let used = 0
+    let flex = 0
+    for (let j = i; j < n; j++) {
+      const b = boxes[j]
+      if (j > i && ends(j)) break
+      // at the start and at the end of a page a divider is left out
+      const foot = b.divider && used ? b.n : 0
+      if (!b.brk && !b.divider) {
+        let take = b.n + (used ? b.gap : 0)
+        if (b.signature && used + take > N + flex) {
+          const before = boxes[j - 1]
+          take = used < N ? b.n : before?.reach && before.reach + b.reach! <= H ? 0 : N
+        }
+        used += take
+        if (b.fit) flex += b.n - b.least!
+      }
+      const over = used - N
+      if (over > flex && j > i) break
+      const end = j + 1
+      const last = ends(end)
+      const e = Math.max(0, N - used) / N
+      const full = 1 - e
+      // ruled paper left blank at the end of a letter is nothing to hide
+      let c = 0.12 + 1.5 * e * e * (last ? 0.35 : 1) + (full < 0.34 ? (0.6 * (0.34 - full)) / 0.34 : 0)
+      if (over > 0 && flex) c += 0.05 + 0.4 * (over / flex) ** 2
+      if (!last) {
+        const next = boxes[end]
+        if (b.keep) c += b.hold ?? 4
+        else if (b.blk !== undefined && b.blk === next.blk) c += b.stop ? 0.03 : 0.05
+        else if (next.head) c -= 0.1
+        else if (next.divider) c -= 0.06
+        if (next.signature) c += 1
+      }
+      if (best[i].cost + c < best[end].cost - 1e-9) best[end] = { cost: best[i].cost + c, from: i, used }
+      used += foot
+      if (used > N + flex) break
+    }
+  }
+  const leaves: Cut[] = []
+  for (let j = n; j > 0 && best[j].from >= 0; j = best[j].from) {
+    const { from, used } = best[j]
+    const c: Cut = { from, to: j, sizes: new Map(), manual: boxes[from].brk ? boxes[from].at : undefined }
+    const now = (i: number) => c.sizes.get(i) ?? boxes[i]
+    const pictures = boxes.slice(from, j).flatMap((b, k) => (b.fit ? [from + k] : []))
+    // pictures give way evenly
+    for (let over = used - N; over > 0; ) {
+      const [i] = pictures.filter((x) => now(x).n > boxes[x].least!).sort((x, y) => now(y).n - now(x).n)
+      const was = i === undefined ? 0 : now(i).n
+      const small = was ? boxes[i].fit!(was - 1) : null
+      if (!small || small.n >= was) break
+      c.sizes.set(i, small)
+      over -= was - small.n
+    }
+    // or one takes the columns that nothing else wants
+    if (cards && used < N && pictures.length === 1) {
+      const [i] = pictures
+      const more = boxes[i].fit!(boxes[i].n + N - used)
+      if (more && more.n > boxes[i].n) c.sizes.set(i, more)
+    }
+    leaves.unshift(c)
+  }
+  return { leaves, cost: best[n].cost }
+}
+
+// ── the same book, for a text that reads across ──
+
+/** The frame stands where it does around columns, and the words keep clear of it. */
+export function across(T: Theme): Theme {
+  const inside = (p: Theme['padding']) => ({ x: SIDE + INSIDE, top: p.top + INSIDE, bottom: p.bottom + INSIDE })
+  return { ...T, padding: inside(T.padding), cardPadding: inside(T.cardPadding) }
+}
+const SIDE = 56
+const INSIDE = 50
+
+/** A page of it: the frame around the words. */
+export function framed(kit: Kit, page: Page): Page {
+  const { X, W, T, cards, pageH } = kit
+  const V = T.vertical!
+  if (V.frame === 'none' || page.cover) return page
+  const y = kit.pad.top - INSIDE
+  const h = (cards ? pageH - kit.pad.bottom : page.contentBottom) + INSIDE - y
+  return { ...page, ops: [{ k: 'fn', x: X - INSIDE, y, h, fn: (ctx) => border(ctx, W + INSIDE * 2, h, V.edge, V.frame === 'double') }, ...page.ops] }
+}
+
+/** Its cover, with the slip lying across. */
+export function coverAcross(kit: Kit, title: Run[]): Op[] {
+  const { X, T, pageH: H } = kit
+  const signed = [kit.name, kit.date].filter(Boolean).join('　')
+  const V = T.vertical!
+  const color = V.slipInk
+  // the spine is on the left
+  const x = X + 74
+  const w = PAGE_WIDTH - X * 0.9 - x
+  const head = posterTitle(kit, title, { ...T.cover.title, color }, { w: w - 120, h: H * 0.44, max: T.cover.title.size * 1.1 })
+  const h = head.h + 124
+  const y = H * 0.13
+  const by: TextStyle = { ...T.cover.sub, color: V.thread, align: 'left' }
+  return [
+    { k: 'rect', x: 0, y: 0, w: PAGE_WIDTH, h: H, color: V.cover },
+    { k: 'fn', x: 0, y: 0, h: H, fn: (ctx) => {
+      ctx.translate(PAGE_WIDTH, 0)
+      ctx.scale(-1, 1)
+      stitching(ctx, PAGE_WIDTH, H, V.thread)
+    } },
+    { k: 'fn', x, y, h, fn: (ctx) => pasted(ctx, w, h, V.slip, color, 10, 2.6) },
+    ...head.draw(x + 60, y + 58, color),
+    ...(signed ? kit.place([{ text: signed }], by, x, y + h + by.size * 0.9, w).ops : []),
+  ]
+}
+
+/** The frame of a page: one line, or a heavy and a fine one. */
+function border(ctx: CanvasRenderingContext2D, w: number, h: number, color: string, double: boolean) {
+  ctx.strokeStyle = color
+  ctx.lineWidth = 6
+  ctx.strokeRect(0, 0, w, h)
+  if (!double) return
+  ctx.lineWidth = 2
+  ctx.strokeRect(-10, -10, w + 20, h + 20)
+}
+
+/** A slip of paper pasted on the cover, with a double line around it. */
+function pasted(ctx: CanvasRenderingContext2D, w: number, h: number, paper: string, ink: string, edge: number, line: number) {
+  const m = ctx.getTransform()
+  // canvas shadows ignore the scale of the drawing
+  const k = Math.hypot(m.a, m.b)
+  ctx.save()
+  ctx.shadowColor = 'rgba(0,0,0,0.32)'
+  ctx.shadowBlur = 9 * k
+  ctx.shadowOffsetY = 3 * k
+  ctx.fillStyle = paper
+  ctx.fillRect(0, 0, w, h)
+  ctx.restore()
+  ctx.strokeStyle = ink
+  ctx.lineWidth = line * 1.8
+  ctx.strokeRect(edge, edge, w - edge * 2, h - edge * 2)
+  ctx.lineWidth = line * 0.7
+  ctx.strokeRect(edge * 1.8, edge * 1.8, w - edge * 3.6, h - edge * 3.6)
 }
 
 /** Place one token in a column; `y` is its top, `w` how far down it reaches. */
@@ -640,42 +914,134 @@ function diamond(ctx: CanvasRenderingContext2D, em: number, color: string) {
   ctx.fillRect(-em * 0.14, -em * 0.14, em * 0.28, em * 0.28)
 }
 
-/** A square seal with the name cut out of it, read down and then left. */
-function stamp(ctx: CanvasRenderingContext2D, name: string, size: number, font: string, color: string) {
+/** One column for two characters, two up to six, three up to nine. */
+const sealWidth = (n: number, size: number) => size * (n === 2 ? 0.6 : n === 5 || n === 6 ? 0.72 : 1)
+
+/** A seal with the name cut out of it, read down and then left: the edge uneven,
+ *  the corners worn, bare spots where the ink did not take. */
+function stamp(ctx: CanvasRenderingContext2D, name: string, size: number, font: string, color: string, paper: string) {
   const chars = Array.from(name)
-  const cols = chars.length > 2 ? 2 : 1
-  const w = cols === 1 && chars.length === 2 ? size * 0.62 : size
+  const n = chars.length
+  const cols = n <= 2 ? 1 : n <= 6 ? 2 : 3
+  const rows = Math.ceil(n / cols)
+  const w = sealWidth(n, size)
+  const em = Math.min((size * 0.9) / rows, (w * 0.92) / cols) * 0.96
+  ctx.font = font.replace(/[\d.]+px/, `${em}px`)
+  const r = rng(chars.reduce((a, c) => a * 31 + c.codePointAt(0)!, 7) >>> 0)
+  const off = (d: number) => (r() - 0.5) * 2 * d
+  ctx.translate(0, size / 2)
+  ctx.rotate((off(2.2) * Math.PI) / 180)
+  ctx.translate(-w / 2, -size / 2)
+
+  // the stone
+  const edge: [number, number][] = []
+  const worn = size * 0.045
+  const side = (ax: number, ay: number, bx: number, by: number) => {
+    const len = Math.hypot(bx - ax, by - ay)
+    const steps = Math.max(3, Math.round(len / (size / 9)))
+    const [ux, uy] = [(bx - ax) / len, (by - ay) / len]
+    for (let i = 0; i < steps; i++) {
+      const t = i ? (i / steps) * len : worn * 0.6
+      const d = off(size * 0.012) - (i ? 0 : worn * 0.6)
+      edge.push([ax + ux * t + uy * d, ay + uy * t - ux * d])
+    }
+  }
+  side(0, 0, w, 0)
+  side(w, 0, w, size)
+  side(w, size, 0, size)
+  side(0, size, 0, 0)
   ctx.fillStyle = color
   ctx.beginPath()
-  ctx.roundRect(-w / 2, 0, w, size, size * 0.07)
-  ctx.fill()
-  const rows = Math.min(2, chars.length)
-  const cell = size * 0.86 / rows
-  const fs = Math.min(cell, (w * 0.88) / cols) * 0.94
-  ctx.font = font.replace(/[\d.]+px/, `${fs}px`)
-  ctx.textAlign = 'center'
-  ctx.fillStyle = '#FBF6EC'
-  chars.forEach((c, i) => {
-    const col = Math.floor(i / 2)
-    // a third character has the left column to itself
-    const alone = chars.length === 3 && i === 2
-    const x = cols === 1 ? 0 : (0.5 - col) * w * 0.46
-    const y = alone ? size / 2 : size * 0.07 + cell * ((i % 2) + 0.5)
-    ctx.fillText(c, x, y + fs * 0.37)
+  edge.forEach(([x, y], i) => {
+    const [nx, ny] = edge[(i + 1) % edge.length]
+    const mid = [(x + nx) / 2, (y + ny) / 2] as const
+    if (i) ctx.quadraticCurveTo(x, y, ...mid)
+    else ctx.moveTo(...mid)
   })
+  const [a, b] = edge
+  ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+  ctx.fill()
+
+  // the name: a column with fewer characters has taller ones
+  ctx.fillStyle = ctx.strokeStyle = paper
+  ctx.textAlign = 'center'
+  ctx.lineWidth = em * 0.02
+  let at = 0
+  for (let c = 0; c < cols; c++) {
+    const m = Math.floor(n / cols) + (c < n % cols ? 1 : 0)
+    const cell = (size * 0.9) / m
+    for (let i = 0; i < m; i++) {
+      ctx.save()
+      ctx.translate(w * (0.04 + (0.92 * (cols - c - 0.5)) / cols) + off(size * 0.008), size * 0.05 + cell * (i + 0.5))
+      ctx.rotate(off(0.02))
+      ctx.scale(1, Math.min(1.6, (cell * rows) / (size * 0.9)))
+      ctx.fillText(chars[at], 0, em * 0.37)
+      ctx.strokeText(chars[at++], 0, em * 0.37)
+      ctx.restore()
+    }
+  }
+
+  // where the ink did not take: mostly along the edge
+  for (let i = 0; i < 60; i++) {
+    const rim = i < 26
+    const x = rim && r() < 0.6 ? (r() < 0.5 ? 0 : w) + off(size * 0.05) : r() * w
+    const y = rim && x > size * 0.06 && x < w - size * 0.06 ? (r() < 0.5 ? 0 : size) + off(size * 0.05) : r() * size
+    const d = size * (rim ? 0.004 + r() * 0.014 : 0.002 + r() * 0.007)
+    ctx.globalAlpha = rim ? 0.35 + r() * 0.6 : 0.25 + r() * 0.5
+    ctx.beginPath()
+    ctx.ellipse(x, y, d, d * (0.6 + r() * 0.4), r() * 3, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.globalAlpha = 1
 }
 
-/** Four-hole binding along the right edge. */
+/** Four-hole binding along the right edge: two threads side by side, a hole at every turn. */
 function stitching(ctx: CanvasRenderingContext2D, w: number, h: number, color: string) {
-  const x = w - 84
-  ctx.strokeStyle = color
-  ctx.lineWidth = 4
-  ctx.beginPath()
-  ctx.moveTo(x, 0)
-  ctx.lineTo(x, h)
-  for (const t of [0.06, 0.35, 0.65, 0.94]) {
-    ctx.moveTo(x, h * t)
-    ctx.lineTo(w, h * t)
+  const x = w - 96
+  // the board bends where it is sewn
+  const bend = ctx.createLinearGradient(x - 40, 0, x + 26, 0)
+  bend.addColorStop(0, 'rgba(0,0,0,0)')
+  bend.addColorStop(0.55, 'rgba(0,0,0,0.16)')
+  bend.addColorStop(0.7, 'rgba(255,255,255,0.07)')
+  bend.addColorStop(1, 'rgba(0,0,0,0)')
+  ctx.fillStyle = bend
+  ctx.fillRect(x - 40, 0, 66, h)
+  ctx.lineCap = 'round'
+  const stroke = (style: string, width: number, draw: () => void) => {
+    ctx.strokeStyle = style
+    ctx.lineWidth = width
+    ctx.beginPath()
+    draw()
+    ctx.stroke()
   }
-  ctx.stroke()
+  /** along the edge (from, to on y) or across it (from x to the edge, at y) */
+  const thread = (along: boolean, from: number, to: number, y: number) => {
+    for (const d of [-3.4, 3.4]) {
+      const point = (t: number): [number, number] => (along ? [x + d, t] : [t, y + d])
+      const line = (dx: number, dy: number) => () => {
+        const [ax, ay] = point(from)
+        const [bx, by] = point(to)
+        ctx.moveTo(ax + dx, ay + dy)
+        ctx.lineTo(bx + dx, by + dy)
+      }
+      stroke('rgba(0,0,0,0.3)', 5, line(1.5, 3))
+      stroke(color, 4.6, line(0, 0))
+      stroke('rgba(0,0,0,0.16)', 1.2, () => {
+        for (let t = from + 6; t < to; t += 9) {
+          const [px, py] = point(t)
+          ctx.moveTo(px - 2.4, py - (along ? 2.4 : -2.4))
+          ctx.lineTo(px + 2.4, py + (along ? 2.4 : -2.4))
+        }
+      })
+    }
+  }
+  const holes = [0.06, 0.353, 0.647, 0.94].map((t) => h * t)
+  thread(true, -10, h + 10, 0)
+  for (const y of holes) thread(false, x, w + 10, y)
+  ctx.fillStyle = 'rgba(0,0,0,0.42)'
+  for (const y of holes) {
+    ctx.beginPath()
+    ctx.arc(x, y, 6.5, 0, Math.PI * 2)
+    ctx.fill()
+  }
 }

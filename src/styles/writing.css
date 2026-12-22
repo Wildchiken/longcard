@@ -1,0 +1,694 @@
+/* ── the bar ── */
+
+.writer {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tool {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  min-width: 32px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.tool svg {
+  width: 17px;
+  height: 17px;
+}
+
+.tool[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  color: var(--ink);
+}
+
+/* one button for three kinds of list */
+.list-pop .tool svg:last-child {
+  width: 13px;
+  height: 13px;
+  margin: 0 -3px 0 2px;
+  opacity: 0.6;
+}
+
+.list-pop .pop-box {
+  left: -8px;
+  width: 200px;
+  padding: 6px;
+  border-radius: 14px;
+}
+
+.list-pop .pop-box button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 14px;
+  text-align: left;
+}
+
+.list-pop .pop-box svg {
+  width: 18px;
+  height: 18px;
+}
+
+.list-pop kbd {
+  margin-left: auto;
+  color: var(--muted);
+  font: 12px/1 var(--ui);
+}
+
+.list-pop .pop-box button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+.tool[aria-disabled='true'] {
+  opacity: 0.35;
+}
+
+.tool-sep {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--line);
+}
+
+@media (hover: hover) {
+  .tool:hover,
+  .list-pop .pop-box button:hover {
+    background: var(--tint);
+    color: var(--ink);
+  }
+}
+
+/* ── the text: formatted, no marks ── */
+
+.rich-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+
+.rich {
+  position: relative;
+  max-width: 680px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 30px clamp(20px, 4vw, 44px) 40vh;
+  outline: none;
+  font: 17px/1.85 var(--ui);
+  word-break: break-word;
+  caret-color: var(--accent);
+}
+
+.rich.empty::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  right: 0;
+  left: 0;
+  padding: inherit;
+  padding-block: 0;
+  color: var(--muted);
+  text-wrap: balance;
+  pointer-events: none;
+}
+
+/* the first letters of a word that is being composed are not in the text yet */
+.rich[data-composing]::before,
+.rich[data-composing] ~ .start {
+  visibility: hidden;
+}
+
+.rich > * {
+  margin: 0 0 0.9em;
+}
+
+.rich h1,
+.rich.first-title > p:first-child {
+  margin: 0.2em 0 0.8em;
+  font-size: 1.6em;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.rich h2 {
+  margin-top: 1.6em;
+  font-size: 1.22em;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.rich h3 {
+  margin-top: 1.3em;
+  color: var(--ink-2);
+  font-size: 1.06em;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.rich blockquote {
+  margin-inline: 0;
+  padding: 2px 0 2px 16px;
+  border-left: 3px solid var(--line-2);
+  color: var(--ink-2);
+}
+
+.rich blockquote > * {
+  margin: 0 0 0.6em;
+}
+
+.rich blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.rich :is(ul, ol) {
+  padding-left: 1.4em;
+}
+
+.rich li {
+  margin: 0.25em 0;
+}
+
+/* a box to tick, in the margin */
+.rich li[data-task] {
+  position: relative;
+  list-style: none;
+}
+
+.rich li[data-task]::before {
+  content: '';
+  position: absolute;
+  top: 0.42em;
+  left: -1.42em;
+  width: 1.02em;
+  height: 1.02em;
+  border: 1.5px solid var(--muted);
+  border-radius: 0.28em;
+  cursor: pointer;
+}
+
+.rich li[data-task='x'] {
+  color: var(--muted);
+}
+
+.rich li[data-task='x']::before {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+.rich li[data-task='x']::after {
+  content: '';
+  position: absolute;
+  top: 0.58em;
+  left: -1.07em;
+  width: 0.32em;
+  height: 0.56em;
+  border: solid var(--bg);
+  border-width: 0 2px 2px 0;
+  rotate: 42deg;
+  pointer-events: none;
+}
+
+.rich mark {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: color-mix(in srgb, #ffd54a 55%, transparent);
+  color: inherit;
+}
+
+.rich hr {
+  width: 40%;
+  height: 1px;
+  margin: 1.6em auto;
+  border: 0;
+  background: var(--line-2);
+}
+
+.rich hr[data-break] {
+  width: 100%;
+  height: auto;
+  border-top: 2px dashed var(--line-2);
+  background: none;
+}
+
+.rich img {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  margin: 0 auto;
+  border-radius: 8px;
+}
+
+.rich img[data-lc] {
+  cursor: pointer;
+}
+
+.rich img[data-size='50'] {
+  max-width: 50%;
+}
+
+.rich img[data-size='75'] {
+  max-width: 75%;
+}
+
+.rich img[data-on] {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.rich img:not([src]),
+.rich img[src=''] {
+  width: 100%;
+  height: 120px;
+  background: var(--line);
+}
+
+/* the caption is drawn, not typed: it is changed in the picture's tools */
+.rich [data-below]::after {
+  content: attr(data-below);
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.8em;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.rich pre {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  font: 14px/1.6 ui-monospace, Menlo, monospace;
+  white-space: pre-wrap;
+}
+
+.rich code {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.9em;
+}
+
+.rich a {
+  color: var(--focus);
+}
+
+/* As wide as the page and never wider: long words break inside their cells,
+   while a price or a time has room on one line. */
+.rich table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88em;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.rich :is(th, td) {
+  min-width: 4.4em;
+  padding: 6px 9px;
+  border: 1px solid var(--line-2);
+  vertical-align: top;
+}
+
+.rich th {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  font-weight: 600;
+}
+
+.rich th:not([align]) {
+  text-align: left;
+}
+
+/* many columns: smaller, and closer together */
+.rich table:has(tr > :nth-child(5)) {
+  font-size: 0.76em;
+}
+
+.rich tr:has(> :nth-child(5)) > * {
+  min-width: 3.15em;
+  padding: 5px;
+}
+
+.rich tr:has(> :nth-child(9)) > * {
+  min-width: 0;
+}
+
+/* ── where something that is dragged will go ── */
+
+.drop-line {
+  position: absolute;
+  z-index: 4;
+  right: max(18px, calc(50% - 300px));
+  left: max(18px, calc(50% - 300px));
+  height: 3px;
+  margin-top: -1px;
+  border-radius: 3px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.drop-hint {
+  position: absolute;
+  z-index: 6;
+  bottom: 56px;
+  left: 50%;
+  translate: -50% 0;
+  margin: 0;
+  padding: 11px 18px;
+  border-radius: 13px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ── the sample says that it is one ── */
+
+.sample-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 52px;
+  margin: 0 10px 8px;
+  padding: 0 7px 0 16px;
+  border-radius: 16px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 14px;
+}
+
+.sample-strip span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sample-strip button {
+  flex: none;
+  height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sample-strip button:last-child {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+/* ── an empty page: the ways to begin, under the first line ── */
+
+.start {
+  position: absolute;
+  top: 104px;
+  left: 50%;
+  translate: -50% 0;
+  width: min(680px, 100%);
+  padding: 0 clamp(20px, 4vw, 44px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.start .btn {
+  pointer-events: auto;
+}
+
+.editor-foot {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.writer {
+  container-type: inline-size;
+}
+
+@container (max-width: 480px) {
+  .editor-foot span:last-child {
+    display: none;
+  }
+}
+
+.editor-foot span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── one picture ── */
+
+.pic-tools {
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+}
+
+.pic-tools.floating {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  translate: -50% 0;
+  width: min(380px, calc(100% - 32px));
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+
+.pic-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pic-row .seg {
+  flex: 1;
+}
+
+/* ── phone ── */
+
+:root[data-screen='phone'] {
+  .rich {
+    padding: 8px 22px 30vh;
+  }
+
+  .start {
+    top: 92px;
+    padding: 0 22px;
+  }
+
+  .start .btn {
+    height: 44px;
+    border-radius: 12px;
+  }
+
+  /* one card that rides on the keyboard */
+  .ptools {
+    flex: none;
+    padding: 6px 10px calc(10px + var(--safe-b));
+  }
+
+  .pcard {
+    overflow: hidden;
+    border-radius: 20px;
+    background: var(--raised);
+    box-shadow:
+      0 1px 1px rgba(40, 30, 10, 0.05),
+      0 10px 26px -10px rgba(40, 30, 10, 0.32);
+  }
+
+  .pbar {
+    display: flex;
+    align-items: center;
+    height: 60px;
+    padding: 0 8px 0 4px;
+  }
+
+  .pbar .tool {
+    flex: 1;
+    height: 48px;
+    border-radius: 14px;
+  }
+
+  .pbar .tool svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .pbar .aa {
+    font-size: 18px;
+  }
+
+  .pbar .go-look {
+    height: 44px;
+    margin-left: 6px;
+    border-radius: 14px;
+    font-size: 15px;
+  }
+
+  .fmt-tray {
+    display: grid;
+    gap: 10px;
+    padding: 12px 12px 4px;
+  }
+
+  .fmt-blocks button {
+    height: 40px;
+    padding: 0 4px;
+    font-size: 14px;
+  }
+
+  .fmt-marks {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+
+  .fmt-marks .tool {
+    flex-direction: column;
+    gap: 5px;
+    height: 58px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+  }
+
+  .fmt-marks .tool span {
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 500;
+  }
+
+  .fmt-marks .tool[aria-pressed='true'],
+  .fmt-marks .tool[aria-pressed='true'] span {
+    color: var(--bg);
+  }
+
+  .fmt-marks .tool[aria-pressed='true'] {
+    background: var(--ink);
+  }
+
+  .pic-row .btn {
+    height: 44px;
+    min-width: 44px;
+  }
+
+  .pic-row .seg button {
+    height: 38px;
+    padding: 0 6px;
+  }
+}
+
+:root[data-kb][data-screen='phone'] .ptools {
+  padding-bottom: 6px;
+}
+
+:root[data-kb] .sample-strip {
+  display: none;
+}
+
+@media (max-width: 360px) {
+  :root[data-screen='phone'] .fmt-blocks button {
+    font-size: 12.5px;
+  }
+}
+
+/* ── tablet, and a phone on its side ── */
+
+:root[data-screen='tablet'] {
+  .rich {
+    font-size: 18px;
+  }
+
+  .toolbar {
+    justify-content: center;
+    gap: 4px;
+    border: 0;
+    padding: 0 10px 8px;
+  }
+
+  .tool {
+    height: 44px;
+    min-width: 44px;
+  }
+
+  .tool svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+:root[data-screen='flat'] {
+  .toolbar {
+    padding: 4px calc(12px + var(--safe-r)) 4px calc(12px + var(--safe-l));
+  }
+
+  .tool {
+    height: 44px;
+    min-width: 40px;
+  }
+
+  .toolbar .btn {
+    height: 44px;
+  }
+
+  .toolbar .btn.icon {
+    width: 44px;
+  }
+
+  .toolbar .go-look {
+    height: 40px;
+    margin-left: auto;
+  }
+
+  .rich {
+    padding: 12px max(24px, var(--safe-r)) 30vh max(24px, var(--safe-l));
+  }
+
+  .editor-foot {
+    display: none;
+  }
+}

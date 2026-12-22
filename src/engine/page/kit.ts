@@ -1,6 +1,7 @@
 import type { FontSpec, TextStyle, Theme } from '../../themes/types'
 import { fontString } from '../fonts'
 import { breakBalanced, breakLines, type Line } from '../linebreak'
+import { wordsOf } from '../parse'
 import { PAGE_WIDTH, RATIO_HEIGHT, type Block, type DocSettings, type ImageInfo, type Measurer, type Op, type Run } from '../types'
 
 // What every part of a page is made with: the measures of this page, and the
@@ -12,8 +13,6 @@ export interface LayoutInput {
   settings: DocSettings
   measure: Measurer
   image: (src: string) => ImageInfo | undefined
-  /** photographs of a collage smaller by this much, to save a card */
-  zoom?: number
   /** formatted date for the line under the title */
   date?: string
 }
@@ -33,15 +32,38 @@ export interface Box {
   brk?: boolean
   /** the first box of a block: its place in the text */
   at?: string
-  /** shrink to fit a page (images) */
+  /** which block it is part of, which box of that block, and of how many */
+  blk?: number
+  k?: number
+  n?: number
+  /** a heading of this level ends here */
+  head?: 2 | 3
+  /** part of a list: 1 for its first item and its last */
+  item?: 1 | 2
+  /** the line ends with a full stop */
+  stop?: boolean
+  /** belongs with the next box, but not at any price */
+  tie?: number
+  /** the same, no higher than this (pictures); `least` is how small it may get, as a share */
   fit?: (maxH: number) => Box
+  least?: number
+  /** the number of a step, larger where its card has room */
+  grow?: (maxH: number, picture: boolean) => Box
+  /** room inside a cell that may open up */
+  pads?: number
   /** the column this box sits in, for quote marks that span boxes */
   cx?: number
   cw?: number
   /** something in the rail beside the text: how far down it reaches */
   reach?: number
+  /** goes across the rail too, so it starts below whatever is in it */
+  span?: boolean
   /** drawn only when the box is not the first on its page */
   topRule?: Op[]
+  /** comes again above the box when it is the first on its card: the head of a table */
+  again?: { h: number; ops: Op[] }
+  /** drawn only when the box is the last on its card and its block goes on overleaf */
+  closes?: Op[]
   /** starts a band of its own: which one, from 1 */
   band?: number
   /** ends the sections: below the rail, and on plain paper again */
@@ -60,6 +82,7 @@ export interface Styler {
 }
 
 export const HAN = /[\u3400-\u9fff]/
+const STOP = /[。！？!?.…]["”’」』）)]*$/
 export const pad2 = (n: number) => (n < 10 ? '0' + n : String(n))
 export const textOf = (runs: Run[]) => runs.map((r) => r.text).join('')
 export const scaled = (t: TextStyle, s: number): TextStyle => ({ ...t, size: t.size * s })
@@ -68,12 +91,13 @@ export const shift = (ops: Op[], dy: number): Op[] => ops.map((o) => ({ ...o, y:
 /** Vertical position of the baseline inside a line box. */
 export const baselineIn = (top: number, adv: number, size: number) => top + adv / 2 + size * 0.36
 
-/** "约 3 分钟" for Chinese text, "3 min read" otherwise. */
+/** "约 3 分钟" for Chinese text, "3 min read" otherwise; nothing worth saying below two. */
 export function readingTime(blocks: Block[]) {
-  const text = blocks.map((b) => ('runs' in b ? textOf(b.runs) : b.type === 'code' ? b.text : '')).join('')
+  const text = blocks.map(wordsOf).join('')
   const cjk = (text.match(/[\u3400-\u9fff]/g) ?? []).length
   const words = text.replace(/[\u3400-\u9fff]/g, ' ').split(/\s+/).filter((w) => /\w/.test(w)).length
-  const min = Math.max(1, Math.round(cjk / 400 + words / 220))
+  const min = Math.round(cjk / 400 + words / 220)
+  if (min < 2) return ''
   return cjk > words ? `约 ${min} 分钟` : `${min} min read`
 }
 
@@ -90,6 +114,11 @@ export function stripSectionNumber(runs: Run[]): Run[] {
 }
 
 export const isSection = (b: Block) => b.type === 'heading' && b.level === 2 && b.quote === 0
+
+const mostlyLatin = (runs: Run[]) => {
+  const t = textOf(runs)
+  return (t.match(/[A-Za-z]/g)?.length ?? 0) > 3 * (t.match(/[\u3400-\u9fff]/g)?.length ?? 0)
+}
 
 export interface TextOptions {
   x: number
@@ -125,6 +154,8 @@ export function makeKit(input: LayoutInput) {
       },
       color(run) {
         if (run.mark && T.mark.kind === 'invert') return T.mark.text ?? '#fff'
+        // titles and labels are of one colour
+        if (!opts.rich) return opts.color ?? base.color
         if (run.code) return T.code.color
         if (run.link) return T.link.color
         if (opts.rich && run.bold && T.bold.color) return T.bold.color
@@ -145,43 +176,38 @@ export function makeKit(input: LayoutInput) {
     align: 'left' | 'center' | 'right' = 'left',
     maxW = 0,
   ): Op[] => {
-    const ops: Op[] = []
     const under: Op[] = []
+    const ops: Op[] = []
+    const over: Op[] = []
     const off = align === 'center' ? (maxW - line.width) / 2 : align === 'right' ? maxW - line.width : 0
     const base = baselineIn(top, adv, size)
-    let markRun = -1
-    let markPad = 0
+    // a mark, an underline, the ground of a piece of code: one shape for all of
+    // a run that is on this line, even across justified gaps
+    const drawn = new Map<string, Extract<Op, { k: 'rect' }>>()
+    const along = (list: Op[], what: string, a: Line['atoms'][number], x: number, pad: number, up: number, h: number, color: string, r = 0) => {
+      const had = drawn.get(what + a.run)
+      if (had) return void (had.w = x + a.w + pad - had.x)
+      const rect = { k: 'rect' as const, x: x - pad, y: base - size * up, w: a.w + pad * 2, h, color, r }
+      drawn.set(what + a.run, rect)
+      list.push(rect)
+    }
     for (const a of line.atoms) {
       const run = runs[a.run]
       const ax = x0 + off + a.x
-      if (run.code) {
-        markRun = -1
-        under.push({ k: 'rect', x: ax - size * 0.12, y: base - size * 0.8, w: a.w + size * 0.24, h: size * 1.06, color: T.code.inlineBg, r: size * 0.16 })
-      }
+      if (run.code) along(under, 'code', a, ax, size * 0.12, 0.8, size * 1.06, T.code.inlineBg, size * 0.16)
       if (run.mark) {
-        // one continuous mark per run on this line, even across justified gaps
-        const prev = under[under.length - 1]
-        if (prev && prev.k === 'rect' && markRun === a.run) {
-          prev.w = ax + a.w + markPad - prev.x
-        } else {
-          const m = T.mark
-          markRun = a.run
-          const mark = (pad: number, up: number, h: number, r = 0) => {
-            markPad = pad
-            under.push({ k: 'rect', x: ax - pad, y: base - size * up, w: a.w + pad * 2, h, color: m.color, r })
-          }
-          if (m.kind === 'band') mark(2, 0.42, size * 0.52)
-          else if (m.kind === 'under') mark(0, -0.1, Math.max(3, size * 0.16))
-          else if (m.kind === 'box') mark(size * 0.15, 0.9, size * 1.2, size * 0.1)
-          else mark(size * 0.1, 0.92, size * 1.18)
-        }
-      } else markRun = -1
+        const { kind, color } = T.mark
+        if (kind === 'band') along(under, 'mark', a, ax, 2, 0.42, size * 0.52, color)
+        else if (kind === 'under') along(under, 'mark', a, ax, 0, -0.1, Math.max(3, size * 0.16), color)
+        else if (kind === 'box') along(under, 'mark', a, ax, size * 0.15, 0.9, size * 1.2, color, size * 0.1)
+        else along(under, 'mark', a, ax, size * 0.1, 0.92, size * 1.18, color)
+      }
       const color = st.color(run)
-      ops.push({ k: 'text', x: ax, y: base, text: a.text, font: st.font(run), color })
-      if (run.strike) ops.push({ k: 'rect', x: ax, y: base - size * 0.32, w: a.w, h: Math.max(2, size * 0.06), color })
-      if (run.link) ops.push({ k: 'rect', x: ax, y: base + size * 0.14, w: a.w, h: Math.max(2, size * 0.05), color })
+      ops.push({ k: 'text', x: ax + (a.shift ?? 0) * size, y: base, text: a.text, font: st.font(run), color })
+      if (run.strike) along(over, 'strike', a, ax, 0, 0.32, Math.max(2, size * 0.06), color)
+      if (run.link) along(over, 'link', a, ax, 0, -0.14, Math.max(2, size * 0.05), color)
     }
-    return [...under, ...ops]
+    return [...under, ...ops, ...over]
   }
 
   /** A stretch of text as one box per line. */
@@ -189,7 +215,8 @@ export function makeKit(input: LayoutInput) {
     const adv = style.size * style.lineHeight
     const lines = (o.balance ? breakBalanced : breakLines)(runs, {
       maxWidth: o.w,
-      justify: style.justify,
+      // Latin words are too long to be spread over so short a line: ragged right
+      justify: style.justify && !mostlyLatin(runs),
       size: style.size,
       fontOf: o.st.font,
       measure,
@@ -206,6 +233,7 @@ export function makeKit(input: LayoutInput) {
         // keep the first two and the last two lines of a paragraph together,
         // so a card never starts or ends with one stray line
         keep: !!o.keepAll || (end > 0 && (i === 0 || i === end - 1)),
+        stop: STOP.test(lines[i].atoms.at(-1)?.text ?? ''),
         quote: o.quote,
         ops,
       }
@@ -221,6 +249,11 @@ export function makeKit(input: LayoutInput) {
     return { ops, h: lines.length * adv, lines: lines.length }
   }
 
+  const who = settings.showSignature ? settings.signature.trim() : ''
+  const when = settings.showDate ? input.date ?? '' : ''
+  /** what somebody has asked for, and so written on the page: the foot leaves it out */
+  const said = { name: false, date: false }
+
   return {
     input,
     T,
@@ -232,8 +265,15 @@ export function makeKit(input: LayoutInput) {
     X: pad.x,
     W: PAGE_WIDTH - pad.x * 2,
     pageH: RATIO_HEIGHT[settings.ratio],
-    name: settings.showSignature ? settings.signature.trim() : '',
-    date: settings.showDate ? input.date ?? '' : '',
+    said,
+    get name() {
+      said.name = true
+      return who
+    },
+    get date() {
+      said.date = true
+      return when
+    },
     styler,
     lineOps,
     textBoxes,

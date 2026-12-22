@@ -1,0 +1,511 @@
+/* ── buttons ── */
+
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--raised);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    opacity 0.15s,
+    scale 0.12s;
+}
+
+.btn:active:not(:disabled) {
+  scale: 0.98;
+}
+
+.btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.btn.primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+}
+
+.btn.sm {
+  height: 32px;
+  padding: 0 11px;
+  font-size: 13px;
+}
+
+.btn.sm svg {
+  width: 16px;
+  height: 16px;
+}
+
+.btn.icon {
+  width: 36px;
+  padding: 0;
+}
+
+.btn.icon.sm {
+  width: 32px;
+}
+
+.btn.wide {
+  width: 100%;
+}
+
+.btn[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+}
+
+.two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.two .btn {
+  padding: 0 6px;
+}
+
+/* ── one out of a few ── */
+
+.seg {
+  display: flex;
+  padding: 3px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+.seg button {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 clamp(2px, 0.6em, 8px);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.seg [aria-checked='true'],
+.seg [aria-pressed='true'] {
+  background: var(--on);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+.aa {
+  font-weight: 700;
+  line-height: 1;
+}
+
+.aa-s {
+  font-size: 12px;
+}
+
+.aa-m {
+  font-size: 15px;
+}
+
+.aa-l {
+  font-size: 18px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chips button {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 9px;
+  background: var(--raised);
+  font-size: 13px;
+}
+
+.chips [aria-checked='true'] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+/* ── fields ── */
+
+.input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--raised);
+  /* below 16px an iPhone enlarges the whole page to reach a field, and leaves it so */
+  font-size: 16px;
+  outline: none;
+  appearance: none;
+}
+
+.input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.input:focus {
+  border-color: var(--ink);
+}
+
+.input:disabled {
+  opacity: 0.45;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.row > .row-label {
+  flex: none;
+  min-width: 2.6em;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.row > .seg {
+  flex: 1;
+  min-width: 0;
+}
+
+/* four formats beside an English label, in the narrow column */
+@container (max-width: 250px) {
+  .row {
+    gap: 8px;
+  }
+
+  .row > .seg button {
+    padding: 0;
+    font-size: 12px;
+  }
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 42px;
+  height: 25px;
+  margin: 0;
+  border-radius: 99px;
+  background: var(--line-2);
+  appearance: none;
+  cursor: pointer;
+  transition: background 0.18s;
+}
+
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: translate 0.18s;
+}
+
+.switch:checked {
+  background: var(--ink);
+}
+
+.switch:checked::after {
+  translate: 17px 0;
+  background: var(--bg);
+}
+
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.hint a {
+  color: inherit;
+}
+
+/* ── a small window under a button ── */
+
+.pop {
+  position: relative;
+  min-width: 0;
+}
+
+.pop-box {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 8px);
+  width: 360px;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  animation: rise 0.16s var(--out);
+}
+
+.app-pop .pop-box {
+  right: 0;
+  width: 300px;
+}
+
+/* ── sheets ── */
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: rgba(20, 17, 12, 0.34);
+  animation: fade 0.2s;
+  transition: opacity 0.2s;
+}
+
+.scrim.leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sheet {
+  --drag: 1;
+  position: absolute;
+  z-index: 41;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-width: 560px;
+  max-height: min(88%, 720px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px 22px 0 0;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  outline: none;
+  animation: sheet-in 0.28s var(--out);
+  transition: translate 0.2s var(--out);
+}
+
+.sheet.leaving {
+  translate: 0 100% !important;
+  pointer-events: none;
+}
+
+@keyframes sheet-in {
+  from {
+    translate: 0 100%;
+  }
+}
+
+.sheet-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 10px 4px calc(20px + var(--safe-l));
+  touch-action: none;
+}
+
+/* the handle */
+.sheet-head::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 36px;
+  height: 5px;
+  margin-left: -18px;
+  border-radius: 9px;
+  background: var(--line-2);
+}
+
+.sheet-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.sheet-head .icon {
+  width: 44px;
+  height: 44px;
+}
+
+.sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px calc(20px + var(--safe-r)) 16px calc(20px + var(--safe-l));
+}
+
+.sheet-foot {
+  display: grid;
+  gap: 4px;
+  padding: 8px calc(16px + var(--safe-r)) calc(10px + var(--safe-b)) calc(16px + var(--safe-l));
+}
+
+.sheet-foot .btn {
+  height: 44px;
+  border-radius: 14px;
+}
+
+.sheet-foot .btn.primary {
+  height: 52px;
+  border-radius: 16px;
+  font-size: 16px;
+}
+
+/* the picture above it stays in use */
+.sheet[aria-modal='false'] {
+  height: 46%;
+}
+
+/* above the keyboard, with the field in view */
+:root[data-kb] .sheet {
+  max-height: calc(100% - 12px);
+}
+
+:root[data-kb] .sheet-foot {
+  display: none;
+}
+
+/* ── a word from the app ── */
+
+/* stays as long as something cannot be saved */
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--raised);
+  font-size: 13px;
+}
+
+.notice span:first-child {
+  margin-right: auto;
+}
+
+.toast {
+  position: absolute;
+  z-index: 60;
+  bottom: calc(var(--clear, 0px) + 12px);
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 14px;
+  box-shadow: var(--shadow);
+  animation: toast-in 0.24s var(--out);
+}
+
+.toast span {
+  padding: 10px 0;
+}
+
+.toast button {
+  flex: none;
+  min-height: 44px;
+  margin-right: -14px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: color-mix(in srgb, var(--accent) 60%, var(--bg));
+  font-weight: 700;
+}
+
+@keyframes toast-in {
+  from {
+    translate: -50% 12px;
+    opacity: 0;
+  }
+}
+
+/* ── only where there is a mouse to hover with ── */
+
+@media (hover: hover) {
+  .btn:hover:not(:disabled) {
+    border-color: var(--muted);
+  }
+
+  .btn.primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 88%, var(--bg));
+  }
+
+  .btn.ghost:hover:not(:disabled, [aria-pressed='true']) {
+    background: var(--tint);
+    border-color: transparent;
+  }
+
+  .seg button:hover,
+  .toast button:hover {
+    color: var(--ink);
+  }
+
+  .toast button:hover {
+    color: var(--bg);
+  }
+
+  .chips button:hover {
+    border-color: var(--muted);
+  }
+}

@@ -25,12 +25,6 @@ export const Icon = {
       <path d="M4 6h16M4 12h16M4 18h10" />
     </svg>
   ),
-  kbDown: () => (
-    <svg {...p}>
-      <rect x="2.5" y="3" width="19" height="12" rx="2.5" />
-      <path d="M6.5 7h1M11.5 7h1M16.5 7h1M8 11h8M9 18.5l3 2.5 3-2.5" />
-    </svg>
-  ),
   save: () => (
     <svg {...p}>
       <path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" />
@@ -96,21 +90,11 @@ export const Icon = {
       <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
     </svg>
   ),
-  export: () => (
-    <svg {...p}>
-      <path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" />
-    </svg>
-  ),
-  library: () => (
-    <svg {...p}>
-      <path d="M5 4h4v16H5zM10 4h4v16h-4zM15.5 5l3.6-1 3.4 15.5-3.6 1z" />
-    </svg>
-  ),
-  settings: () => (
-    <svg {...p}>
-      <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
-      <circle cx="16" cy="7" r="2" />
-      <circle cx="10" cy="17" r="2" />
+  more: () => (
+    <svg {...p} fill="currentColor" stroke="none">
+      <circle cx="5.5" cy="12" r="1.7" />
+      <circle cx="12" cy="12" r="1.7" />
+      <circle cx="18.5" cy="12" r="1.7" />
     </svg>
   ),
   close: () => (
@@ -133,11 +117,6 @@ export const Icon = {
       <path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z" />
     </svg>
   ),
-  italic: () => (
-    <svg {...p}>
-      <path d="M10 5h8M6 19h8M14 5l-4 14" />
-    </svg>
-  ),
   mark: () => (
     <svg {...p}>
       <path d="M4 20h16" />
@@ -155,6 +134,17 @@ export const Icon = {
       <circle cx="4.5" cy="6" r="1" fill="currentColor" />
       <circle cx="4.5" cy="12" r="1" fill="currentColor" />
       <circle cx="4.5" cy="18" r="1" fill="currentColor" />
+    </svg>
+  ),
+  numbers: () => (
+    <svg {...p}>
+      <path d="M10 6h10M10 12h10M10 18h10M4.2 5l1.3-.8v5M3.7 14.8c.2-.7.8-1.1 1.4-1.1.8 0 1.4.5 1.4 1.2 0 1.3-2.8 2-2.8 3.9h2.9" />
+    </svg>
+  ),
+  keyboard: () => (
+    <svg {...p}>
+      <rect x="2.5" y="5.5" width="19" height="13" rx="2.5" />
+      <path d="M6.5 9.5h.01M10.2 9.5h.01M13.8 9.5h.01M17.5 9.5h.01M8 14.5h8" />
     </svg>
   ),
   todo: () => (
@@ -179,22 +169,6 @@ export const Icon = {
       <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
       <circle cx="9" cy="10" r="1.8" />
       <path d="M4 17l5-4.5 4 3.5 3-2.5 4.5 4" />
-    </svg>
-  ),
-  history: () => (
-    <svg {...p}>
-      <path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4v4.5H8M12 7.5V12l3 2" />
-    </svg>
-  ),
-  sun: () => (
-    <svg {...p}>
-      <circle cx="12" cy="12" r="4" />
-      <path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-    </svg>
-  ),
-  moon: () => (
-    <svg {...p}>
-      <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
     </svg>
   ),
   share: () => (

@@ -1,4 +1,6 @@
 import { speakers } from './page/talk'
+import { wordsOf } from './parse'
+import { FACT, SAYS } from './structure'
 import type { Block } from './types'
 
 export type Suggestion = 'steps' | 'rail' | 'vertical' | 'quote' | 'book' | 'talk' | 'list' | 'collage'
@@ -8,16 +10,14 @@ const STEP_HEAD = /^\s*(第?\s*[一二三四五六七八九十\d]+\s*步|step\s*
 
 const TO_DO = /清单|待办|要带|必备|购物|采购|准备什么|打包|checklist|to-?do|packing|shopping/i
 
-const words = (b: Block) => ('runs' in b ? b.runs.map((r) => r.text).join('') : '')
-
 /**
  * The kind of page a text asks for, from its shape alone. Null when nothing
  * stands out: a wrong hint is worse than none.
  */
 export function suggestStyle(blocks: Block[]): Suggestion | null {
-  const title = blocks[0]?.type === 'heading' && blocks[0].level === 1 ? words(blocks[0]) : ''
+  const title = blocks[0]?.type === 'heading' && blocks[0].level === 1 ? wordsOf(blocks[0]) : ''
   const rest = title ? blocks.slice(1) : blocks
-  const text = rest.map(words).join('')
+  const text = rest.map(wordsOf).join('')
   const size = Array.from(text).length
   const photos = rest.filter((b) => b.type === 'image').length
   // more to look at than to read
@@ -28,28 +28,32 @@ export function suggestStyle(blocks: Block[]): Suggestion | null {
   const paras = rest.filter((b) => b.type === 'paragraph')
   const items = rest.filter((b) => b.type === 'listItem')
   const heads = rest.filter((b) => b.type === 'heading' && b.level === 2)
-  const code = rest.some((b) => b.type === 'code')
+  // nothing with code or a table in it is a poem, a quote or a shopping list
+  const code = rest.some((b) => b.type === 'code' || b.type === 'table')
 
-  const lines = paras.flatMap((b) => words(b).split('\n')).filter((l) => l.trim())
+  const lines = paras.flatMap((b) => wordsOf(b).split('\n')).filter((l) => l.trim())
+  // prices, times, things: lines to look something up in, not to recite
+  const facts = lines.length > 2 && lines.filter((l) => /\d|^\p{Extended_Pictographic}/u.test(l)).length * 3 > lines.length
 
   // people talking: at least two of them, one more than once
   const who = speakers(rest)
-  if (who.length > 1 && !heads.length && lines.length >= 3) return 'talk'
+  const turns = lines.map((l) => SAYS.exec(l)?.[1]).filter((name) => name && !FACT.test(name)).length
+  if (who.length > 1 && !heads.length && lines.length >= 3 && turns > who.length) return 'talk'
 
   // things to tick off
-  const short = items.filter((b) => Array.from(words(b)).length <= 30).length
+  const short = items.filter((b) => Array.from(wordsOf(b)).length <= 30).length
   const tasks = items.filter((b) => b.type === 'listItem' && b.task !== null).length
   if (!code && items.length >= 3 && short * 4 >= items.length * 3 && paras.length * 2 <= items.length && (tasks * 2 > items.length || TO_DO.test(title) || (items.length >= 5 && heads.length < 3))) return 'list'
 
-  // verse: nearly everything is short lines, broken by hand
-  const broken = paras.filter((b) => words(b).includes('\n')).length
-  if (chinese && !items.length && !code && lines.length >= 4 && size <= 600 && broken * 2 > paras.length && lines.every((l) => Array.from(l.trim()).length <= 18)) return 'vertical'
+  // verse: nearly everything is short lines, broken by hand; the poet may stand alone
+  const broken = paras.filter((b) => wordsOf(b).includes('\n')).length
+  if (chinese && !items.length && !code && !facts && !who.length && lines.length >= 4 && size <= 600 && broken * 2 >= paras.length && lines.every((l) => Array.from(l.trim()).length <= 18)) return 'vertical'
 
-  if (!heads.length && !items.length && !code && size <= 80 && rest.length <= 3) return 'quote'
+  if (!heads.length && !items.length && !code && !facts && size <= 80 && rest.length <= 3) return 'quote'
 
   if (heads.length >= 3) {
-    const numbered = heads.filter((h) => STEP_HEAD.test(words(h))).length
-    if (HOW_TO.test(title) || numbered * 2 > heads.length && HOW_TO.test(text.slice(0, 200)) || heads.filter((h) => /步|step/i.test(words(h))).length >= 2) return 'steps'
+    const numbered = heads.filter((h) => STEP_HEAD.test(wordsOf(h))).length
+    if (HOW_TO.test(title) || numbered * 2 > heads.length && HOW_TO.test(text.slice(0, 200)) || heads.filter((h) => /步|step/i.test(wordsOf(h))).length >= 2) return 'steps'
     // notes: many short pieces under their headings
     if (items.length >= heads.length || size / heads.length < 160) return 'rail'
   }

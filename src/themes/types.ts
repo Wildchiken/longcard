@@ -53,6 +53,14 @@ export interface PageInfo {
   watermark: string
 }
 
+/** a speech bubble: its colour, its words, and what lies under marked words and code */
+export interface Bubble {
+  fill: string
+  ink: string
+  mark: string
+  code: string
+}
+
 export interface Theme {
   id: string
   swatch: [string, string, string]
@@ -80,9 +88,21 @@ export interface Theme {
     /** space above and below each item */
     gap: number
     color: string
-    marker: (ordered: boolean, index: number, depth: number) => string
+    /** `counted`: Chinese numerals would read well here */
+    marker: (ordered: boolean, index: number, depth: number, counted?: boolean) => string
     task?: (ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number, done: boolean) => void
     font?: FontSpec
+  }
+  /** rules of a table (colour, thickness): over and under it, below its head, between its rows */
+  table: {
+    outer?: [string, number]
+    under?: [string, number]
+    row?: [string, number]
+    head?: { fill?: string; ink?: string; font?: FontSpec }
+    /** the first column names the rows: set in bold */
+    first?: boolean
+    /** air between the edge of the table and its words */
+    inset?: number
   }
   hr: { height: number; paint: (ctx: CanvasRenderingContext2D, x: number, cy: number, w: number) => void }
   image: {
@@ -94,11 +114,13 @@ export interface Theme {
   }
   dropCap?: { font: FontSpec; color: string; lines: number }
   /** line under the title: author · date · reading time */
-  meta?: TextStyle & { after: number; /** the masthead already shows author and date */ timeOnly?: boolean }
+  meta?: TextStyle & { after: number; /** the rest stands somewhere else on the page */ only?: 'name' | 'time' }
   /** the first paragraph after the title, set larger */
   lead?: TextStyle
   /** blank space above the title, like the opening of a chapter */
   sink?: number
+  /** the date closes a long image, as in a printed essay */
+  colophon?: TextStyle
   /** mark at the very end of the text */
   endMark?: { kind: 'square' | 'fin'; color: string; font: FontSpec }
 
@@ -118,7 +140,11 @@ export interface Theme {
     thick: number
     attribution: TextStyle
     source: TextStyle
+    /** the same paper for a text that is too long for a quote */
+    article: Theme
   }
+  /** an article: its title stands between the same brackets */
+  brackets?: { color: string; thick: number; source: TextStyle }
   /**
    * Sections as structure, not just a styled heading:
    *  - rail: numbers, date and author hang in a narrow left column under heavy
@@ -142,15 +168,16 @@ export interface Theme {
     pad: number
   }
   /** a conversation: speech bubbles, the first speaker on the left */
-  talk?: { left: { fill: string; ink: string }; right: { fill: string; ink: string }; name: string }
+  talk?: { left: Bubble; right: Bubble; name: string }
   /** a board of taped photographs with slips of paper between them */
   collage?: { print: string; slip: string; tape: string; label: string; ink: string }
   /** a printed form: everything in one frame, a box to tick before each item */
-  form?: { font: FontSpec; line: string; paper: string; done: string; tick: string }
+  form?: { font: FontSpec; line: string; paper: string; tick: string }
   /** columns that run down and from right to left, on a ruled grid */
   vertical?: {
-    /** column rules and frame */
+    /** the rules between the columns, and the frame around them */
     line: string
+    edge: string
     ruled: boolean
     frame: 'none' | 'border' | 'double'
     /** the cover of a stitched book: its paper, thread and title slip */
@@ -166,6 +193,8 @@ export interface Theme {
   cover: {
     /** what the first card is: a title page, a grid, a list of steps, or just the title */
     kind: 'plain' | 'titlepage' | 'grid' | 'contents'
+    /** colour of the rules around a title page */
+    frame?: string
     title: TextStyle
     sub: TextStyle
     /** author and date */
@@ -184,8 +213,10 @@ export interface Theme {
     layout: 'split' | 'center' | 'stack'
     rule?: string
     numberStyle?: 'slash' | 'dash' | 'roman' | 'plain'
-    /** author and date are already shown at the top: only page numbers here */
-    hideMeta?: boolean
+    /** the head of every page says who and when */
+    headed?: boolean
+    /** cards: the author is not repeated on every one */
+    once?: boolean
     /** cards: the title stands where the author would */
     running?: boolean
     /** the page number is already in the running head */

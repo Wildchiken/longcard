@@ -1,347 +1,389 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { domToMd, mdToHtml, pastedHtml, pastedText } from '../editor/md'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { boxAt, emptyLine, indent, leaveQuote, liftOut, linesOf, selectionIn, setBlock, stateAt, toggleInline, toggleList, toggleQuote, typedMarks, type ListKind, type Tag } from '../editor/format'
+import { blockOfPhoto, caretAfter, cutAtCaret, END, gapAtCaret, insertAt, type Gap } from '../editor/gap'
+import { domToMd, isMarkdown, mdToHtml, pastedHtml, pastedText } from '../editor/md'
+import { hydrate, isPicture, keep, readText, shown as seen } from '../editor/photos'
+import { calm, pointAt, surface } from '../editor/place'
+import { settle } from '../editor/settle'
+import { cellOf, deleteNear, tabFrom } from '../editor/table'
 import { autoTitle } from '../engine/render'
-import { IMAGE_SIZES } from '../engine/imageref'
 import { useLang, useT } from '../i18n'
-import { getImageBlob, putImage } from '../store/db'
-import { useDocs } from '../store/docs'
+import { pickStyle, styleFor } from '../store/choose'
+import { onHandOver, useDocs } from '../store/docs'
+import { endOfChange, newStep, step } from '../store/history'
 import { sampleFor } from '../store/sample'
-import { PHONE, useMedia, useToast } from './hooks'
 import { presetById } from '../style/presets'
-import { Icon } from './icons'
-import { pickStyle, styleFor } from './StyleStrip'
+import { charCount } from './count'
+import { DeskBar, PhoneBar, type Doing } from './FormatBar'
+import { sayDone, useToast } from './hooks'
+import { PictureTools } from './PictureTools'
+import { fromTheTop } from './sight'
+import { hasMouse, useScreen } from './screen'
+import { useDrops } from './useDrops'
 
 // A formatted editor: headings look like headings, bold looks bold, and no
-// Markdown marks are ever shown. Every change goes through the browser's own
-// editing commands so ⌘Z keeps working; the document is read back as Markdown.
+// Markdown marks are ever shown. The page is read back as Markdown after every
+// change; undo (store/history.ts) puts an older text in its place.
 
-const cmd = (name: string, value?: string) => document.execCommand(name, false, value)
-
-const imageUrls = new Map<string, string>()
-async function hydrate(root: HTMLElement) {
-  for (const img of Array.from(root.querySelectorAll<HTMLImageElement>('img[data-lc]'))) {
-    const id = img.dataset.lc!
-    if (!imageUrls.has(id)) {
-      const blob = await getImageBlob(id)
-      if (!blob) continue
-      imageUrls.set(id, URL.createObjectURL(blob))
-    }
-    if (img.getAttribute('src') !== imageUrls.get(id)) img.src = imageUrls.get(id)!
-  }
-}
-
-/** The paragraph around a picture shows its caption, as the page will. */
-function showCaptions(root: HTMLElement) {
-  for (const p of Array.from(root.querySelectorAll<HTMLElement>('[data-below]'))) if (!p.querySelector('img[data-cap]')) p.removeAttribute('data-below')
-  for (const img of Array.from(root.querySelectorAll<HTMLImageElement>('img[data-cap]'))) {
-    const p = img.parentElement
-    if (p && p !== root && p.dataset.below !== img.dataset.cap) p.dataset.below = img.dataset.cap
-  }
-}
-
-const BLOCK_SEL = 'p,div:not(.rich),h1,h2,h3,li,pre'
-
-function blockOf(node: Node | null, root: HTMLElement): HTMLElement | null {
-  const el = node instanceof HTMLElement ? node : node?.parentElement
-  const b = el?.closest<HTMLElement>(BLOCK_SEL)
-  return b && root.contains(b) && b !== root ? b : null
-}
-
-function selectionIn(root: HTMLElement) {
-  const sel = getSelection()
-  if (!sel || !sel.rangeCount) return null
-  const r = sel.getRangeAt(0)
-  return root.contains(r.commonAncestorContainer) ? r : null
-}
-
-/** Scroll the editor, if need be, so that the line being written can be seen. */
+/** Scroll, if need be, so that the line being written can be seen. */
 function showCaret(root: HTMLElement) {
   const box = root.closest<HTMLElement>('.rich-scroll')
   const r = selectionIn(root)
   if (!box || !r || document.activeElement !== root) return
   let at = r.getBoundingClientRect()
   // an empty line has no box of its own
-  if (!at.height) at = (blockOf(r.startContainer, root) ?? root).getBoundingClientRect()
+  if (!at.height) at = (linesOf(root, r)[0] ?? root).getBoundingClientRect()
   const view = box.getBoundingClientRect()
   const gap = 14
   if (at.bottom > view.bottom - gap) box.scrollTop += Math.min(at.bottom - view.bottom + gap, at.top - view.top - gap)
+  else if (at.top < view.top + gap) box.scrollTop -= view.top + gap - at.top
 }
 
-/** iPhones put the caret before the full stop when the end of a line is
- *  tapped: a picture added there goes after it. */
-export function passPunctuation(root: HTMLElement) {
-  const r = selectionIn(root)
-  const block = r?.collapsed && blockOf(r.startContainer, root)
-  if (!r || !block) return
-  const rest = document.createRange()
-  rest.setStart(r.startContainer, r.startOffset)
-  rest.setEnd(block, block.childNodes.length)
-  if (!/^[\p{P}\s]+$/u.test(rest.toString())) return
-  const sel = getSelection()!
-  sel.selectAllChildren(block)
-  sel.collapseToEnd()
-}
-
-function htmlOf(range: Range) {
-  const box = document.createElement('div')
-  box.append(range.cloneContents())
-  return box.innerHTML
-}
-
-const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
-
-/**
- * A heading buried in running text ("……降临二如果我是一个人类……"): select it
- * and press H2, and it is lifted onto its own line with the text around it
- * kept as paragraphs.
- */
-function lift(root: HTMLElement, tag: string): boolean {
-  const r = selectionIn(root)
-  if (!r || r.collapsed) return false
-  const block = blockOf(r.startContainer, root)
-  if (!block || block !== blockOf(r.endContainer, root) || !/^(P|DIV)$/.test(block.tagName)) return false
-  const head = document.createRange()
-  head.setStart(block, 0)
-  head.setEnd(r.startContainer, r.startOffset)
-  const tail = document.createRange()
-  tail.setStart(r.endContainer, r.endOffset)
-  tail.setEnd(block, block.childNodes.length)
-  if (!head.toString().trim() && !tail.toString().trim()) return false
-  const title = r
-    .toString()
-    .trim()
-    .replace(/[，,。：:；;]+$/, '')
-    .replace(/^([一二三四五六七八九十]{1,2})(?=[\u4e00-\u9fff])(?![个件次种些点年月天位条只本张场段步层句类])/, '$1、')
-  const before = htmlOf(head).replace(/(\s|&nbsp;|<br>)+$/, '')
-  const after = htmlOf(tail).replace(/^(\s|&nbsp;|<br>|[，,。：:；;])+/, '')
-  const all = document.createRange()
-  all.selectNodeContents(block)
+function select(r: Range) {
   const sel = getSelection()!
   sel.removeAllRanges()
-  sel.addRange(all)
-  const tagName = tag.toLowerCase()
-  const parts = [before && `<p>${before}</p>`, `<${tagName}>${escapeHtml(title)}</${tagName}>`, after && `<p>${after}</p>`]
-  cmd('insertHTML', parts.filter(Boolean).join(''))
-  // browsers sometimes leave the replaced block empty
-  for (const p of Array.from(root.querySelectorAll('p,div:not(.rich)'))) if (!p.textContent && !p.querySelector('img,br')) p.remove()
-  return true
+  sel.addRange(r)
 }
 
-async function compress(file: File): Promise<Blob> {
-  const bmp = await createImageBitmap(file)
-  const max = 2160
-  const k = Math.min(1, max / Math.max(bmp.width, bmp.height))
-  if (k === 1 && file.size < 1.5e6) return file
-  const c = document.createElement('canvas')
-  c.width = Math.round(bmp.width * k)
-  c.height = Math.round(bmp.height * k)
-  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
-  const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg'
-  return new Promise((res) => c.toBlob((b) => res(b ?? file), type, 0.9))
+/** What was in a paste or a drop, which the browser forgets when the event is over. */
+function copyOf(from: DataTransfer) {
+  const data = new DataTransfer()
+  for (const type of ['text/plain', 'text/html']) {
+    const s = from.getData(type)
+    if (s) data.setData(type, s)
+  }
+  for (const f of Array.from(from.files)) data.items.add(f)
+  return data
 }
 
-type State = { block: string; bold: boolean; mark: boolean }
-type Tool = { key: string; label: string; icon?: () => React.ReactNode; text?: string; on?: boolean; run: () => void }
+/** What a new page is to begin with, until it is there to take it. */
+let waiting: DataTransfer | 'caret' | null = null
 
-export const charCount = (md: string) => md.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/[\s#>*=`\-[\]()!\\]/g, '').length
+const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+const isApple = /Mac|iPhone|iPad/.test(navigator.platform)
+const inField = (el: EventTarget | null) => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
 
-const keep = (e: React.MouseEvent) => e.preventDefault() // keep the caret, and the keyboard, where they are
-
-export function Editor() {
+/** `before` and `after`: what else stands in the bar, at its two ends. One for each text (key). */
+export function Editor({ before, after }: { before?: ReactNode; after?: ReactNode }) {
   const t = useT()
-  const compact = useMedia(PHONE)
-  const [fmt, setFmt] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  const fileRef = useRef<HTMLInputElement>(null)
-  const replaceRef = useRef<HTMLInputElement>(null)
-  const [pic, setPic] = useState<HTMLImageElement | null>(null)
-  const docId = useDocs((s) => s.doc?.id)
-  const content = useDocs((s) => s.doc?.content ?? '')
-  const setContent = useDocs((s) => s.setContent)
-  const flush = useDocs((s) => s.flush)
+  const lang = useLang((s) => s.lang)
+  const phone = useScreen() === 'phone'
+  const { id, content, settings } = useDocs((s) => s.doc!)
+  const alone = useDocs((s) => s.docs.length < 2)
   const toast = useToast((s) => s.show)
+  const ref = useRef<HTMLDivElement>(null)
+  const picking = useRef<HTMLInputElement>(null)
+  const replacing = useRef<HTMLInputElement>(null)
+  const opening = useRef<HTMLInputElement>(null)
+  /** the text that is on the page */
   const shown = useRef<string | null>(null)
-  const frame = useRef(0)
-  const [state, setState] = useState<State>({ block: 'P', bold: false, mark: false })
+  const timer = useRef(0)
+  /** where the caret was last, while something else has the focus */
+  const last = useRef<Range | null>(null)
+  const composing = useRef(false)
+  const [pic, setPic] = useState<HTMLImageElement | null>(null)
+  const [tray, setTray] = useState(false)
+  const [here, setHere] = useState(() => ({ block: 'P' as Tag, first: false, heads: false, list: null as ListKind | null, quote: false, mark: false, bold: false }))
 
-  // Load the document into the editor, but never while the change came from it.
-  useLayoutEffect(() => {
+  const empty = !content.trim()
+  // the first short line becomes the title in the picture; show it that way here too
+  const titled = !empty && autoTitle(content, settings.style.detail.layout, settings.notTitle) !== content
+  const isTitle = titled && here.first && here.block === 'P'
+  const sample = alone && content === sampleFor(lang)
+  /** for the buttons */
+  const state = { ...here, block: isTitle ? ('H1' as Tag) : here.block, bold: here.bold && !here.heads && !isTitle, heads: here.heads || isTitle }
+
+  // ── the page and the text ──
+
+  const lookAround = () => {
     const el = ref.current
-    if (!el || content === shown.current) return
-    el.innerHTML = mdToHtml(content) || '<p><br></p>'
+    const r = el && selectionIn(el)
+    if (!r) return
+    last.current = r.cloneRange()
+    // a title is bold by itself; what is typed next may be bold before there is a letter of it
+    const now = { ...stateAt(el), bold: document.queryCommandState('bold') && !(titled && linesOf(el, r)[0] === el.firstElementChild) }
+    setHere((was) => (Object.entries(now).every(([k, v]) => was[k as keyof typeof was] === v) ? was : now))
+  }
+
+  /** Read the page back. Not while a word is being composed: that would break it off. */
+  const commit = () => {
+    clearTimeout(timer.current)
+    timer.current = 0
+    const el = ref.current
+    if (!el || composing.current) return
+    settle(el)
+    setPic((p) => (p && !el.contains(p) ? null : p))
+    const md = domToMd(el)
+    shown.current = md
+    // by now it may have another id: see `opened` in the store
+    useDocs.getState().setContent(md, now.current.id)
+    lookAround()
+  }
+  const soon = () => {
+    clearTimeout(timer.current)
+    timer.current = window.setTimeout(commit, 30)
+  }
+
+  // load the text, but never while the change came from here
+  useLayoutEffect(() => {
+    const el = ref.current!
+    const was = shown.current
+    if (content === was) return
+    el.innerHTML = mdToHtml(content)
     shown.current = content
     setPic(null)
-    showCaptions(el)
+    settle(el)
     void hydrate(el)
-  }, [docId, content])
-
-  const sync = () => {
-    clearTimeout(frame.current)
-    frame.current = window.setTimeout(() => {
-      const el = ref.current
-      if (!el) return
-      showCaptions(el)
-      setPic((p) => (p && !el.contains(p) ? null : p)) // cut or undone
-      const md = domToMd(el)
-      shown.current = md
-      setContent(md)
-    }, 30)
-  }
-
-  useEffect(() => {
-    document.execCommand('defaultParagraphSeparator', false, 'p')
-    const onSel = () => {
-      const el = ref.current
-      const r = el && selectionIn(el)
-      if (!r) return
-      const node = r.startContainer instanceof HTMLElement ? r.startContainer : r.startContainer.parentElement
-      const b = node?.closest('h1,h2,h3,blockquote,ul,ol')
-      const block = b && el.contains(b) ? b.tagName : 'P'
-      setState({
-        block,
-        // headings are bold already: B only lights up for bold text in a paragraph
-        bold: !/^H\d$/.test(block) && document.queryCommandState('bold'),
-        mark: !!node?.closest('mark'),
-      })
+    if (was === null) return
+    // undone, or changed in the picture: go to where that was
+    const [node, offset] = pointAt(el, content, endOfChange(was, content))
+    const r = document.createRange()
+    r.setStart(node, offset)
+    last.current = r
+    if (document.activeElement === el) {
+      select(r)
+      showCaret(el)
+    } else if (!el.closest('[inert]')) {
+      const line = node instanceof HTMLElement ? node : node.parentElement!
+      const box = el.closest('.rich-scroll')!.getBoundingClientRect()
+      const { top, bottom } = line.getBoundingClientRect()
+      if (bottom < box.top + 20 || top > box.bottom - 20) line.scrollIntoView({ block: 'center' })
     }
-    document.addEventListener('selectionchange', onSel)
-    return () => document.removeEventListener('selectionchange', onSel)
-  }, [])
+  }, [content])
 
-  // the keyboard and the format tray make the page shorter, a heading makes
-  // the line taller: keep it in sight
-  useEffect(() => {
-    const el = ref.current
-    const box = el?.closest('.rich-scroll')
-    if (!el || !box) return
-    let last = box.clientHeight
-    const watch = new ResizeObserver(() => {
-      if (box.clientHeight < last) showCaret(el)
-      last = box.clientHeight
-    })
-    watch.observe(box)
-    return () => watch.disconnect()
-  }, [])
-  useEffect(() => {
-    if (fmt && ref.current) showCaret(ref.current)
-  }, [state.block, fmt])
+  useEffect(lookAround, [titled]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const run = (f: () => void) => {
+  // a new page takes what was waiting for it; with a keyboard at hand, writing can begin at once
+  useEffect(() => {
+    const el = (surface.current = ref.current!)
+    document.execCommand('defaultParagraphSeparator', false, 'p')
+    if (!content.trim() && (waiting || hasMouse())) {
+      el.focus({ preventScroll: true })
+      getSelection()!.collapse(el.firstChild, 0)
+    }
+    const data = waiting
+    waiting = null
+    if (data && data !== 'caret') void paste(data)
+    return () => {
+      if (surface.current === el) surface.current = null
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /**
+   * One step: do something to the words that are chosen, or that were before
+   * another part of the app had the focus. `f` gives false when there was
+   * nothing to do it to.
+   */
+  const edit = (f: (el: HTMLElement) => boolean | void) => {
     const el = ref.current
     if (!el) return
-    if (!selectionIn(el)) el.focus()
-    f()
-    sync()
+    if (!selectionIn(el) && last.current && el.contains(last.current.commonAncestorContainer)) select(last.current)
+    commit()
+    newStep()
+    const done = selectionIn(el) ? f(el) : false
+    commit()
+    newStep()
+    if (done === false) return toast(t('tapFirst'))
+    if (hasMouse()) el.focus({ preventScroll: true })
+    showCaret(el)
   }
 
-  const heading = (tag: 'H1' | 'H2' | 'H3') =>
-    run(() => {
-      if (lift(ref.current!, tag)) return
-      cmd('formatBlock', state.block === tag ? 'p' : tag.toLowerCase())
-    })
+  // ── formats ──
 
-  const quote = () =>
-    run(() => {
-      if (state.block === 'BLOCKQUOTE') {
-        cmd('outdent')
-        cmd('formatBlock', 'p') // outdent leaves bare text behind
-      } else cmd('formatBlock', 'blockquote')
-    })
+  const inCell = (el: HTMLElement) => !!cellOf(selectionIn(el)?.startContainer ?? null)
+  /** A cell holds lines of text, no headings or lists. */
+  const onLines = (f: (el: HTMLElement) => boolean) => edit((el) => inCell(el) || f(el))
 
-  const mark = () =>
-    run(() => {
-      const r = selectionIn(ref.current!)
-      if (!r) return
-      const node = r.startContainer instanceof HTMLElement ? r.startContainer : r.startContainer.parentElement
-      const m = node?.closest('mark')
-      if (m) {
-        const all = document.createRange()
-        all.selectNode(m)
-        getSelection()!.removeAllRanges()
-        getSelection()!.addRange(all)
-        cmd('insertHTML', m.innerHTML)
-      } else if (!r.collapsed) {
-        cmd('insertHTML', `<mark>${htmlOf(r)}</mark>`)
-      }
-    })
-
-  /** Store a picture; null, and a word to the user, when it cannot be read. */
-  const store = async (f: File) => {
-    try {
-      return await putImage(await compress(f))
-    } catch {
-      toast(t('imageBad'))
-      return null
-    }
+  const block = (tag: Tag) => {
+    // it is the title because it looks like one: say that it is not
+    if (isTitle && tag === 'P') return useDocs.getState().setSettings({ notTitle: content.trim().split('\n')[0].trim() })
+    onLines((el) => liftOut(el, tag) || setBlock(el, tag))
   }
+  const doing: Doing = {
+    block,
+    bold: () => !state.heads && edit((el) => (selectionIn(el)!.collapsed ? document.execCommand('bold') : toggleInline(el, 'b') || undefined)),
+    mark: () => edit((el) => void (toggleInline(el, 'mark') || toast(t('selectFirst')))),
+    quote: () => onLines(toggleQuote),
+    list: (kind) => onLines((el) => toggleList(el, kind)),
+    divider: () => alone_('hr'),
+    pageBreak: () => alone_('break'),
+    photos: () => picking.current?.click(),
+  }
+  /** A divider or a break: where the caret is, even in the middle of a paragraph. */
+  const alone_ = (what: 'hr' | 'break') =>
+    edit((el) => {
+      const hr = document.createElement('hr')
+      if (what === 'break') hr.dataset.break = '1'
+      insertAt(el, cutAtCaret(el), [hr])
+      caretAfter(hr)
+    })
 
-  const addImages = async (files: File[]) => {
-    const html: string[] = []
+  // ── photographs ──
+
+  const addPhotos = async (files: File[], gap?: Gap) => {
+    const el = ref.current!
+    gap ??= selectionIn(el) || (last.current && el.contains(last.current.startContainer)) ? gapAtCaret(el, selectionIn(el) ?? last.current) : END
+    if (files.length > 1) toast(t('addingPhotos'))
+    const ids: string[] = []
+    let why = null
     for (const f of files) {
-      if (!f.type.startsWith('image/')) continue
-      const id = await store(f)
-      if (id) html.push(`<p><img data-lc="${id}" contenteditable="false"></p>`)
+      const r = await keep(f)
+      if ('id' in r) ids.push(r.id)
+      else why = r.why
     }
-    if (!html.length) return
-    const root = ref.current!
-    if (!selectionIn(root)) {
-      // no caret yet: photographs go after what is written, not above the title
-      root.focus()
-      getSelection()!.selectAllChildren(root)
-      getSelection()!.collapseToEnd()
-    }
-    passPunctuation(root)
-    run(() => cmd('insertHTML', html.join('')))
-    void hydrate(ref.current!)
+    if (why) toast(t(why))
+    if (!ids.length) return
+    // the text may have been left meanwhile
+    if (!ref.current) return useDocs.getState().append(now.current.id, ids)
+    const photos = ids.map((x) => {
+      const p = document.createElement('p')
+      p.append(Object.assign(document.createElement('img'), { alt: '' }))
+      p.querySelector('img')!.dataset.lc = x
+      return p
+    })
+    commit()
+    newStep()
+    insertAt(el, gap, photos)
+    if (document.activeElement === el) caretAfter(photos[photos.length - 1])
+    commit()
+    newStep()
+    await hydrate(el)
+    const img = photos[0].querySelector('img')!
+    await seen(img)
+    img.scrollIntoView({ block: 'center', behavior: calm() })
+    if (!why) sayDone(t('photosAdded', { n: ids.length }), t('undo'))
   }
+
+  const change = (f: () => void) => {
+    commit()
+    newStep()
+    f()
+    commit()
+    newStep()
+  }
+  const setData = (img: HTMLImageElement, key: 'size' | 'cap', value: string) => {
+    if (value) img.dataset[key] = value
+    else delete img.dataset[key]
+    commit()
+  }
+  const swap = async (img: HTMLImageElement, f: File) => {
+    const r = await keep(f)
+    if (!('id' in r)) return toast(t(r.why))
+    if (!img.isConnected) return
+    change(() => (img.dataset.lc = r.id))
+    void hydrate(ref.current!)
+    sayDone(t('imgReplaced'), t('undo'))
+  }
+  const drop = (img: HTMLImageElement) => {
+    setPic(null)
+    change(() => blockOfPhoto(img).remove())
+    sayDone(t('photoDeleted'), t('undo'))
+  }
+
+  // mark the chosen picture, and let go of it with Escape
+  useEffect(() => {
+    if (!pic) return
+    pic.dataset.on = '1'
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPic(null)
+      else if (/^(?:Backspace|Delete)$/.test(e.key) && !inField(e.target)) {
+        e.preventDefault()
+        drop(pic)
+      }
+    }
+    addEventListener('keydown', k)
+    return () => {
+      delete pic.dataset.on
+      removeEventListener('keydown', k)
+    }
+  }, [pic]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── pasting, and files ──
 
   /** A text just arrived on an empty page: say so if another style is made for it. */
   const offerStyle = () =>
     setTimeout(() => {
       const d = useDocs.getState().doc
-      const id = d && styleFor(d.content, d.settings.styleId)
-      const p = id && presetById(id)
+      const to = d && styleFor(d.content, d.settings.styleId)
+      const p = to && presetById(to)
       if (!p) return
-      const why = t(({ steps: 'whySteps', rail: 'whyRail', vertical: 'whyVertical', quote: 'whyQuote', book: 'whyBook', talk: 'whyTalk', list: 'whyList', collage: 'whyCollage' } as const)[id])
+      const why = t(({ steps: 'whySteps', rail: 'whyRail', vertical: 'whyVertical', quote: 'whyQuote', book: 'whyBook', talk: 'whyTalk', list: 'whyList', collage: 'whyCollage' } as const)[to])
       toast(t('tryStyle', { why, name: p[useLang.getState().lang] }), { label: t('useIt'), run: () => pickStyle(p.id, p.spec) })
     }, 200)
 
+  /** A text that fills an empty page is looked at from its beginning; the caret stays at its end. */
+  const arrived = (whole = true) => {
+    fromTheTop()
+    ref.current!.closest('.rich-scroll')!.scrollTop = 0
+    if (whole) offerStyle()
+  }
+
+  /** With no caret anywhere, at the end. */
+  const caretSomewhere = (el: HTMLElement) => {
+    if (selectionIn(el)) return
+    if (last.current && el.contains(last.current.commonAncestorContainer)) return select(last.current)
+    const line = emptyLine()
+    insertAt(el, END, [line])
+    getSelection()!.collapse(line, 0)
+  }
+  /** The caret goes on under a table, not in its last cell. */
+  const insert = (html: string) => {
+    const el = ref.current
+    if (!el) return
+    change(() => {
+      caretSomewhere(el)
+      document.execCommand('insertHTML', false, html.replace(/<\/table>$/, '$&<p><br></p>'))
+    })
+    showCaret(el)
+  }
+
   const paste = async (data: DataTransfer) => {
-    const fresh = empty
+    const el = ref.current!
+    const fresh = !domToMd(el).trim()
     const files = Array.from(data.files)
     const text = data.getData('text/plain')
+    const cell = inCell(el)
     const from = data.getData('text/html')
-    const rich = from ? pastedHtml(from, text) : null
+    const rich = from && !cell ? pastedHtml(from, text, fresh) : null
     if (rich) {
-      let html = rich.html
-      let lost = rich.lost
+      let { html, lost } = rich
       for (let i = 0; i < rich.images.length; i++) {
-        let id: string | null = null
-        try {
-          const blob = await (await fetch(rich.images[i])).blob()
-          id = await putImage(await compress(new File([blob], 'image', { type: blob.type })))
-        } catch {
-          lost++
-        }
-        html = id ? html.replaceAll(`paste-${i}"`, `${id}"`) : html.replace(new RegExp(`<img[^>]*paste-${i}"[^>]*>`, 'g'), '')
+        const blob = await fetch(rich.images[i]).then((r) => r.blob(), () => null)
+        const r = blob && (await keep(blob))
+        const name = r && 'id' in r ? r.id : null
+        if (!name) lost++
+        html = name ? html.replaceAll(`paste-${i}"`, `${name}"`) : html.replace(new RegExp(`<img[^>]*paste-${i}"[^>]*>`, 'g'), '')
       }
-      run(() => cmd('insertHTML', html))
-      void hydrate(ref.current!)
+      insert(html)
+      if (ref.current) void hydrate(ref.current)
+      if (fresh && ref.current) arrived(!lost)
       if (lost) toast(t('pasteLost', { n: lost }))
-      else if (fresh) offerStyle()
       return
     }
     // Word and Excel add a picture of the text: take it only when there is no text
-    if (files.some((f) => f.type.startsWith('image/')) && (!text.trim() || /^\s*https?:\S+\s*$/.test(text))) return addImages(files)
-    if (!text) return
-    const md = pastedText(text)
-    // one line stays inline; anything longer comes in as paragraphs
-    run(() => (md.includes('\n') ? cmd('insertHTML', mdToHtml(md)) : cmd('insertText', md)))
-    if (fresh) offerStyle()
+    if (files.some(isPicture) && (!text.trim() || /^\s*https?:\S+\s*$/.test(text))) return addPhotos(files.filter(isPicture))
+    if (files.length && !text.trim()) return openTexts(files)
+    // one line goes into the line where the caret is; anything longer comes in as it was meant
+    const line = text.replace(/^(?:\s*[\r\n])+|[\r\n]\s*$/g, '')
+    if (!line.trim()) return
+    if (!/[\r\n]/.test(line) && (cell || !isMarkdown(line)))
+      change(() => {
+        caretSomewhere(el)
+        document.execCommand('insertText', false, line)
+      })
+    else insert(cell ? line.split(/\s*[\r\n]+\s*/).map(escapeHtml).join('<br>') : mdToHtml(pastedText(text, fresh)))
+    if (fresh) arrived()
   }
 
-  /** The button on an empty page: read the clipboard, formatting included. */
-  const pasteFromButton = async () => {
+  /** A page of one's own instead of the sample, which can always be had again. */
+  const instead = async (data: DataTransfer | 'caret') => {
+    waiting = data
+    await useDocs.getState().create()
+    if (sample) await useDocs.getState().erase(id)
+  }
+
+  /** Read the clipboard, formatting included; null when the browser will not have it. */
+  const clipboard = async () => {
     const data = new DataTransfer()
     try {
       if (navigator.clipboard.read) {
@@ -353,144 +395,221 @@ export function Editor() {
           }
       } else data.setData('text/plain', await navigator.clipboard.readText())
     } catch {
-      ref.current?.focus()
-      toast(t('pasteByKey'))
-      return
+      return null
     }
-    if (!data.getData('text/plain').trim() && !data.getData('text/html').trim() && !data.files.length) return toast(t('clipEmpty'))
-    await paste(data)
+    return data
+  }
+  const pasteButton = async () => {
+    const data = await clipboard()
+    const nothing = data && !data.getData('text/plain').trim() && !data.getData('text/html').trim() && !data.files.length
+    if (data && !nothing) return sample ? instead(data) : paste(data)
+    if (sample) await instead('caret')
+    else ref.current?.focus()
+    toast(nothing ? t('clipEmpty') : hasMouse() ? t('pressPaste', { key: isApple ? '⌘V' : 'Ctrl+V' }) : t('holdPaste'))
   }
 
-  const setData = (img: HTMLImageElement, key: 'size' | 'cap', value: string) => {
-    if (value) img.dataset[key] = value
-    else delete img.dataset[key]
-    sync()
-  }
-
-  const swap = async (img: HTMLImageElement, f?: File) => {
-    const id = f && (await store(f))
-    if (!id) return
-    const before = img.dataset.lc!
-    const use = (x: string) => {
-      img.dataset.lc = x
-      void hydrate(ref.current!)
-      sync()
+  /** .txt and .md: each a text of its own. */
+  const openTexts = async (files: File[]) => {
+    const texts = files.filter((f) => /^text\/(?:plain|markdown)$/.test(f.type) || /\.(?:txt|md|markdown)$/i.test(f.name))
+    if (!texts.length) return toast(t('fileBad'))
+    const { create, setContent, erase } = useDocs.getState()
+    for (const f of texts.reverse()) {
+      const md = pastedText(await readText(f), true)
+      if (!md.trim()) continue
+      if (texts.length === 1 && empty) setContent(md, id)
+      else await create(md)
     }
-    use(id)
-    toast(t('imgReplaced'), { label: t('undo'), run: () => use(before) })
+    if (sample) await erase(id)
+    offerStyle()
   }
 
-  const drop = (img: HTMLImageElement) => {
-    setPic(null)
-    run(() => {
-      const r = document.createRange()
-      r.selectNode(img)
-      const sel = getSelection()!
-      sel.removeAllRanges()
-      sel.addRange(r)
-      cmd('delete')
-    })
+  const hover = useDrops(ref, {
+    photos: (files, gap) => void addPhotos(files, gap),
+    texts: (files) => void openTexts(files),
+    words: (data, gap) => {
+      const el = ref.current!
+      const line = emptyLine()
+      insertAt(el, gap, [line])
+      getSelection()!.collapse(line, 0)
+      void paste(copyOf(data))
+    },
+    move: (img, gap) => {
+      const p = blockOfPhoto(img)
+      if (gap.line === p) return
+      change(() => {
+        p.remove()
+        insertAt(ref.current!, gap, [p])
+      })
+    },
+  })
+
+  // ── keys ──
+
+  /** Backspace and Delete beside a table (see table.ts); true when that was all. */
+  const deleted = (e: { preventDefault: () => void }, back: boolean) => {
+    const el = ref.current!
+    const r = selectionIn(el)
+    if (!r || !deleteNear(r, el, back)) return false
+    e.preventDefault()
+    soon()
+    return true
   }
 
-  // mark the chosen picture, and let go of it with Escape
+  // what the browser is about to do: phones name no key in keydown, only here
+  const intent = (e: InputEvent) => {
+    const el = ref.current!
+    if (/^history/.test(e.inputType)) {
+      e.preventDefault()
+      return step(e.inputType === 'historyUndo' ? 'undo' : 'redo')
+    }
+    if (e.isComposing) return
+    const away = /^delete.*(Backward|Forward)$|^deleteByCut$/.exec(e.inputType)
+    if (away) return void deleted(e, away[1] === 'Backward')
+    if (e.inputType === 'insertText' && e.data === ' ') {
+      const was = shown.current
+      if (!typedMarks(el)) return
+      e.preventDefault()
+      // one undo gives the marks back as they were typed
+      if (was !== null) newStep()
+      commit()
+      newStep()
+    } else if (e.inputType === 'insertParagraph' && leaveQuote(el)) {
+      e.preventDefault()
+      commit()
+    }
+  }
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    const el = ref.current!
+    if (e.isComposing) return
+    const mod = isApple ? e.metaKey : e.ctrlKey
+    const key = e.key.toLowerCase()
+    // with ⌥ held a Mac reports another character
+    const digit = /^Digit(\d)$/.exec(e.code)?.[1]
+    const f =
+      mod && e.altKey && digit && '0123'.includes(digit)
+        ? () => block((digit === '0' || here.block === `H${digit}` ? 'P' : `H${digit}`) as Tag)
+        : mod && e.shiftKey && !e.altKey
+          ? ({ h: doing.mark, '8': () => doing.list('UL'), '7': () => doing.list('OL') } as Record<string, () => void>)[digit ?? key]
+          : mod && !e.altKey
+            ? { b: doing.bold, i: () => edit(() => document.execCommand('italic')) }[key]
+            : undefined
+    if (f) {
+      e.preventDefault()
+      return f()
+    }
+    if (mod) return
+    if (e.key === 'Enter' && e.shiftKey) {
+      // not in every Safari a line inside the paragraph
+      e.preventDefault()
+      return document.execCommand('insertLineBreak')
+    }
+    // Safari has no beforeinput when there is nothing left to delete
+    if (/^(?:Backspace|Delete)$/.test(e.key) && deleted(e, e.key === 'Backspace')) return
+    if (e.key === 'Tab') {
+      const c = cellOf(selectionIn(el)?.startContainer ?? null)
+      if (!c && !here.list) return
+      e.preventDefault()
+      edit((x) => (c ? tabFrom(c, e.shiftKey) : indent(x, e.shiftKey ? -1 : 1)))
+    }
+  }
+
+  // the listeners stay, what they do is of the last render
+  const now = useRef({ id, intent, onKeyDown, lookAround, paste, soon, commit, instead, sample })
+  now.current = { id, intent, onKeyDown, lookAround, paste, soon, commit, instead, sample }
   useEffect(() => {
-    if (!pic) return
-    pic.dataset.on = '1'
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && setPic(null)
-    window.addEventListener('keydown', k)
-    return () => {
-      delete pic.dataset.on
-      window.removeEventListener('keydown', k)
+    const el = ref.current!
+    // closing the page or opening another text does not wait until the words have been read
+    onHandOver(() => timer.current && now.current.commit())
+    const off = new AbortController()
+    const { signal } = off
+    const on = <K extends keyof HTMLElementEventMap>(name: K, f: (e: HTMLElementEventMap[K]) => void) => el.addEventListener(name, f, { signal })
+    on('beforeinput', (e) => now.current.intent(e))
+    on('keydown', (e) => now.current.onKeyDown(e))
+    on('input', (e) => {
+      // the item after a ticked one is still to be done
+      const li = (e as InputEvent).inputType === 'insertParagraph' && linesOf(el)[0]
+      if (li && li.dataset.task) li.dataset.task = ' '
+      now.current.soon()
+    })
+    on('compositionstart', () => {
+      composing.current = true
+      el.dataset.composing = ''
+    })
+    on('compositionend', () => {
+      composing.current = false
+      delete el.dataset.composing
+      now.current.soon()
+    })
+    const moved = () => now.current.lookAround()
+    const pasted = (e: ClipboardEvent) => {
+      if (inField(e.target) || !e.clipboardData || el.closest('[inert]')) return
+      e.preventDefault()
+      const data = copyOf(e.clipboardData)
+      // on the sample, without having gone into it: begin a text of one's own
+      if (now.current.sample && !el.contains(e.target as Node)) return void now.current.instead(data)
+      void now.current.paste(data)
     }
-  }, [pic])
+    // Safari only pastes outside a text box when somebody says that it may
+    const may = (e: Event) => !inField(e.target) && e.preventDefault()
+    document.addEventListener('selectionchange', moved, { signal })
+    document.addEventListener('paste', pasted, { signal })
+    document.addEventListener('beforepaste', may, { signal })
+    return () => off.abort()
+  }, [])
+
+  // the keyboard and the format tray make the page shorter, a heading makes the
+  // line taller: keep it in sight, or the picture that is being changed
+  const chosen = useRef(pic)
+  chosen.current = pic
+  useEffect(() => {
+    const el = ref.current!
+    const box = el.closest('.rich-scroll')!
+    let was = box.clientHeight
+    const watch = new ResizeObserver(() => {
+      if (chosen.current) chosen.current.scrollIntoView({ block: 'nearest' })
+      else if (box.clientHeight < was) showCaret(el)
+      was = box.clientHeight
+    })
+    watch.observe(box)
+    return () => watch.disconnect()
+  }, [])
+
+  // on a phone the tray takes the place of the keyboard, and the caret stays
+  useEffect(() => {
+    const el = ref.current!
+    el.inputMode = phone && tray ? 'none' : ''
+    if (phone && tray) showCaret(el)
+  }, [phone, tray])
 
   const picTools = pic && (
     <PictureTools
       key={pic.dataset.lc}
       img={pic}
-      floating={!compact}
+      floating={!phone}
       onSize={(n) => setData(pic, 'size', n === 100 ? '' : String(n))}
       onCaption={(c) => setData(pic, 'cap', c.trim())}
-      onReplace={() => replaceRef.current?.click()}
+      onReplace={() => replacing.current?.click()}
       onDelete={() => drop(pic)}
       onClose={() => setPic(null)}
     />
   )
-
-  const tools: (Tool | null)[] = [
-    { key: 'h1', label: t('heading') + ' 1', text: 'H1', on: state.block === 'H1', run: () => heading('H1') },
-    { key: 'h2', label: t('heading') + ' 2', text: 'H2', on: state.block === 'H2', run: () => heading('H2') },
-    { key: 'h3', label: t('heading') + ' 3', text: 'H3', on: state.block === 'H3', run: () => heading('H3') },
-    null,
-    { key: 'b', label: t('bold'), icon: Icon.bold, on: state.bold, run: () => run(() => cmd('bold')) },
-    { key: 'm', label: t('mark'), icon: Icon.mark, on: state.mark, run: mark },
-    null,
-    { key: 'q', label: t('quote'), icon: Icon.quote, on: state.block === 'BLOCKQUOTE', run: quote },
-    { key: 'l', label: t('list'), icon: Icon.list, on: state.block === 'UL', run: () => run(() => cmd('insertUnorderedList')) },
-    null,
-    { key: 'hr', label: t('divider'), icon: Icon.divider, run: () => run(() => cmd('insertHorizontalRule')) },
-    { key: 'img', label: t('imageInsert'), icon: Icon.image, run: () => fileRef.current?.click() },
-    {
-      key: 'pb',
-      label: t('pageBreak'),
-      icon: Icon.pagebreak,
-      run: () => run(() => cmd('insertHTML', '<hr data-break="1" contenteditable="false"><p><br></p>')),
-    },
-  ]
-
-  const chars = charCount(content)
-  const empty = !content.trim()
-  // the first short line becomes the title in the picture; show it that way here too
-  const firstIsTitle = !empty && autoTitle(content) !== content
+  const pick = (f: (files: File[]) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? [])
+    e.target.value = ''
+    if (files.length) f(files)
+  }
 
   return (
     <div className="writer">
-      {!compact && (
-        <div className="toolbar" role="toolbar">
-          {tools.map((tool, i) =>
-            tool ? (
-              <button
-                key={tool.key}
-                className="tool"
-                title={tool.label}
-                aria-label={tool.label}
-                aria-pressed={tool.on ?? undefined}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={tool.run}
-              >
-                {tool.icon ? <tool.icon /> : tool.text}
-              </button>
-            ) : (
-              <span className="tool-sep" key={'s' + i} />
-            ),
-          )}
-        </div>
-      )}
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/*"
-        multiple
-        hidden
-        onChange={(e) => {
-          void addImages(Array.from(e.target.files ?? []))
-          e.target.value = ''
-        }}
-      />
-      <input
-        ref={replaceRef}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={(e) => {
-          if (pic) void swap(pic, e.target.files?.[0])
-          e.target.value = ''
-        }}
-      />
+      {!phone && <DeskBar here={state} doing={doing} before={before} after={after} />}
+      <input ref={picking} type="file" accept="image/*" multiple hidden onChange={pick((files) => void addPhotos(files))} />
+      <input ref={replacing} type="file" accept="image/*" hidden onChange={pick(([f]) => pic && void swap(pic, f))} />
+      <input ref={opening} type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" multiple hidden onChange={pick((files) => void openTexts(files))} />
       <div className="rich-scroll">
         <div
           ref={ref}
-          className={'rich' + (empty ? ' empty' : '') + (firstIsTitle ? ' first-title' : '')}
+          className={'rich' + (empty ? ' empty' : '') + (titled ? ' first-title' : '')}
           contentEditable
           suppressContentEditableWarning
           spellCheck={false}
@@ -498,212 +617,50 @@ export function Editor() {
           role="textbox"
           aria-multiline="true"
           aria-label={t('write')}
-          onInput={sync}
+          onMouseDown={(e) => {
+            // no caret, and on a phone no keyboard, for a picture or a tick box
+            const el = e.target as HTMLElement
+            if ((el.matches('img[data-lc]') && !hasMouse()) || boxAt(ref.current!, e.clientX, e.clientY)) e.preventDefault()
+          }}
           onClick={(e) => {
             const el = e.target as HTMLElement
+            const box = boxAt(ref.current!, e.clientX, e.clientY)
+            if (box) change(() => (box.dataset.task = box.dataset.task === 'x' ? ' ' : 'x'))
             setPic(el instanceof HTMLImageElement && el.dataset.lc ? el : null)
-          }}
-          onPaste={(e) => {
-            e.preventDefault()
-            void paste(e.clipboardData)
-          }}
-          onDrop={(e) => {
-            const files = Array.from(e.dataTransfer.files)
-            if (files.length) {
-              e.preventDefault()
-              void addImages(files)
-            }
-          }}
-          onKeyDown={(e) => {
-            const mod = e.metaKey || e.ctrlKey
-            if (mod && e.key === 's') {
-              e.preventDefault()
-              void flush().then(() => toast(t('saved')))
-              return
-            }
-            if (mod && e.key === 'b') {
-              e.preventDefault()
-              run(() => cmd('bold'))
-              return
-            }
-            if (mod && e.key === 'i') {
-              e.preventDefault()
-              run(() => cmd('italic'))
-              return
-            }
-            // Markdown habits still work: "## " at the start of a line makes a heading
-            if (e.key === ' ' && !e.nativeEvent.isComposing) {
-              const el = ref.current!
-              const r = selectionIn(el)
-              const block = r && r.collapsed ? blockOf(r.startContainer, el) : null
-              if (!r || !block || block.tagName === 'LI') return
-              const head = document.createRange()
-              head.setStart(block, 0)
-              head.setEnd(r.startContainer, r.startOffset)
-              const typed = head.toString()
-              const action =
-                typed === '#' || typed === '##' || typed === '###'
-                  ? () => cmd('formatBlock', 'h' + typed.length)
-                  : typed === '>' || typed === '》'
-                    ? () => cmd('formatBlock', 'blockquote')
-                    : typed === '-' || typed === '*'
-                      ? () => cmd('insertUnorderedList')
-                      : /^\d+[.．]$/.test(typed)
-                        ? () => cmd('insertOrderedList')
-                        : null
-              if (!action) return
-              e.preventDefault()
-              getSelection()!.removeAllRanges()
-              getSelection()!.addRange(head)
-              cmd('delete')
-              action()
-              sync()
-            }
           }}
         />
         {empty && (
           <div className="start">
-            <button className="btn primary" onClick={() => void pasteFromButton()}>
+            <button className="btn primary" onClick={() => void pasteButton()}>
               {t('pasteHere')}
             </button>
-            <button className="btn" onClick={() => setContent(sampleFor(useLang.getState().lang))}>
+            <button className="btn" onClick={() => opening.current?.click()}>
+              {t('openFile')}
+            </button>
+            <button className="btn" onClick={() => useDocs.getState().setContent(sampleFor(lang), id)}>
               {t('useSample')}
             </button>
           </div>
         )}
-        {!compact && picTools}
+        {!phone && picTools}
+        {hover?.top !== undefined && <i className="drop-line" style={{ top: hover.top }} />}
       </div>
-      {compact ? (
-        <div className="ptools">
-          {picTools || <div className={'pcard' + (fmt ? ' open' : '')}>
-          {fmt && (
-            <div className="fmt-tray" role="toolbar" aria-label={t('format2')}>
-              <div className="seg fmt-blocks">
-                {(
-                  [
-                    ['P', t('body')],
-                    ['H1', t('h1')],
-                    ['H2', t('h2')],
-                    ['H3', t('h3')],
-                  ] as const
-                ).map(([k, label]) => (
-                  <button
-                    key={k}
-                    aria-pressed={state.block === k}
-                    onMouseDown={keep}
-                    onClick={() => {
-                      if (state.block === k) return
-                      if (k === 'P') run(() => cmd('formatBlock', 'p'))
-                      else heading(k)
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <div className="fmt-marks">
-                {tools
-                  .filter((x): x is Tool => !!x && ['b', 'm', 'q', 'hr'].includes(x.key))
-                  .map((x) => (
-                    <button key={x.key} className="tool" aria-label={x.label} aria-pressed={x.on ?? undefined} onMouseDown={keep} onClick={x.run}>
-                      {x.icon ? <x.icon /> : x.text}
-                      <span>{x.label}</span>
-                    </button>
-                  ))}
-              </div>
-            </div>
-          )}
-          <div className="pbar" role="toolbar">
-            <button className="tool aa" aria-label={t('format2')} aria-pressed={fmt} onMouseDown={keep} onClick={() => setFmt(!fmt)}>
-              Aa
-            </button>
-            {tools
-              .filter((x): x is Tool => !!x && ['l', 'img', 'pb'].includes(x.key))
-              .map((x) => (
-                <button key={x.key} className="tool" aria-label={x.label} title={x.label} aria-pressed={x.on ?? undefined} onMouseDown={keep} onClick={x.run}>
-                  {x.icon && <x.icon />}
-                </button>
-              ))}
-            <button
-              className="tool kb-only"
-              aria-label={t('hideKb')}
-              onMouseDown={keep}
-              onClick={() => {
-                ref.current?.blur()
-                setFmt(false)
-              }}
-            >
-              <Icon.kbDown />
-            </button>
-          </div>
-          </div>}
+      {hover?.hint && <p className="drop-hint">{t(hover.hint)}</p>}
+      {sample && !pic && !(phone && tray) && (
+        <div className="sample-strip">
+          <span>{t('isSample')}</span>
+          <button onClick={() => void instead('caret')}>{t('blankPage')}</button>
+          <button onClick={() => void pasteButton()}>{t('pasteMine')}</button>
         </div>
+      )}
+      {phone ? (
+        <div className="ptools">{picTools || <PhoneBar here={state} doing={doing} tray={tray} setTray={setTray} after={after} />}</div>
       ) : (
         <div className="editor-foot">
-          <span>{t('chars', { n: chars })}</span>
+          <span>{t('chars', { n: charCount(content) })}</span>
           <span>{t('editorHint')}</span>
         </div>
       )}
-    </div>
-  )
-}
-
-/** What can be done with one picture. Under it on wide screens; in place of the bar on phones. */
-function PictureTools({
-  img,
-  floating,
-  onSize,
-  onCaption,
-  onReplace,
-  onDelete,
-  onClose,
-}: {
-  img: HTMLImageElement
-  floating: boolean
-  onSize: (n: number) => void
-  onCaption: (c: string) => void
-  onReplace: () => void
-  onDelete: () => void
-  onClose: () => void
-}) {
-  const t = useT()
-  const [size, setSize] = useState(Number(img.dataset.size) || 100)
-  const [cap, setCap] = useState(img.dataset.cap ?? '')
-  const [top, setTop] = useState(0)
-  useLayoutEffect(() => {
-    if (!floating) return
-    const box = img.closest<HTMLElement>('.rich-scroll')!
-    const place = () => setTop(img.getBoundingClientRect().bottom - box.getBoundingClientRect().top + box.scrollTop + 8)
-    place()
-    const ro = new ResizeObserver(place)
-    ro.observe(img)
-    ro.observe(box)
-    return () => ro.disconnect()
-  }, [img, floating])
-  const labels = [t('imgSmall'), t('imgMedium'), t('imgLarge')]
-  return (
-    <div className={'pic-tools' + (floating ? ' floating' : ' pcard open')} style={floating ? { top } : undefined} role="toolbar" aria-label={t('imgTools')}>
-      <input className="input" value={cap} maxLength={60} placeholder={t('imgCaption')} aria-label={t('imgCaption')} onChange={(e) => (setCap(e.target.value), onCaption(e.target.value))} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && onClose()} />
-      <div className="pic-row">
-        <div className="seg">
-          {IMAGE_SIZES.map((n, i) => (
-            <button key={n} aria-pressed={size === n} onMouseDown={keep} onClick={() => (setSize(n), onSize(n))}>
-              {labels[i]}
-            </button>
-          ))}
-        </div>
-        <button className="btn ghost sm" onMouseDown={keep} onClick={onReplace}>
-          <Icon.image /> {t('imgReplace')}
-        </button>
-        <button className="btn ghost icon sm" aria-label={t('delete')} title={t('delete')} onMouseDown={keep} onClick={onDelete}>
-          <Icon.trash />
-        </button>
-        {!floating && (
-          <button className="btn sm" onClick={onClose}>
-            {t('imgDone')}
-          </button>
-        )}
-      </div>
     </div>
   )
 }

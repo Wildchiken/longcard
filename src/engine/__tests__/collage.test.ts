@@ -6,6 +6,7 @@ import { fakeMeasurer } from '../measure'
 import { opening, rowsOf, scenes, titleFirst } from '../page/collage'
 import { parseMarkdown } from '../parse'
 import { DEFAULT_SETTINGS, type DocSettings } from '../types'
+import { written } from './written'
 
 // a photograph's name says its shape: "800x600.jpg"
 const run = (md: string, s: Partial<DocSettings> = {}) =>
@@ -51,18 +52,21 @@ describe('collage', () => {
       for (const ratio of ['3:4', '1:1', '9:16'] as const) {
         const md = '# 很多照片\n\n## 一\n\n' + Array.from({ length: n }, (_, i) => `![](${shapes[(i * 5 + n) % 6]}.jpg)`).join('\n\n') + '\n\n拍完就回家了。'
         const pages = run(md, { mode: 'cards', ratio })
-        for (const p of pages.slice(1)) {
+        // very little is one card, its title on it
+        const cards = pages[0].cover ? pages.slice(1) : pages
+        for (const p of cards) {
           expect(p.ops.length).toBeGreaterThan(0)
           for (const o of p.ops) if (o.k === 'fn') expect(o.y + o.h, `${n} ${ratio}`).toBeLessThanOrEqual(p.contentBottom + 30)
         }
-        // one drawing per print, and the slip under the words
-        const drawn = pages.slice(1).flatMap((p) => p.ops).filter((o) => o.k === 'fn').length
-        expect(drawn, `${n} ${ratio}`).toBe(n + 1)
+        // one drawing per print, the slip under the words, and the title where there is no cover
+        const drawn = cards.flatMap((p) => p.ops).filter((o) => o.k === 'fn').length
+        expect(drawn, `${n} ${ratio}`).toBe(n + (pages[0].cover ? 1 : 2))
       }
   })
   it('sets a text without photographs too', () => {
-    const [page] = run('# 题目\n\n第一段。\n\n## 小标题\n\n- 一\n- 二\n\n> 引用', { mode: 'long' })
-    const all = page.ops.map((o) => (o.k === 'text' ? o.text : '')).join('')
-    for (const t of ['第一段', '小标题', '一', '二', '引用']) expect(all).toContain(t)
+    const md = '# 题目\n\n第一段。\n\n## 小标题\n\n- 甲\n- 乙\n\n> 引用'
+    // the words lean with the slips they stand on, so ask what is drawn
+    const all = written(md, 'collage', { mode: 'long' }).words.join('')
+    for (const t of ['第一段', '小标题', '甲', '乙', '引用']) expect(all).toContain(t)
   })
 })

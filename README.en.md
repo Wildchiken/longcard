@@ -1,77 +1,105 @@
-<div align="center">
+# Turn text into long images or cards
 
-<img src="public/icon-192.png" width="64" alt="" />
+Works in the browser on a phone or a computer. No sign-up, nothing to install.　[中&#8288;文](README.md)
 
-# Longcard
+<a href="https://wildchiken.github.io/longcard/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/open-en-dark.svg"><img src="docs/readme/open-en.svg" height="46" alt="Open Longcard"></picture></a>
 
-Set a piece of writing as one long image, or a set of cards.
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/readme/hero-phone-en.webp">
+  <img src="docs/readme/hero-en.webp" width="838" alt="One text, laid out three ways: the pasted text on the left, then a Poster long image, a Rail long image and three Quote cards">
+</picture>
 
-[**Open it →**](https://wildchiken.github.io/longcard/)&nbsp;&nbsp;·&nbsp;&nbsp;[中文](README.md)
+## Paste, pick a style, save
 
-<br />
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/readme/demo-still-phone-en.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/demo-still-en.webp">
+  <source media="(max-width: 600px)" srcset="docs/readme/demo-phone-en.webp">
+  <img src="docs/readme/demo-en.webp" width="838" alt="Screen recording: paste the text, try Poster, Rail and Quote, switch to cards, save">
+</picture>
 
-<img src="docs/readme/hero.jpg" alt="Book, Poster, Quote, Vertical, Rail, Steps, Talk, List and Collage pages" />
+On a computer you write on the left and the picture follows on the right. On a phone you write first, then tap Preview to pick a style.
 
-<sub>Book　·　Poster　·　Quote<br />Vertical　·　Rail　·　Steps<br />Talk　·　List　·　Collage</sub>
+## Nine styles
 
-</div>
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/readme/nine-phone-en.webp">
+  <img src="docs/readme/nine-en.webp" width="838" alt="Nine whole long images, one for each style: Poster, Book, Collage, Rail, Steps, List, Quote, Vertical, Talk">
+</picture>
 
-<br />
+- **Book**: long pieces. An open book with running heads.
+- **Poster**: short titles. One flat colour, with the title set line by line to the full width.
+- **Quote**: a sentence or two. A line that starts with “—” is the source.
+- **Rail**: articles in sections. A thick rule above each, its number at the left.
+- **Steps**: how-tos. Lines that start with “1.” or “Step 1” each get a large number; as cards, one step per card and a cover that lists them.
+- **Vertical**: Chinese poems and letters, read from right to left. A Chinese signature of up to four characters becomes a seal; as cards, the cover is a thread-bound book.
+- **Talk**: chats and interviews. A line that starts with “Ann:” or “Q:” is that person speaking.
+- **List**: packing, shopping, to-dos. A box for every item; `- [x]` ticks it, and what follows a colon is set small.
+- **Collage**: photos. Each keeps its own proportions and is taped down, with paper slips beside it.
 
-| Paste | Pick | Save |
-| :-- | :-- | :-- |
-| Paste plain text; the title and numbered headings are found for you | Nine kinds of page with a few colour schemes each, previewed with your own text | A long image or 3:4, 1:1, 9:16 cards as PNG, JPEG or PDF, straight to the photo library on phones |
+Each style has four palettes. Fonts, sizes, spacing and colours can all be changed, and a changed style can be saved as a template.
 
-<br />
+## Typesetting
 
-## Made for phones
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/readme/type-phone-en.webp">
+  <img src="docs/readme/type-en.webp" width="838" alt="The same Chinese paragraph in the same font, twice: as Safari sets it by default, with five faults marked in red pencil, and as Longcard sets it">
+</picture>
 
-<img src="docs/readme/phones.jpg" alt="Writing, previewing and saving on a phone" />
+Longcard was made for Chinese first. The numbers are the ones in the picture:
 
-The editor shows formatting, not markup; the formatting lives behind **Aa** above the keyboard. Tap “Preview ›” and style, colour, text and frame sit in one row at the bottom, one group open at a time; the last step, “Save”, is right under your thumb.
+1. Titles break between words: 八&#8288;件&#8288;事, “eight things”, stays in one piece.
+2. Two punctuation marks in a row share one space instead of taking two.
+3. Every line runs the full width, and the blank half of a closing mark hangs outside, so the right edge is straight.
+4. There is a small gap between Chinese and Latin letters or figures.
+5. The last line of a paragraph is never a single character.
 
-## One article, a set of cards
+English paragraphs are set flush left, ragged right.
 
-<img src="docs/readme/cards.jpg" alt="Cards split automatically" />
+## Before you start
 
-Split automatically, headings never stranded at the foot of a card, the title sized to fill the cover.
-
-## Side by side on a computer
-
-<img src="docs/readme/desktop.jpg" alt="The desktop layout" />
-
-Write on the left, watch it change on the right; save sits under the preview, or press ⌘E.
-
-<br />
-
-## The details
-
-- **CJK typesetting**: line-break rules for punctuation, hanging full stops, squeezed adjacent marks, spacing between Chinese and Latin text, no single character left on a last line, titles broken at commas.
-- **Your text stays on your device**: no account, no upload, works offline, installs to the home screen.
-- **Your own styles**: every detail can be changed, saved as a template and shared as a file.
-- **Your own fonts**: upload TTF, OTF or WOFF.
+- Your text, pictures and fonts are kept in your browser. Nothing is uploaded, and there are no accounts.
+- If you clear the browser’s data, your documents go with it. “Back up all” in the document menu saves them to one file, which you can restore in another browser or on another phone.
+- After the first visit it also works without a connection. A character you have never used needs one visit online, to fetch its font.
+- You can add it to the home screen of your phone and open it like an app.
 
 <details>
 <summary><b>Everything it does</b></summary>
 
-<br />
+**Writing**
 
-- Editing: text pasted from web pages, Word or chats keeps its headings, bold, highlights, lists and links; plain text splits into paragraphs; `## `, `> ` and `- ` at the start of a line become headings, quotes and lists; select a few words and press H2 to lift them out as a heading; paste or drop images, then tap one to resize, caption or replace it.
-- Card breaks: press “Adjust cards” in the preview and tap a dashed line to start a new card there; undo it any time.
-- Suggestions: after a paste, the style that suits the text is pointed out, such as Steps for a how-to or Vertical for a Chinese poem.
-- Documents: saved in the browser as you type; search titles and text, or duplicate one; deleted ones can be restored for 30 days; back up every text, picture, template and font to one file and restore it on any device.
-- Formats: headings, bold, italic, `==highlight==`, quotes, lists, to-dos, code, rules, tables and images. A line with only `+++` starts a new card.
-- Pages: **Book** (an open book with page edges, a running head and indented paragraphs), **Poster** (a sheet of colour, every title line filling the width), **Quote** (solid colour and heavy corner brackets; a line starting with “——” is the speaker), **Rail** (heavy rules between sections, numbers in a left column, text beside them), **Steps** (giant numbers; as cards, one step each and a contents cover), **Vertical** (Chinese set in columns on ruled letter paper, read from right to left and signed with a seal; as cards, the cover is a stitched book), **Talk** (speech bubbles on both sides; names are read from lines like “Tom: …” or “Q: …”, and without names the headings ask and the text answers), **List** (a printed form with a box to tick for every item; `- [x]` ticks it, words after a colon become the remark, and the cover counts each group), **Collage** (photographs as taped prints with slips of paper beside them; any number, any shape, never cropped except on the cover, which the first one fills).
-- More settings: sizes, spacing, margins, colours, fonts, the look of titles and quotes, paper, footer, page numbers.
-- Export: PNG, JPEG, WebP, PDF at 1× to 3×; copy to the clipboard; several cards as a ZIP; the share sheet on phones.
-- Signature, date and watermark; recent documents in the menu by the title; Chinese or English interface, light and dark.
+- Paste from web pages, Word or a chat. Headings, bold, highlights, lists and tables are kept.
+- Paste plain text. A short first line becomes the title; Chinese section lines such as “一、” become headings.
+- Type `## `, `> ` or `- ` at the start of a line for a heading, a quotation or a list.
+- Select a few words in a sentence and press H2 to lift them out as a heading.
+- Paste or drop pictures. Click one to resize it, caption it or swap it.
+- `+++` on a line of its own starts a new card.
+
+**Preview**
+
+- After you paste, a “Fits” tag marks the styles that suit the text: Steps for a how-to, Vertical for a Chinese poem. Changing is up to you.
+- Cards are paged automatically. Press “Page breaks”, then a dashed line, to start a new card there.
+
+**Saving**
+
+- One long image, or cards in 3:4, 4:5, 1:1 or 9:16.
+- PNG, JPEG or PDF, 1080, 2160 or 3240 pixels wide. WebP in Chrome and Edge; Safari has none.
+- A JPEG too long for one file becomes several, so the text stays sharp.
+- On a phone the system share sheet opens: save to Photos from there, or send it on. On a computer it is a download, with several cards in one ZIP.
+- Signature, date, page numbers and watermark, each on its own switch.
+
+**Keeping**
+
+- Saves as you type. Once there are a few documents you can search titles and text; deleted ones are kept for 30 days.
+- Templates can be exported to a file and given to someone else.
+- Use your own fonts: TTF, OTF or WOFF.
+- Interface in Chinese and English, light and dark.
 
 </details>
 
-<details>
-<summary><b>Running it locally</b></summary>
+## Run it yourself
 
-<br />
+Needs Node 22.12 or later.
 
 ```bash
 npm install
@@ -80,10 +108,18 @@ npm test
 npm run build
 ```
 
-Pushing to `main` publishes to GitHub Pages. Preview and export share one Canvas renderer, so what you see is what you get.
+The pictures are not screenshots of a web page. `src/engine/` works out where every character goes and paints it on a canvas; preview and export are the same code. Long images are painted and written to the PNG strip by strip: 18,000 characters came out as one PNG of 3240 × 326109 pixels, at full size.
 
-</details>
+- `src/engine/`　parsing, line breaking, paging, painting, export
+- `src/style/`　the nine styles and their palettes
+- `src/editor/`　the editor
+- `src/store/`　documents, pictures, fonts, templates, backup
+- `src/ui/`　the interface
 
-<br />
+A push to `main` updates the site. `npm run pictures` makes the pictures on this page again (it needs Chrome and the WebP tools).
 
-<div align="center"><sub>Code MIT · Fonts SIL Open Font License</sub></div>
+## Feedback
+
+If something is set badly, open an [issue](https://github.com/Wildchiken/longcard/issues/new) with the text and the picture you saved.
+
+Code: MIT. Fonts: Noto Sans SC, Noto Serif SC, LXGW WenKai, ZCOOL XiaoWei, Fraunces and JetBrains Mono, all under the [SIL Open Font License](public/fonts-license.txt).

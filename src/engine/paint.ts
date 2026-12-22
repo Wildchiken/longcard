@@ -9,6 +9,36 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   else ctx.rect(x, y, w, h)
 }
 
+const looked = new Map<string, number>()
+
+/** How far to the right of the middle of its cell the ink of a mark lies. */
+function inkMiddle(ctx: CanvasRenderingContext2D, text: string, { actualBoundingBoxLeft: left, actualBoundingBoxRight: right, width }: TextMetrics) {
+  // Safari gives the whole cell of a Chinese mark as its ink: draw it, and look
+  if (Math.abs(right - left) > width * 0.02 || left + right < width * 0.9) return (right - left) / 2
+  const key = ctx.font + text
+  let at = looked.get(key)
+  if (at === undefined) {
+    const c = document.createElement('canvas')
+    const n = (c.width = c.height = Math.ceil(width * 2))
+    const g = c.getContext('2d', { willReadFrequently: true })!
+    g.font = ctx.font
+    g.textAlign = 'center'
+    g.fillText(text, n / 2, n * 0.7)
+    const { data } = g.getImageData(0, 0, n, n)
+    let from = n
+    let to = -1
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] < 60) continue
+      const x = (i >> 2) % n
+      from = Math.min(from, x)
+      to = Math.max(to, x)
+    }
+    at = to < 0 ? 0 : (from + to + 1 - n) / 2
+    looked.set(key, at)
+  }
+  return at
+}
+
 /** Draw a list of ops. `y0`/`y1` cull anything far outside the visible strip. */
 export function drawOps(ctx: CanvasRenderingContext2D, ops: Op[], y0 = -Infinity, y1 = Infinity) {
   let font = ''
@@ -16,7 +46,8 @@ export function drawOps(ctx: CanvasRenderingContext2D, ops: Op[], y0 = -Infinity
   for (const op of ops) {
     switch (op.k) {
       case 'text': {
-        if (op.y < y0 - 300 || op.y > y1 + 300) break
+        // the letters of a poster reach a thousand units up
+        if (op.y < y0 - 300 || op.y > y1 + 1000) break
         if (op.font !== font) {
           ctx.font = op.font
           font = op.font
@@ -46,7 +77,7 @@ export function drawOps(ctx: CanvasRenderingContext2D, ops: Op[], y0 = -Infinity
         } else {
           // horizontal fonts set these marks low and left: move their ink
           const m = ctx.measureText(op.text)
-          const ix = (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2
+          const ix = inkMiddle(ctx, op.text, m)
           const iy = (m.actualBoundingBoxDescent - m.actualBoundingBoxAscent) / 2
           const d = op.as === 'corner' ? op.size * 0.3 : 0
           ctx.fillText(op.text, op.x + d - ix, op.y - d - iy)
@@ -67,7 +98,7 @@ export function drawOps(ctx: CanvasRenderingContext2D, ops: Op[], y0 = -Infinity
         ctx.save()
         roundRect(ctx, op.x, op.y, op.w, op.h, op.r ?? 0)
         ctx.clip()
-        ctx.drawImage(img, op.x, op.y, op.w, op.h)
+        ctx.drawImage(img, op.x, op.y - (op.cut?.from ?? 0), op.w, op.cut?.h ?? op.h)
         ctx.restore()
         break
       }
@@ -127,28 +158,35 @@ export function shorten(ctx: CanvasRenderingContext2D, text: string, font: strin
 }
 
 function paintFooter(ctx: CanvasRenderingContext2D, theme: Theme, info: PageInfo) {
-  const { page, mode } = info
+  const { page } = info
+  const cards = info.mode === 'cards'
   const f = theme.footer
-  if (page.cover || (f.hidden && mode === 'cards')) return
-  const pad = mode === 'cards' ? theme.cardPadding : theme.padding
+  if (page.cover || (f.hidden && cards)) return
+  const pad = cards ? theme.cardPadding : theme.padding
   const x0 = pad.x
   const x1 = page.width - pad.x
   const base = page.height - pad.bottom * 0.42
   // a single card needs no "1"
-  const numbered = mode === 'cards' && info.pageNumbers && page.numTotal > 1 && !page.bare
-  const left = f.running && mode === 'cards' ? shorten(ctx, info.title || info.signature, fontString(f.font, f.size), (x1 - x0) * 0.7) : info.showSignature && !f.hideMeta ? info.signature : ''
-  const right = numbered ? pageLabel(theme, page.num, page.numTotal) : f.hideMeta ? '' : info.date
+  const number = cards && info.pageNumbers && page.numTotal > 1 && !page.bare ? pageLabel(theme, page.num, page.numTotal) : ''
+  const who = info.showSignature ? info.signature : ''
+  const last = f.headed ? undefined : page.unsaid
+  const date = last?.date ? info.date : ''
+  const running = !cards || f.headed || f.once ? '' : (f.running && info.title) || who
+  // the date has the right-hand corner, unless a number is there
+  const names = [running || (last?.name ? who : ''), number || f.running ? date : ''].filter(Boolean).join('　')
+  const left = names && shorten(ctx, names, fontString(f.font, f.size), (x1 - x0) * 0.7)
+  const right = number || date
   if (!left && !right) return
   ctx.save()
   ctx.font = fontString(f.font, f.size)
   ctx.fillStyle = f.color
   ctx.textBaseline = 'alphabetic'
-  if (f.running && mode === 'cards') {
+  if (f.running && cards) {
     // on the page's grid: the number in the rail, the title over the text
     ctx.fillText(left, x0 + (theme.section?.inset ?? 0) + (theme.section?.gap ?? 0), base)
     ctx.fillStyle = theme.ink
     ctx.font = fontString({ ...f.font, weight: 700 }, f.size)
-    if (numbered) ctx.fillText(right, x0, base)
+    if (number) ctx.fillText(number, x0, base)
     ctx.restore()
     return
   }
@@ -175,7 +213,7 @@ function paintFooter(ctx: CanvasRenderingContext2D, theme: Theme, info: PageInfo
   ctx.restore()
 }
 
-function paintWatermark(ctx: CanvasRenderingContext2D, theme: Theme, info: PageInfo) {
+function paintWatermark(ctx: CanvasRenderingContext2D, theme: Theme, info: PageInfo, y0: number, y1: number) {
   const text = info.watermark.trim()
   if (!text) return
   const { width, height } = info.page
@@ -186,12 +224,17 @@ function paintWatermark(ctx: CanvasRenderingContext2D, theme: Theme, info: PageI
   ctx.textAlign = 'center'
   const tw = ctx.measureText(text).width + 160
   const stepY = 220
+  const lean = Math.PI / 9
   ctx.translate(width / 2, 0)
-  ctx.rotate(-Math.PI / 9)
+  ctx.rotate(-lean)
   const span = width + height
   for (let y = -span * 0.2; y < span; y += stepY) {
     const odd = Math.round(y / stepY) % 2 ? tw / 2 : 0
-    for (let x = -span; x < span; x += tw) ctx.fillText(text, x + odd, y)
+    for (let x = -span; x < span; x += tw) {
+      // most of them are far above or below a strip of a long page
+      const at = y * Math.cos(lean) - (x + odd) * Math.sin(lean)
+      if (at > y0 - tw && at < y1 + tw) ctx.fillText(text, x + odd, y)
+    }
   }
   ctx.restore()
 }
@@ -236,6 +279,6 @@ export function paintPage(ctx: CanvasRenderingContext2D, page: Page, theme: Them
     ctx.restore()
   }
   paintFooter(ctx, theme, info)
-  paintWatermark(ctx, theme, info)
+  paintWatermark(ctx, theme, info, y0, y1)
   ctx.restore()
 }
