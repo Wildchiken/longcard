@@ -398,7 +398,7 @@ function setLines(raw: Atom[], opt: BreakOptions, first: number): Line[] {
 const LEADS =
   '不没别未无勿莫沒別無' + // without it the next line says the opposite
   '很最更太越极挺好小老大新旧坏全舊' + // how, and of what kind
-  '还都再就才也又只仅刚曾已将正却并便則还還將' +
+  '还都再就才也又只仅刚曾已将正终却并便則还還將' +
   '在把被给和与或及跟同从到对向往为让叫使由比按以用当如若而但且因替給與從對為讓當' +
   '这那哪每各某该本此第這該' +
   '想要会能可敢肯需应必是有像會應'
@@ -413,7 +413,8 @@ const TAILS =
 const PLACES = '上下里裡中内內外前后後时時'
 /** What somebody does, in one character: "学 / Python" and "做 / 决定" are one thing. */
 const DOING =
-  '做看说說读讀写寫学學教听聽讲講谈问問聊吃喝煮炒烤包买買卖賣送借租换修洗搬住睡坐站走跑跳骑开開关停来來去回进拿带帶找放丢扔拍画唱弹玩穿戴养養种戒追等忘认信怕爱愛恨帮陪劝求请骂催挣赚花存省付交打拆装建改办选投抢发收寄考查算靠留变待活休练剪逛避赶加提值'
+  '做看见說说读讀写寫学學教听聽讲講谈问問聊吃喝煮炒烤煎炖蒸腌泡包买買卖賣送借租换修补洗晾晒擦扫搬住睡坐走跑跳骑开開关停来來去回进拿带帶抱背' +
+  '找放挂贴丢扔拍录画唱弹玩钓穿戴搭配养養种切挑戒追等接忘认信怕爱愛恨帮陪劝求请骂骗催挣赚攒囤花存省付交打拆装建改办选投抢发收寄抄考查算测靠留变待活休练剪逛避赶加提值'
 const WHO = '我你您他她它谁'
 const NUMERAL = '〇零一二两三四五六七八九十百千万亿几半兩萬億幾'
 /** "一顿", "8 件": a number stays with what it counts by, and with these the thing itself follows … */
@@ -426,7 +427,7 @@ const HAS_NUMBER = /(?:[月年日时]薪|人均|均价|[年月]入|凌晨|[早�
 const LACKING = new RegExp(
   // not in "2026 年会更好", "三年会怎样"
   `(?:演唱|发布|音乐|运动|同学|读书|家长|分享|见面|招聘|展览|博览|交流|座谈|说明|委员|基金|学生|生日|(?<![\\d ${NUMERAL}今明后去前每来多])年)会|` +
-    '内卷|内耗|内娱|外卖|外包|中考|中年|后端|双十一|科目二|分数线|节假日|过来人|自媒体|自驾游|短视频|长视频|笔记本|日记本|错题本|观后感|' +
+    '内卷|内耗|内娱|外卖|外包|中考|中年|后端|团建|入住|熊孩子|双十一|科目二|分数线|节假日|过来人|自媒体|自驾游|短视频|长视频|笔记本|日记本|错题本|观后感|' +
     '性价比|公积金|首付|平替|预制菜|热干面|螺蛳粉|菜市场|急诊科|电动车|网约车|电饭煲|破壁机|路由器|普拉提|断舍离|异地恋|婚纱照|铲屎官|' +
     '云计算|元宇宙|人工智能|机器学习|深度学习|智能手机|产品经理|体检报告|年度总结|便利商店|原生家庭|思维导图|空气炸锅|自由职业|数字游民|' +
     '共享单车|垃圾分类|提前还贷',
@@ -489,8 +490,9 @@ function roleOf(s: string): Role {
   if (one && DOING.includes(s)) return 'doing'
   if (isNumber(s)) return one ? 'one' : 'number'
   if (one) return 'thing'
-  // "不要", "还能", "想做"
-  if (LEADS.includes(s[0]) && !/^[对對]比$/.test(s) && Array.from(s).every((c, i) => LEADS.includes(c) || (i && '不没想要会能就再都只'.includes(s[0]) && DOING.includes(c)))) return 'link'
+  // "不要", "还能"; "想做", "再去"
+  if (Array.from(s).every((c) => LEADS.includes(c)) && !/^[对對]比$/.test(s)) return 'link'
+  if (/^[不没想要会能就再都只]/.test(s) && DOING.includes(s.slice(1))) return 'doing'
   if (/[们們]$/.test(s)) return 'they'
   return NUMERAL.includes(s[0]) || '每第'.includes(s[0]) ? countedBy(s) : 'word'
 }
