@@ -4,6 +4,7 @@ import { breakBalanced, breakLines, type Line } from '../linebreak'
 import { drawOps } from '../paint'
 import { RATIO_HEIGHT, type Block, type Op, type Run } from '../types'
 import { poster } from './cover'
+import { collage } from './collage'
 import { CELL, cell, formGroup, formHead, formItem } from './form'
 import { HAN, U, baselineIn, isSection, readingTime, scaled, shift, textOf, type Box, type Kit, type Styler } from './kit'
 import { clauses, closingBracket, isSpeaker, openingBracket, speaker } from './quotecard'
@@ -33,7 +34,7 @@ export function flow(kit: Kit, blocks: Block[]): Box[] {
 
   let dropCapPending = true
   let leadPending = false
-  let titled = false
+  let titled = !!T.collage
   const count = { 1: 0, 2: 0, 3: 0 }
 
   // ── one function per kind of block ──
@@ -62,7 +63,7 @@ export function flow(kit: Kit, blocks: Block[]): Box[] {
       leadPending = !!T.lead
       return
     }
-    const place = b.level === 1 && !inQuote && !T.form ? full : at
+    const place = b.level === 1 && !inQuote && !T.form && !T.collage ? full : at
     // a chapter opens some way down the page
     if (isTitle && !boxes.length && T.sink) boxes.push({ h: T.sink, mt: 0, mb: 0, keep: true, quote: 0, ops: [] })
     const style = T.headings[b.level]
@@ -282,6 +283,19 @@ export function flow(kit: Kit, blocks: Block[]): Box[] {
   }
 
   // ── walk through the text ──
+
+  if (T.collage)
+    return collage(kit, blocks, (b, place) => {
+      const from = boxes.length
+      const indent = b.quote * T.quote.indent
+      const at = { x: place.x + indent, w: place.w - indent }
+      if (b.type === 'heading') heading(b, at)
+      else if (b.type === 'paragraph') paragraph(b, at)
+      else if (b.type === 'listItem') listItem(b, at)
+      else if (b.type === 'code') code(b, at)
+      else if (b.type === 'image') image(b, at)
+      return boxes.splice(from).map((x) => ({ ...x, cx: place.x, cw: place.w }))
+    })
 
   let source = ''
   if (T.quoteCard) {

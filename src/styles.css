@@ -1987,11 +1987,11 @@ select.input {
     }
   }
   .tool-panes .strip-row {
-    gap: clamp(5px, 0.6vw, 8px);
+    gap: clamp(4px, 0.4vw, 8px);
   }
   .tool-panes .style-card {
     flex: 0 1 84px;
-    min-width: 47px;
+    min-width: 43px;
   }
   .tool-panes .thumb {
     width: 100%;

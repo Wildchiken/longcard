@@ -1,7 +1,7 @@
 import { speakers } from './page/talk'
 import type { Block } from './types'
 
-export type Suggestion = 'steps' | 'rail' | 'vertical' | 'quote' | 'book' | 'talk' | 'list'
+export type Suggestion = 'steps' | 'rail' | 'vertical' | 'quote' | 'book' | 'talk' | 'list' | 'collage'
 
 const HOW_TO = /教程|步骤|怎么|如何|指南|攻略|手把手|流程|做法|入门|how to|guide|tutorial|step/i
 const STEP_HEAD = /^\s*(第?\s*[一二三四五六七八九十\d]+\s*步|step\s*\d+|\d{1,2}\s*[.、．)）])/i
@@ -19,6 +19,9 @@ export function suggestStyle(blocks: Block[]): Suggestion | null {
   const rest = title ? blocks.slice(1) : blocks
   const text = rest.map(words).join('')
   const size = Array.from(text).length
+  const photos = rest.filter((b) => b.type === 'image').length
+  // more to look at than to read
+  if (photos >= 2 && size / photos <= 110 && !rest.some((b) => b.type === 'code')) return 'collage'
   if (size < 8) return null
   const han = (text.match(/[\u3400-\u9fff]/g) ?? []).length
   const chinese = han > size * 0.5

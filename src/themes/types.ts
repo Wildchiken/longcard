@@ -143,6 +143,8 @@ export interface Theme {
   }
   /** a conversation: speech bubbles, the first speaker on the left */
   talk?: { left: { fill: string; ink: string }; right: { fill: string; ink: string }; name: string }
+  /** a board of taped photographs with slips of paper between them */
+  collage?: { print: string; slip: string; tape: string; label: string; ink: string }
   /** a printed form: everything in one frame, a box to tick before each item */
   form?: { font: FontSpec; line: string; paper: string; done: string; tick: string }
   /** columns that run down and from right to left, on a ruled grid */

@@ -2,6 +2,7 @@ import type { TextStyle } from '../../themes/types'
 import { fontString } from '../fonts'
 import { titleInLines, type Line } from '../linebreak'
 import { PAGE_WIDTH, type Op, type Page, type Run } from '../types'
+import { collageCover } from './collage'
 import { formCover } from './form'
 import { talkCover } from './talk'
 import { HAN, U, isSection, readingTime, scaled, stripSectionNumber, textOf, type Kit } from './kit'
@@ -51,7 +52,7 @@ export function posterTitle(kit: Kit, title: Run[], style: TextStyle, box: { w: 
     }
     return ops
   }
-  return { h: best!.h, draw }
+  return { h: best!.h, lines: best!.lines, draw }
 }
 
 /** The poster: a sheet of colour with the title filling it. Without a fixed
@@ -93,6 +94,7 @@ export function coverPage(kit: Kit, title: Run[], sub: Run[] | null): Page {
   const bottom = H - T.cardPadding.bottom
 
   if (T.talk) return page(talkCover(kit, title, sub, top, bottom))
+  if (T.collage) return page(collageCover(kit, title, sub, top, bottom))
   if (T.form) return page(formCover(kit, title, sub, top, bottom))
 
   if (T.cover.kind === 'titlepage') {

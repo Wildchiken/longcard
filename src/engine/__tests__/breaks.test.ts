@@ -79,6 +79,10 @@ describe('style suggestions', () => {
     // facts about an event are not a talk
     expect(s('# 读书会\n\n时间：周六下午两点\n\n地点：城南旧书店\n\n费用：每人二十元')).not.toBe('talk')
   })
+  it('sees when a text is mostly photographs', () => {
+    expect(s('# 海边\n\n![](a.jpg)\n\n第一天。\n\n![](b.jpg)\n\n第二天。')).toBe('collage')
+    expect(s('# 海边\n\n![](a.jpg)\n\n' + '写了很长的一段话。'.repeat(60) + '\n\n![](b.jpg)')).not.toBe('collage')
+  })
   it('stays quiet when nothing stands out', () => {
     expect(s('')).toBeNull()
     expect(s('# 清单\n\n- 牛奶\n- 鸡蛋\n- 面包')).toBeNull()

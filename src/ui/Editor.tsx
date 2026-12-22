@@ -237,6 +237,13 @@ export function Editor() {
       if (id) html.push(`<p><img data-lc="${id}" contenteditable="false"></p>`)
     }
     if (!html.length) return
+    const root = ref.current!
+    if (!selectionIn(root)) {
+      // no caret yet: photographs go after what is written, not above the title
+      root.focus()
+      getSelection()!.selectAllChildren(root)
+      getSelection()!.collapseToEnd()
+    }
     run(() => cmd('insertHTML', html.join('')))
     void hydrate(ref.current!)
   }
@@ -248,7 +255,7 @@ export function Editor() {
       const id = d && styleFor(d.content, d.settings.styleId)
       const p = id && presetById(id)
       if (!p) return
-      const why = t(({ steps: 'whySteps', rail: 'whyRail', vertical: 'whyVertical', quote: 'whyQuote', book: 'whyBook', talk: 'whyTalk', list: 'whyList' } as const)[id])
+      const why = t(({ steps: 'whySteps', rail: 'whyRail', vertical: 'whyVertical', quote: 'whyQuote', book: 'whyBook', talk: 'whyTalk', list: 'whyList', collage: 'whyCollage' } as const)[id])
       toast(t('tryStyle', { why, name: p[useLang.getState().lang] }), { label: t('useIt'), run: () => pickStyle(p.id, p.spec) })
     }, 200)
 

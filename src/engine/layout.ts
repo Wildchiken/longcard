@@ -3,8 +3,9 @@ import { flow } from './page/flow'
 import { makeKit, textOf, type LayoutInput } from './page/kit'
 import { paginate } from './page/paginate'
 import { isSpeaker, quoteScale } from './page/quotecard'
+import { opening, titleFirst } from './page/collage'
 import { turns } from './page/talk'
-import type { Page } from './types'
+import { PAGE_WIDTH, type Page } from './types'
 import { layoutVertical, suitsVertical } from './vertical'
 
 export { stripSectionNumber } from './page/kit'
@@ -19,6 +20,7 @@ export type { LayoutInput } from './page/kit'
 export function layout(input: LayoutInput): Page[] {
   const { theme: T, settings, blocks } = input
   if (T.vertical && suitsVertical(blocks)) return layoutVertical(input)
+  if (T.collage) input = { ...input, blocks: titleFirst(blocks) }
   if (T.talk) input = { ...input, blocks: turns(blocks) }
   const at = (k: number, trim = 0) => compose({ ...input, settings: { ...settings, fontScale: settings.fontScale * k } }, trim)
 
@@ -35,6 +37,13 @@ export function layout(input: LayoutInput): Page[] {
   }
 
   const first = at(1)
+  if (T.collage && first.loose && first.fill < 0.62)
+    for (const zoom of [0.94, 0.88, 0.82, 0.76]) {
+      input = { ...input, zoom }
+      const next = at(1)
+      if (next.pages.length < first.pages.length) return next.pages
+    }
+  input = { ...input, zoom: 1 }
   // a last card with a line or two on it: a touch smaller often saves it
   if (first.loose && first.fill < 0.24)
     for (const k of T.talk ? [0.97, 0.94, 0.91, 0.88] : [0.98, 0.96, 0.94]) {
@@ -42,7 +51,7 @@ export function layout(input: LayoutInput): Page[] {
       if (next.pages.length < first.pages.length) return next.pages
     }
   // turns and items can move over instead: end every card a little earlier
-  if ((T.talk || T.form) && first.loose && first.fill < 0.3) {
+  if ((T.talk || T.form || T.collage) && first.loose && first.fill < 0.3) {
     let best = first
     for (let trim = 0.05; trim <= 0.4; trim += 0.05) {
       const next = at(1, trim)
@@ -65,7 +74,9 @@ function compose(input: LayoutInput, trim: number) {
     const next = blocks[1]
     let used = 1
     let sub = null
-    if (T.cover.kind !== 'titlepage' && next?.type === 'paragraph' && !next.say && textOf(next.runs).length <= 120) {
+    // the photograph on the cover speaks for itself
+    const shot = T.collage ? opening(blocks) : null
+    if (!shot && T.cover.kind !== 'titlepage' && next?.type === 'paragraph' && !next.say && textOf(next.runs).length <= 120) {
       sub = next.runs
       used = 2
       // "——外婆" goes with the words it signs
@@ -75,7 +86,13 @@ function compose(input: LayoutInput, trim: number) {
         used = 3
       }
     }
-    blocks = blocks.slice(used)
+    blocks = blocks.slice(used).filter((b) => !(shot?.intro && b === shot.photo))
+    // a few opening words go on the cover, not on a card of their own
+    const words = blocks[0]
+    if (shot && words?.type === 'paragraph' && !words.quote && textOf(words.runs).length <= (kit.pageH > PAGE_WIDTH * 1.2 ? 45 : 16)) {
+      sub = words.runs
+      blocks = blocks.slice(1)
+    }
     cover = coverPage(kit, title.runs, sub)
   }
   const set = paginate(kit, flow(kit, blocks), !!cover, trim * (kit.pageH - kit.pad.top - kit.pad.bottom))

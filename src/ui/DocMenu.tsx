@@ -20,7 +20,7 @@ function DocThumb({ doc }: { doc: Doc }) {
   }, [])
   return (
     <div className="doc-thumb" ref={ref}>
-      <Thumb id={doc.settings.styleId} spec={doc.settings.style} content={snippet(doc.content)} go={seen && !!doc.content.trim()} />
+      <Thumb id={doc.settings.styleId} spec={doc.settings.style} content={snippet(doc.content, doc.settings.style.detail.layout === 'collage' ? 3 : 0)} go={seen && !!doc.content.trim()} />
     </div>
   )
 }

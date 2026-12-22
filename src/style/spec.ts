@@ -20,8 +20,8 @@ export const FONT_CHOICES: { key: FontKey; zh: string; en: string; family: strin
 export const DETAIL_OPTIONS = {
   /** the kind of page: an article, a poster on top, a quote between
    *  brackets, text beside a rail, sections as numbered bands, vertical columns,
-   *  speech bubbles, or a checklist */
-  layout: ['article', 'cover', 'quote', 'rail', 'steps', 'vertical', 'talk', 'list'],
+   *  speech bubbles, a checklist, or photographs on a board */
+  layout: ['article', 'cover', 'quote', 'rail', 'steps', 'vertical', 'talk', 'list', 'collage'],
   titleAlign: ['left', 'center'],
   titleDeco: ['none', 'rule', 'underline', 'bar', 'box', 'tape', 'stamp', 'ornament', 'hero', 'sunk'],
   masthead: ['none', 'line', 'band', 'running'],

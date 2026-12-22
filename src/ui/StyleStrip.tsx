@@ -15,16 +15,19 @@ import { PHONE, useMedia } from './hooks'
 import { Icon } from './icons'
 import { PageCanvas } from './Preview'
 
-/** The opening of the user's own text, so every style shows their words. */
-export function snippet(content: string) {
+/** The opening of the user's own text, so every style shows their words.
+ *  Photographs only where the style is about them. */
+export function snippet(content: string, photos = 0) {
   let out = ''
   for (const l of content.split('\n')) {
     if (out.length > 200) break
-    if (/^!\[/.test(l.trim())) continue
+    if (/^!\[/.test(l.trim()) && photos-- <= 0) continue
     out += l + '\n'
   }
   return out.trim() ? out : ''
 }
+
+const openings = (content: string) => ({ words: snippet(content), photos: snippet(content, 3) })
 
 export function Thumb({ id, spec, content, go }: { id: string; spec: StyleSpec; content: string; go: boolean }) {
   const [comp, setComp] = useState<Composition | null>(null)
@@ -88,14 +91,17 @@ export function StyleStrip({ go }: { go: boolean }) {
   const lang = useLang((s) => s.lang)
   const doc = useDocs((s) => s.doc)!
   const templates = useStyles((s) => s.templates)
-  const [content, setContent] = useState(() => snippet(doc.content))
+  const [content, setContent] = useState(() => openings(doc.content))
   const current = doc.settings.styleId
   const [hint, setHint] = useState<Suggestion | null>(null)
 
   // follow the text, slowly: thumbnails only need its opening
   useEffect(() => {
     const t = setTimeout(() => {
-      setContent(snippet(doc.content))
+      setContent((was) => {
+        const now = openings(doc.content)
+        return now.words === was.words && now.photos === was.photos ? was : now
+      })
       setHint(styleFor(doc.content, current))
     }, 800)
     return () => clearTimeout(t)
@@ -134,7 +140,7 @@ export function StyleStrip({ go }: { go: boolean }) {
     <div className="strip-row" ref={row} role="listbox" aria-label="style">
       {items.map((x) => (
         <button key={x.id} className="style-card" role="option" aria-selected={current === x.id} onClick={() => pickStyle(x.id, x.spec)}>
-          <Thumb id={x.id} spec={current === x.id ? doc.settings.style : x.spec} content={content || snippet(sampleFor(lang))} go={go} />
+          <Thumb id={x.id} spec={current === x.id ? doc.settings.style : x.spec} content={(x.spec.detail.layout === 'collage' ? content.photos : content.words) || snippet(sampleFor(lang))} go={go} />
           <span>{x.name}</span>
           {hint === x.id && x.id !== current && <em className="fits">{t('fits')}</em>}
         </button>
