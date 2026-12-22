@@ -68,6 +68,16 @@ describe('vertical layout', () => {
     expect(as('，')).toBe('corner')
   })
 
+  it('gives every emoji, flag and keycap a cell of its own, standing up', () => {
+    const g = glyphs(run('海🌊🌿🇨🇳🇯🇵👨‍👩‍👧1️⃣，海', { mode: 'cards', showDate: false })[0])
+    const own = g.slice(1, 7)
+    expect(own.map((o) => o.text)).toEqual(['🌊', '🌿', '🇨🇳', '🇯🇵', '👨‍👩‍👧', '1️⃣'])
+    own.forEach((o, i) => {
+      expect(o.as).toBe('up')
+      expect(o.y - g[i].y).toBeCloseTo(g[0].size)
+    })
+  })
+
   it('sets a mostly English text horizontally', () => {
     expect(run('# Hello\n\nA short story about the noodle shop downstairs.').flatMap(glyphs)).toEqual([])
   })
