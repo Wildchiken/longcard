@@ -16,7 +16,6 @@
   --paper-shadow: 0 1px 1px rgba(40, 30, 10, 0.08), 0 10px 26px -6px rgba(40, 30, 10, 0.22);
   --radius: 14px;
   --ui: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
-  --writing: 'LXGW WenKai', 'PingFang SC', serif;
   --mark: 'Fraunces', Georgia, serif;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
@@ -302,6 +301,7 @@ button {
 
 /* The writing surface: formatted text, no marks. */
 .rich {
+  position: relative;
   max-width: 680px;
   margin: 0 auto;
   min-height: 100%;
@@ -316,6 +316,10 @@ button {
 .rich.empty::before {
   content: attr(data-placeholder);
   position: absolute;
+  left: 0;
+  right: 0;
+  padding-left: inherit;
+  padding-right: inherit;
   color: var(--muted);
   opacity: 0.8;
   pointer-events: none;
@@ -1068,13 +1072,18 @@ button {
   gap: 12px;
   align-items: center;
   animation: slide-up 0.2s ease-out;
+  width: max-content;
   max-width: calc(100vw - 32px);
 }
 
-/* clear of the save button */
-@media (min-width: 601px) {
+/* clear of the save button; on a phone all of the foot is buttons, so under the header */
+.toast {
+  bottom: calc(88px + var(--safe-b));
+}
+@media (max-width: 600px) {
   .toast {
-    bottom: calc(88px + var(--safe-b));
+    top: calc(60px + var(--safe-t));
+    bottom: auto;
   }
 }
 
@@ -1084,6 +1093,7 @@ button {
   color: var(--accent);
   font-weight: 700;
   padding: 0;
+  flex: none;
 }
 
 /* ── narrow screens ────────────────────────────────── */
