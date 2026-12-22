@@ -179,6 +179,8 @@ export function findMarks(lines: Line[], inside: boolean) {
       above > 0 &&
       above * 2 >= run.length - 1 &&
       (listed ? fit === run.length && !run.some((l, k) => /[。；;，,.]$/.test(l.text.slice(0, cuts[k]))) : fit * 3 >= run.length * 2) &&
+      // 一、带身份证； 二、带外套；: one sentence, in parts
+      !run.some((l) => /[；;]$/.test(l.text)) &&
       (!bullet || SOLID.test(kind)) &&
       // 十一、去北京 十二、去上海: a holiday and a month
       (kind !== '一、' || n <= 10)

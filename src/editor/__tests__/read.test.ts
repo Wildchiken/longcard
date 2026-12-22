@@ -118,6 +118,9 @@ const READ: Record<string, [string, string]> = {
   ],
   'verses are no such parts': ['雨停了\n我还在等你的消息\n\n天亮了\n街上没有人\n\n风起了\n你也没有来', '雨停了\n我还在等你的消息\n\n天亮了\n街上没有人\n\n风起了\n你也没有来'],
   'a week': ['一周健身计划\n周一 胸\n周二 背\n周三 休息', '# 一周健身计划\n\n周一 胸\n周二 背\n周三 休息'],
+  'commands': ['Git 常用命令\ngit status 查看状态\ngit add . 添加改动\ngit push 推送', '# Git 常用命令\n\ngit status 查看状态\ngit add . 添加改动\ngit push 推送'],
+  'a song with its writer': ["Lantern Street\nWords and music: May Lin\n\nThere's a light on Lantern Street\nWhere we used to meet", "# Lantern Street\n\nWords and music: May Lin\n\nThere's a light on Lantern Street\nWhere we used to meet"],
+  'one sentence in three languages': ['中文：请勿触摸展品。\nEnglish: Please do not touch.\n日本語：展示品に触れないでください。', '中文：请勿触摸展品。\n\nEnglish: Please do not touch.\n\n日本語：展示品に触れないでください。'],
   'a poem with long lines': [
     '如梦令\n李清照（宋）\n昨夜雨疏风骤，浓睡不消残酒。\n试问卷帘人，却道海棠依旧。',
     '# 如梦令\n\n李清照（宋）\n\n昨夜雨疏风骤，浓睡不消残酒。\n试问卷帘人，却道海棠依旧。',

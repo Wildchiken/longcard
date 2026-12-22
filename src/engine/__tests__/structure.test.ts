@@ -36,6 +36,10 @@ describe('autoHeadings', () => {
     expect(shape('一、时间：周五9:00\n\n二、报名：https://example.com 填表，截止周四。')).toEqual(['h2:一、时间：周五9:00', 'h2:二、报名：', 'p:https:'])
   })
 
+  it('does not take the parts of a sentence for headings', () => {
+    expect(shape('一、请携带身份证；\n\n二、集合时间：早上七点；\n\n三、山上冷，请带外套。')).toEqual(['p:一、请携带身', 'p:二、集合时间', 'p:三、山上冷，'])
+  })
+
   it('leaves the clauses of a law whole', () => {
     expect(shape('第一章 总则\n\n第一条 为了保护劳动者的合法权益，制定本法。\n\n第二条 甲方应当按时付款。乙方应当开具发票。')).toEqual(['p:第一章 总则', 'p:第一条 为了', 'p:第二条 甲方'])
     // but its name is a heading

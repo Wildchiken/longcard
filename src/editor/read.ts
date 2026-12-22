@@ -289,9 +289,10 @@ function hasTitle(lines: Line[]): boolean {
   // facts, a letter, a paragraph
   const [own, a, b, c] = [first, ...group].map((l) => (SAYS.test(l.text) ? 2 : 0) | rowOf(l.text))
   if (a & b & ~own || (a && b && c && !own)) return true
-  // 周一 腿, 周二 背
-  const lead = (l?: Line) => shapeOf(/^[^\s：:、，,]*/.exec(l?.text ?? '')![0])
-  if (/0/.test(lead(next)) && lead(next) === lead(group[1]) && lead(next) !== lead(first)) return true
+  // 周一 腿, 周二 背; or three times git
+  const word = (l?: Line) => shapeOf(/^[^\s：:、，,]*/.exec(l?.text ?? '')![0])
+  const many = /0/.test(word(next)) ? 2 : 3
+  if (group.length >= many && word(next) !== word(first) && group.slice(0, many).every((l) => word(l) === word(next))) return true
   if (/[：:]$/.test(next.text) && (!SAYS.test(next.text) || /^(?:亲爱|尊敬|敬爱|各位|dear )/i.test(next.text))) return true
   if (said(next) && ems(next.text) >= Math.max(20, ems(first.text) * 1.5)) return true
   // verse, with or without its poet
@@ -311,7 +312,7 @@ function hasTitle(lines: Line[]): boolean {
 }
 
 const AGE = '(?:先秦|两?汉|魏晋|南北朝|隋|唐|五代|宋|元|明|清|近代|现代|当代)代?'
-const BYLINE = new RegExp(`^(?:作者|文|撰文|来源|by)(?:[\\s：:/｜|]|$)|^[[【（(〔]?${AGE}[\\]】）)〕·・\\s]|[[【（(〔]${AGE}[\\]】）)〕]$|^(?:19|20)\\d\\d[-./年]\\s?\\d{1,2}[-./月]`, 'i')
+const BYLINE = new RegExp(`^(?:作者|文|撰文|来源|译|[作填]?词曲?|作?曲|演唱|原唱|by|words|music|lyrics|written|translated)(?:[\\s：:/｜|]|$)|^[[【（(〔]?${AGE}[\\]】）)〕·・\\s]|[[【（(〔]${AGE}[\\]】）)〕]$|^(?:19|20)\\d\\d[-./年]\\s?\\d{1,2}[-./月]`, 'i')
 const byline = (s: string) => (ems(s) <= 4 && !/[\d，。！？]/.test(s)) || BYLINE.test(s)
 
 // ── building ───────────────────────────────────────────────────
@@ -352,7 +353,7 @@ function build(lines: Line[], split: boolean): HTMLElement {
     const many = ends.filter(Boolean).length
     const apart = pars && !group.some((l) => l.verse) && many > 0 && many * 2 >= group.filter((l) => !rowOf(l.text)).length && !group.some((l) => /[，、,]$/.test(l.text))
     // a text and its translation, line by line
-    const twins = group.length > 1 && group.every((l, i) => !i || isLatin(l.text) !== isLatin(group[i - 1].text))
+    const twins = group.length > 1 && !group.every((l) => SAYS.test(l.text)) && group.every((l, i) => !i || isLatin(l.text) !== isLatin(group[i - 1].text))
     const verse = group.every((l) => ems(l.text) <= 20)
     group.forEach((l, i) => {
       const before = group[i - 1]?.text ?? ''
