@@ -9,15 +9,16 @@ import { useExport, type Export } from '../useExport'
 
 interface Work {
   comp: Composition
-  opts: { format: ExportFormat; scale: number; title: string; signal: AbortSignal }
+  opts: { format: ExportFormat; plan: { scale: number }; title: string; signal: AbortSignal }
   progress: (p: number) => void
   done: (r: { files: File[]; scale: number; fallback: boolean }) => void
   fail: (e: Error) => void
 }
 const work: Work[] = []
-let plan = { files: 1, scale: 2 }
+let plan = { files: 1, scale: 3 }
 vi.mock('../../engine/export', () => ({
-  planExport: () => plan,
+  // no smaller than asked for, unless a test says so
+  planExport: (_: Composition, __: ExportFormat, scale: number) => ({ files: plan.files, scale: Math.min(plan.scale, scale) }),
   exportComposition: (comp: Composition, opts: Work['opts'], progress: Work['progress']) =>
     new Promise((done, fail) => work.push({ comp, opts, progress, done, fail })),
 }))
@@ -41,7 +42,7 @@ beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   vi.useFakeTimers()
   work.length = 0
-  plan = { files: 1, scale: 2 }
+  plan = { files: 1, scale: 3 }
   root = createRoot(document.createElement('div'))
   setDoc('面馆')
 })
@@ -73,6 +74,8 @@ describe('useExport', () => {
     expect(work).toHaveLength(0)
     expect(now).toMatchObject({ state: 'working', parts: 3, notes: [{ kind: 'parts', n: 3 }, { kind: 'scale', scale: 1.125 }] })
     await wait(400)
+    // what is made is what was told
+    expect(last().opts.plan).toEqual(plan)
     await act(async () => last().done({ files: [file('a')], scale: 1.125, fallback: true }))
     expect(now.notes.map((n) => n.kind)).toEqual(['parts', 'scale', 'fonts'])
   })
@@ -130,7 +133,7 @@ describe('useExport', () => {
     vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone) Mobile/15E148 MicroMessenger/8.0.60' })
     await show({ comp: compOf('面馆'), format: 'pdf', scale: 3 })
     await wait(400)
-    expect(last().opts).toMatchObject({ format: 'jpeg', scale: 2 })
+    expect(last().opts).toMatchObject({ format: 'jpeg', plan: { scale: 2 } })
     vi.useRealTimers()
     await act(async () => {
       last().done({ files: [file('a'), file('b')], scale: 2, fallback: false })

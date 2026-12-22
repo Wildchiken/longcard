@@ -188,7 +188,8 @@ export function ExportPanel({ comp, title, onClose }: { comp: Composition; title
           ))}
         </div>
         <p className="hint">
-          {t('sizeHint', { w, h })}
+          {/* the parts of a page that was cut are not all of one height */}
+          {t(notes.some((n) => n.kind === 'parts') ? 'widthHint' : 'sizeHint', { w, h })}
           {comp.pages.length > 1 ? ` · ${t('pages', { n: comp.pages.length })}` : ''}
         </p>
         {/* only photographs make a PNG larger than a JPEG; warn from the pixel count until the real size is known */}

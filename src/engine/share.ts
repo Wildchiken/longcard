@@ -15,6 +15,8 @@ export function canWriteWebp() {
 /** Inside WeChat, QQ, Weibo and other apps a page can neither share nor download
  *  a file. There a picture is saved by pressing and holding it. */
 export function mustHold(ua = navigator.userAgent, canShare = 'share' in navigator) {
+  // on a computer there is nothing to press and hold, and WeChat saves files there
+  if (/Windows|Macintosh|X11/.test(ua)) return false
   if (/MicroMessenger|\bQQ\/|Weibo/i.test(ua)) return true
   // Few apps say who they are. But every browser of an iPhone can share, and
   // Android marks a page that is shown by an app with "wv".

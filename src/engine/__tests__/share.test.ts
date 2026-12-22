@@ -22,6 +22,12 @@ describe('browsers that can only save a picture by holding it', () => {
     expect(mustHold(`${ANDROID} Build/UKQ1; wv) AppleWebKit/537.36 Version/4.0 Chrome/126.0.0.0 Mobile Safari/537.36`, false)).toBe(true)
   })
 
+  it('are not the same apps on a computer', () => {
+    const chrome = 'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36'
+    expect(mustHold(`Mozilla/5.0 (Windows NT 10.0; Win64; x64) ${chrome} MicroMessenger/7.0.20.1781(0x6700143B) NetType/WIFI MiniProgramEnv/Windows WindowsWechat/WMPF`, false)).toBe(false)
+    expect(mustHold(`Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ${chrome} MicroMessenger/6.8.0(0x16080000) MacWechat/3.8.9`, false)).toBe(false)
+  })
+
   it('are not the browsers of a phone or a computer', () => {
     expect(mustHold(`${IOS} Version/18.5 Mobile/15E148 Safari/604.1`, true)).toBe(false)
     expect(mustHold(`${ANDROID}) AppleWebKit/537.36 Chrome/130.0.0.0 Mobile Safari/537.36`, true)).toBe(false)
