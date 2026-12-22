@@ -42,6 +42,10 @@ describe('tidyText', () => {
     expect(tidyText('我喜欢 《围城》 和 《活着》')).toBe('我喜欢《围城》和《活着》')
     expect(tidyText('用 iPhone 《指南》')).toBe('用 iPhone 《指南》')
   })
+  it('keeps the blank between brackets', () => {
+    expect(tidyText('正确的是（ ）')).toBe('正确的是（ ）')
+    expect(tidyText('（注 ）')).toBe('（注）')
+  })
 })
 
 describe('tidyBlocks', () => {

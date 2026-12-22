@@ -37,8 +37,29 @@ describe('pasting formatted text', () => {
     expect(md(li('·', '苹果') + li('·', '梨') + '<p>完</p>' + li('1.', '先') + li('2.', '后'))).toBe('- 苹果\n- 梨\n\n完\n\n1. 先\n2. 后')
   })
 
-  it('writes one line per table row', () => {
-    expect(md('<table><tr><th>名</th><th>价</th></tr><tr><td>面</td><td>12</td></tr></table>')).toBe('名　价\n\n面　12')
+  it('keeps a table', () => {
+    expect(md('<table><tr><th>名</th><th>价</th></tr><tr><td>面</td><td>12</td></tr></table>')).toBe('| 名 | 价 |\n| --- | --- |\n| 面 | 12 |')
+  })
+
+  it('takes the code of a code block, not what the page writes beside it', () => {
+    expect(md('<p>先装：</p><pre><div>bash<button>复制</button></div><code>npm i\nnpm run dev\n</code></pre>')).toBe('先装：\n\n```\nnpm i\nnpm run dev\n```')
+    expect(md('<ol><li>安装<pre><code>npm i\n  -D</code></pre></li><li>打开</li></ol>')).toBe('1. 安装\n   ```\n   npm i\n     -D\n   ```\n2. 打开')
+  })
+
+  it('reads the source of a page that is one text file', () => {
+    expect(pastedHtml('<pre style="white-space: pre-wrap">周末清单\n一、买菜</pre>', '周末清单\n一、买菜')).toBeNull()
+  })
+
+  it('ends a line where the page does', () => {
+    expect(md('<dl><dt>光圈</dt><dd>控制进光。</dd></dl><p class="MsoTitle"><b>周报</b></p><p>完成<b>三</b>件。</p>')).toBe('光圈\n\n控制进光。\n\n# 周报\n\n完成**三**件。')
+  })
+
+  it('finds a list that Google Docs puts beside its item', () => {
+    expect(md('<ul><li>一</li><ul><li>甲</li></ul><li>二</li></ul>')).toBe('- 一\n   - 甲\n- 二')
+  })
+
+  it('evens out the levels of headings', () => {
+    expect(md('<h3>一</h3><p>文。</p><h4>甲</h4><p>文。</p><h3>二</h3><p>文。</p>')).toBe('## 一\n\n文。\n\n### 甲\n\n文。\n\n## 二\n\n文。')
   })
 
   it('joins source line breaks and drops indents', () => {

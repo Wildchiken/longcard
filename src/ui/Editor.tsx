@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { domToMd, mdToHtml, pastedHtml, pastedText } from '../editor/md'
+import { domToMd, isMarkdown, mdToHtml, pastedHtml, pastedText } from '../editor/md'
 import { autoTitle } from '../engine/render'
 import { IMAGE_SIZES } from '../engine/imageref'
 import { useLang, useT } from '../i18n'
@@ -311,7 +311,7 @@ export function Editor() {
     const files = Array.from(data.files)
     const text = data.getData('text/plain')
     const from = data.getData('text/html')
-    const rich = from ? pastedHtml(from, text) : null
+    const rich = from ? pastedHtml(from, text, fresh) : null
     if (rich) {
       let html = rich.html
       let lost = rich.lost
@@ -333,10 +333,11 @@ export function Editor() {
     }
     // Word and Excel add a picture of the text: take it only when there is no text
     if (files.some((f) => f.type.startsWith('image/')) && (!text.trim() || /^\s*https?:\S+\s*$/.test(text))) return addImages(files)
-    if (!text) return
-    const md = pastedText(text)
-    // one line stays inline; anything longer comes in as paragraphs
-    run(() => (md.includes('\n') ? cmd('insertHTML', mdToHtml(md)) : cmd('insertText', md)))
+    // one line goes into the line where the caret is; anything longer comes in as it was meant
+    const line = text.replace(/^(?:\s*[\r\n])+|[\r\n]\s*$/g, '')
+    if (!line.trim()) return
+    if (!/[\r\n]/.test(line) && !isMarkdown(line)) run(() => cmd('insertText', line))
+    else run(() => cmd('insertHTML', mdToHtml(pastedText(text, fresh))))
     if (fresh) offerStyle()
   }
 
@@ -536,7 +537,7 @@ export function Editor() {
               const el = ref.current!
               const r = selectionIn(el)
               const block = r && r.collapsed ? blockOf(r.startContainer, el) : null
-              if (!r || !block || block.tagName === 'LI') return
+              if (!r || !block || !/^(?:P|DIV)$/.test(block.tagName)) return
               const head = document.createRange()
               head.setStart(block, 0)
               head.setEnd(r.startContainer, r.startOffset)
@@ -548,7 +549,7 @@ export function Editor() {
                     ? () => cmd('formatBlock', 'blockquote')
                     : typed === '-' || typed === '*'
                       ? () => cmd('insertUnorderedList')
-                      : /^\d+[.．]$/.test(typed)
+                      : /^\d{1,2}[.．]$/.test(typed)
                         ? () => cmd('insertOrderedList')
                         : null
               if (!action) return

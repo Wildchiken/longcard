@@ -28,7 +28,8 @@ const marks = re(`${AFTER}[,:;?!]+(?![()/-]|[DPpo](?![a-z]))|(?<![^\\s${HAN}${WI
 const dots = re(`(?:${AFTER}|(?<=[！？]))(?:\\.{3,}|。{3,})`)
 const GAP = '[ \\t\\u00a0]+'
 const spaces = re(
-  `(?<=[${WIDE}])${GAP}(?=\\S)|${GAP}(?=[${WIDE}])|(?<=[${HAN}])${GAP}(?=[${OPEN}“‘])|` +
+  // （ ） is a blank to fill in
+  `(?<=[${WIDE}])${GAP}(?=\\S)|(?<![${OPEN}\\s])${GAP}(?=[${WIDE}])|(?<=[${HAN}])${GAP}(?=[${OPEN}“‘])|` +
     // “less.” The team — all of it: only where Chinese is on the other side
     `(?<=[”’…—])${GAP}${BEFORE}|(?<=[${HAN}])${GAP}(?=[”’…—])`,
 )

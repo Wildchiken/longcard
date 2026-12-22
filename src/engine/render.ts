@@ -64,11 +64,12 @@ export async function complete(c: Composition, rank: Rank, patience = c.patience
 type Kind = DocSettings['style']['detail']['layout']
 
 /**
- * Text without any marks: a short first line followed by a blank one is the
- * title. Not on a quote card, where it is the first half of the quote.
+ * Text without any marks: a short first line followed by a blank one, or by a
+ * list, is the title. Not on a quote card, where it is the first half of the
+ * quote.
  */
 export function autoTitle(src: string, kind?: Kind) {
-  const m = kind === 'quote' ? null : /^\s*([^\s#>|`<+-][^\n]*)\n\s*\n([\s\S]*)$/.exec(src)
+  const m = kind === 'quote' ? null : /^\s*([^\s#>|`<+-][^\n]*)\n(?:\s*\n|(?=[-*+] |1[.)] |#{1,6} |```))([\s\S]*)$/.exec(src)
   if (!m || /^(?:\* |!\[|\d+[.)] )/.test(m[1])) return src
   const line = m[1].trim().replace(/^\*\*([^*]+)\*\*$/, '$1').replace(/\\([!-/:-@[-`{-~])/g, '$1')
   return isTitle(line, m[2]) ? src.replace(m[1], () => '# ' + m[1].trim()) : src

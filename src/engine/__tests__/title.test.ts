@@ -21,6 +21,11 @@ describe('the first line as the title', () => {
     expect(titled('外婆的腌菜坛子', '开一次，酸一次，急什么。')).toBe(true)
   })
 
+  it('sees one right above a list', () => {
+    expect(autoTitle('周末要带的\n- 伞\n- 水')).toBe('# 周末要带的\n- 伞\n- 水')
+    expect(autoTitle('先说三点：\n1. 甲\n2. 乙')).toBe('先说三点：\n1. 甲\n2. 乙')
+  })
+
   it('does not take one of several for the title of all', () => {
     expect(titled('第一章 出发', `${LONG}\n\n第二章 到达\n\n${LONG}`)).toBe(false)
     expect(titled('老板：早', `客人：早，一碗面\n\n老板：${LONG}`)).toBe(false)
@@ -52,6 +57,11 @@ describe('suggestions for plain text', () => {
     expect(s('# 我的一天\n\n7:30 起床\n8:00 出门\n9:00 到公司\n12:30 吃饭\n23:00 关灯')).toBeNull()
     expect(s('# 大纲\n\n第一讲 相机\n\n1.1 光圈\n1.2 快门\n\n第二讲 构图\n\n2.1 三分法\n2.2 引导线')).not.toBe('vertical')
     expect(s('# 静夜思\n\n李白\n\n床前明月光，\n疑是地上霜。\n举头望明月，\n低头思故乡。')).toBe('vertical')
+  })
+  it('does not take facts for people, nor things for verse', () => {
+    expect(s('# 杭州门店\n\n西湖店：文三路，早上十点\n滨江店：江南大道，早上九点\n余杭店：文一西路，早上九点')).not.toBe('talk')
+    expect(s('小林：到了吗\n\n老周：刚出地铁\n\n小林：我在门口')).toBe('talk')
+    expect(s('今天的早餐\n🥛牛奶一杯\n🍞吐司两片\n🍓草莓五颗\n元气满满')).toBeNull()
   })
   it('sees the sections of an answer that begins at ###', () => {
     expect(s('### 光照\n\n- 早上晒太阳\n\n### 温差\n\n- 多穿一件\n\n### 吃饭\n\n- 七分饱')).toBe('rail')

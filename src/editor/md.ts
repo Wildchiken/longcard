@@ -1,5 +1,7 @@
 import { formatImageRef, parseImageRef } from '../engine/imageref'
-import { markdown } from '../engine/markdown'
+import { markdown, source } from '../engine/markdown'
+import { levels } from '../engine/parse'
+import { linesOf, plainLines, understand } from './read'
 
 // The editor shows formatted text, the document is stored as Markdown.
 // mdToHtml builds the editor's DOM from a document; domToMd reads it back.
@@ -10,34 +12,39 @@ const PAGEBREAK_RE = /^[ \t]*\+\+\+[ \t]*$/gm
 const KEEP = new Set([
   'P', 'H1', 'H2', 'H3', 'BLOCKQUOTE', 'UL', 'OL', 'LI', 'HR', 'PRE', 'CODE',
   'STRONG', 'B', 'EM', 'I', 'DEL', 'S', 'MARK', 'A', 'BR', 'IMG', 'INPUT',
+  'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD',
 ])
 
 /** Turn pasted or stored Markdown into clean editor HTML. */
-export function mdToHtml(md: string, imageUrl: (id: string) => string = () => ''): string {
-  const src = md.replace(/\r\n?/g, '\n').replace(PAGEBREAK_RE, '\n<hr data-break="1">\n')
+export const mdToHtml = (md: string, imageUrl: (id: string) => string = () => '') => mdToDom(md, imageUrl).innerHTML
+
+function mdToDom(md: string, imageUrl: (id: string) => string = () => ''): HTMLElement {
+  const src = source(md).replace(PAGEBREAK_RE, '\n<hr data-break="1">\n')
   const html = markdown.parse(src, { async: false }) as string
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html')
+  threeLevels(doc.body)
   clean(doc.body, imageUrl)
   // the newlines marked puts between blocks would become empty paragraphs
-  for (const box of [doc.body, ...Array.from(doc.body.querySelectorAll('blockquote,ul,ol,li'))]) {
+  for (const box of [doc.body, ...Array.from(doc.body.querySelectorAll('blockquote,ul,ol,li,table,thead,tbody,tr'))]) {
     for (const n of Array.from(box.childNodes)) if (n.nodeType === Node.TEXT_NODE && !n.textContent!.trim()) n.remove()
   }
-  return doc.body.innerHTML
+  // a cell with nothing in it has no place for the caret
+  for (const c of Array.from(doc.body.querySelectorAll('th,td'))) if (!c.childNodes.length) c.append(doc.createElement('br'))
+  return doc.body
+}
+
+/** Six levels of headings become the three that are drawn. */
+function threeLevels(root: Element) {
+  const depth = (h: Element) => Number(h.tagName[1])
+  const heads = Array.from(root.querySelectorAll('h1,h2,h3,h4,h5,h6'))
+  const levelOf = levels(heads.filter((h) => !h.closest('blockquote')).map(depth))
+  for (const h of heads) if (levelOf(depth(h)) !== depth(h)) rename(h, 'H' + levelOf(depth(h)))
 }
 
 function clean(el: Element, imageUrl: (id: string) => string) {
   for (const child of Array.from(el.children)) {
     clean(child, imageUrl)
-    let tag = child.tagName
-    if (/^H[4-6]$/.test(tag)) tag = 'H3'
-    if (tag === 'TABLE') {
-      // tables become one paragraph per row, as in the picture
-      const rows = Array.from(child.querySelectorAll('tr')).map((tr) =>
-        Array.from(tr.children).map((c) => c.textContent?.trim() ?? '').join('　'),
-      )
-      child.replaceWith(...rows.map((r) => Object.assign(child.ownerDocument.createElement('p'), { textContent: r })))
-      continue
-    }
+    const tag = child.tagName
     if (tag === 'INPUT') {
       const li = child.closest('li')
       if (li) li.setAttribute('data-task', (child as HTMLInputElement).checked ? 'x' : ' ')
@@ -48,27 +55,27 @@ function clean(el: Element, imageUrl: (id: string) => string) {
       child.replaceWith(...Array.from(child.childNodes))
       continue
     }
-    const out = tag === child.tagName ? child : rename(child, tag)
-    for (const a of Array.from(out.attributes)) {
+    for (const a of Array.from(child.attributes)) {
       if (tag === 'A' && a.name === 'href' && !/^\s*javascript:/i.test(a.value)) continue
       if (tag === 'HR' && a.name === 'data-break') continue
       if (tag === 'LI' && a.name === 'data-task') continue
       if (tag === 'OL' && a.name === 'start') continue // a list a card break runs through
+      if (/^T[HD]$/.test(tag) && a.name === 'align') continue
       if (tag === 'IMG' && /^(alt|data-(lc|size|cap))$/.test(a.name)) continue
       if (tag === 'IMG' && a.name === 'src') {
         const ref = parseImageRef(a.value)
         if (ref) {
-          out.setAttribute('data-lc', ref.id)
-          if (ref.size) out.setAttribute('data-size', String(ref.size))
-          if (ref.caption) out.setAttribute('data-cap', ref.caption)
-          out.setAttribute('src', imageUrl(ref.id))
+          child.setAttribute('data-lc', ref.id)
+          if (ref.size) child.setAttribute('data-size', String(ref.size))
+          if (ref.caption) child.setAttribute('data-cap', ref.caption)
+          child.setAttribute('src', imageUrl(ref.id))
         }
         continue
       }
-      out.removeAttribute(a.name)
+      child.removeAttribute(a.name)
     }
-    if (tag === 'IMG') out.setAttribute('contenteditable', 'false')
-    if (tag === 'HR' && out.hasAttribute('data-break')) out.setAttribute('contenteditable', 'false')
+    if (tag === 'IMG') child.setAttribute('contenteditable', 'false')
+    if (tag === 'HR' && child.hasAttribute('data-break')) child.setAttribute('contenteditable', 'false')
   }
 }
 
@@ -82,17 +89,20 @@ function rename(el: Element, tag: string) {
 
 // ── DOM → Markdown ─────────────────────────────────────────────
 
-const BLOCKS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'UL', 'OL', 'HR', 'PRE', 'FIGURE', 'SECTION', 'ARTICLE'])
+const BLOCKS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'UL', 'OL', 'HR', 'PRE', 'TABLE', 'FIGURE', 'SECTION', 'ARTICLE'])
+const TABLE_PARTS = new Set(['TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD'])
 
 function escapeText(s: string) {
   return s
     .replace(/\u00a0/g, ' ')
-    .replace(/[\\*_`[\]<~]/g, '\\$&')
+    .replace(/[\\*_`[\]<~]|&(?=#?\w+;)/g, '\\$&')
     .replace(/==/g, '\\=\\=')
 }
 
-function escapeLineStart(line: string) {
-  return line.replace(/^(\s*)(#{1,6}\s|>|[-+](?=\s)|\d+(?=[.)]\s))/, (_, sp, m) => sp + '\\' + m)
+/** A line of text that begins like a list, a heading or a quote; or, under another, looks like the rule of a heading or a table. */
+function escapeLineStart(line: string, i: number) {
+  if (i && /^(?:-+|=+|[-:| ]*\|[-:| ]*)$/.test(line)) return '\\' + line
+  return line.replace(/^(\s*)(#{1,6}(?=\s|$)|>|[-+](?=\s|$))/, '$1\\$2').replace(/^(\s*\d{1,9})(?=[.)](?:\s|$))/, '$1\\')
 }
 
 /** Move spaces out of a span so `** x**` never happens. */
@@ -113,16 +123,37 @@ function isMark(el: HTMLElement) {
   return el.tagName === 'MARK' || (!!bg && bg !== 'transparent' && bg !== 'inherit' && !/rgba\(.*,\s*0\)/.test(bg))
 }
 
+/** An address as Markdown can hold it. */
+const address = (url: string) => url.trim().replace(/[\s()<>]/g, (c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'))
+
+/** More backticks around it than there are in it. */
+const ticks = (s: string, least: number) => '`'.repeat(Math.max(least, ...(s.match(/`+/g) ?? []).map((t) => t.length + 1)))
+function codeSpan(s: string) {
+  const pad = /^`|`$/.test(s) ? ' ' : ''
+  return s ? ticks(s, 1) + pad + s + pad + ticks(s, 1) : ''
+}
+
 function inline(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return escapeText((node as Text).data.replace(/\n/g, ' '))
   if (node.nodeType !== Node.ELEMENT_NODE) return ''
   const el = node as HTMLElement
   const tag = el.tagName
   if (tag === 'BR') return '\n'
-  if (tag === 'IMG') return el.dataset.lc ? `![](${formatImageRef({ id: el.dataset.lc, size: Number(el.dataset.size) || undefined, caption: el.dataset.cap })})` : ''
+  if (tag === 'IMG') {
+    const src = el.getAttribute('src') ?? ''
+    if (el.dataset.lc) return `![](${formatImageRef({ id: el.dataset.lc, size: Number(el.dataset.size) || undefined, caption: el.dataset.cap })})`
+    return /^(?:https?:|data:image)/.test(src) ? `![${escapeText(el.getAttribute('alt') ?? '')}](${address(src)})` : ''
+  }
+  if (tag === 'CODE') return codeSpan((el.textContent ?? '').replace(/\n/g, ' '))
   const inner = Array.from(el.childNodes).map(inline).join('')
-  if (tag === 'CODE') return '`' + (el.textContent ?? '') + '`'
-  if (tag === 'A') return el.getAttribute('href') ? `[${inner}](${el.getAttribute('href')})` : inner
+  if (tag === 'A') {
+    const url = el.getAttribute('href')
+    // an address that stands for itself is a link without any marks
+    if (url && url === el.textContent && /^https?:\/\/[!-~]+$/.test(url) && !/^[!-~]/.test(el.nextSibling?.textContent ?? '')) return url
+    return url ? `[${inner}](${address(url)})` : inner
+  }
+  // paragraphs in a cell or an item: each on its own line
+  if (BLOCKS.has(tag) || tag === 'LI') return `\n${inner}\n`
   let out = inner
   if (tag === 'DEL' || tag === 'S' || tag === 'STRIKE') out = wrap(out, '~~')
   if (isMark(el)) out = wrap(out, '==')
@@ -132,7 +163,7 @@ function inline(node: Node): string {
   return out
 }
 
-function inlineOf(nodes: Node[]) {
+function lineOf(nodes: Node[]) {
   // two bold spans side by side are one: "**a****b**" cannot be read back
   const text = nodes
     .map(inline)
@@ -140,33 +171,123 @@ function inlineOf(nodes: Node[]) {
     .replace(/(`[^`]*`|\\.)|\*{4}/g, (_, keep?: string) => keep ?? '')
   // a trailing <br> is how browsers keep an empty line open
   return text
-    .replace(/\n+$/, '')
+    .replace(/^\n+|\n+$/g, '')
     .split('\n')
-    .map((l) => escapeLineStart(l.replace(/\s+$/, '').replace(/^ +/, '')))
+    .map((l) => l.replace(/\s+$/, '').replace(/^ +/, ''))
+}
+const inlineOf = (nodes: Node[]) => lineOf(nodes).map(escapeLineStart).join('\n')
+
+/** What code says, without what a web page writes beside it ("bash", "copy"). */
+function codeOf(pre: Element): string {
+  const code = pre.querySelectorAll('code')
+  const text = (n: Node): string =>
+    n.nodeName === 'BR' ? '\n' : n.nodeType === Node.TEXT_NODE ? (n as Text).data : Array.from(n.childNodes).map(text).join('') + (/^(?:DIV|P|LI)$/.test(n.nodeName) && n.nextSibling ? '\n' : '')
+  return (code.length ? Array.from(code).map((c) => text(c).replace(/\n$/, '')) : [text(pre)]).join('\n').replace(/\n$/, '')
+}
+
+function fence(pre: Element) {
+  const code = codeOf(pre)
+  return `${ticks(code, 3)}\n${code}\n${ticks(code, 3)}`
+}
+
+/** The rows of a table. A cell that spans several leaves empty ones beside and under it. */
+function gridOf(table: Element): (Element | null)[][] {
+  const rows = Array.from(table.querySelectorAll('tr')).filter((r) => r.closest('table') === table)
+  const grid: (Element | null | undefined)[][] = rows.map(() => [])
+  rows.forEach((r, y) => {
+    let x = 0
+    for (const c of Array.from(r.children)) {
+      while (grid[y][x] !== undefined) x++
+      const [w, h] = ['colspan', 'rowspan'].map((a) => Math.min(Number(c.getAttribute(a)) || 1, 50))
+      for (let j = 0; j < h && y + j < rows.length; j++) for (let i = 0; i < w; i++) grid[y + j][x + i] = i || j ? null : c
+    }
+  })
+  const wide = Math.max(0, ...grid.map((r) => r.length))
+  return grid.map((r) => Array.from({ length: wide }, (_, x) => r[x] ?? null))
+}
+
+function tableMd(table: Element): string {
+  const grid = gridOf(table)
+  if (!grid.length || !grid[0].length) return ''
+  const rows = grid.map((r) => r.map((c) => (c ? lineOf(Array.from(c.childNodes)).filter(Boolean).join('<br>').replace(/\|/g, '\\|') : '')))
+  if (!rows.flat().some(Boolean)) return ''
+  const sides = grid[0].map((_, x) => grid.map((r) => r[x]?.getAttribute('align')).find((a) => a && /^(?:left|center|right)$/.test(a)))
+  const rule = sides.map((a) => (a === 'right' ? '---:' : a === 'center' ? ':---:' : a ? ':---' : '---'))
+  return [rows[0], rule, ...rows.slice(1)].map((r) => `| ${r.join(' | ')} |`).join('\n')
+}
+
+/** What an item holds, in its order: lines of text, lists, code. */
+function itemParts(nodes: Node[]): string[] {
+  const out: string[] = []
+  let run: Node[] = []
+  let loose = false
+  const flush = () => {
+    const t = inlineOf(run)
+    // without an empty line, text after a list would be part of its last item
+    if (t) out.push((loose ? '\n' : '') + t)
+    if (t) loose = false
+    run = []
+  }
+  for (const c of nodes) {
+    const el = c instanceof HTMLElement && BLOCKS.has(c.tagName) ? c : null
+    if (el && /^(?:UL|OL|PRE|BLOCKQUOTE|TABLE)$/.test(el.tagName)) {
+      flush()
+      const b = blockMd(el)
+      if (b.length) out.push((el.tagName === 'TABLE' ? '\n' : '') + b.join('\n\n'))
+      loose = el.tagName !== 'PRE'
+    } else if (el?.querySelector('ul,ol,pre,blockquote,table')) {
+      flush()
+      out.push(...itemParts(Array.from(el.childNodes)))
+    } else run.push(c)
+  }
+  flush()
+  return out
+}
+
+/** Two lists in a row are one to Markdown, unless the second is written 1) 2) */
+const isSecond = (list: Element): boolean => list.previousElementSibling?.tagName === 'OL' && !isSecond(list.previousElementSibling)
+
+function listMd(list: HTMLElement): string {
+  const ordered = list.tagName === 'OL'
+  const dot = isSecond(list) ? ')' : '.'
+  let n = Number(list.getAttribute('start') ?? 1)
+  const items: { nodes: Node[]; task?: string }[] = []
+  for (const c of Array.from(list.childNodes)) {
+    if (c.nodeName === 'LI') items.push({ nodes: Array.from(c.childNodes), task: (c as HTMLElement).dataset.task })
+    // Google Docs puts the lists of an item after it, not in it
+    else if (c.textContent!.trim()) items.length ? items[items.length - 1].nodes.push(c) : items.push({ nodes: [c] })
+  }
+  return items
+    .map(({ nodes, task }) => {
+      const mark = ordered ? `${n++}${dot} ` : '- '
+      const parts = itemParts(nodes)
+      // a table cannot stand beside the mark
+      if (parts[0]?.startsWith('\n')) parts.unshift('')
+      return (mark + (task ? `[${task === 'x' ? 'x' : ' '}] ` : '') + parts.join('\n')).replace(/\n(?!\n|$)/g, '\n' + ' '.repeat(Math.max(3, mark.length)))
+    })
     .join('\n')
 }
 
-function listItems(list: HTMLElement, depth: number): string {
-  const ordered = list.tagName === 'OL'
-  let n = Number(list.getAttribute('start')) || 1
-  const pad = '   '.repeat(depth)
-  const lines: string[] = []
-  for (const li of Array.from(list.children)) {
-    if (li.tagName !== 'LI') continue
-    const own: Node[] = []
-    const nested: HTMLElement[] = []
-    for (const c of Array.from(li.childNodes)) {
-      if (c instanceof HTMLElement && (c.tagName === 'UL' || c.tagName === 'OL')) nested.push(c)
-      else if (c instanceof HTMLElement && c.tagName === 'P') own.push(...Array.from(c.childNodes), document.createElement('br'))
-      else own.push(c)
-    }
-    const task = (li as HTMLElement).dataset.task
-    const marker = (ordered ? `${n++}. ` : '- ') + (task ? `[${task === 'x' ? 'x' : ' '}] ` : '')
-    const text = inlineOf(own).replace(/\n/g, '\n' + pad + '   ')
-    lines.push(pad + marker + text)
-    for (const l of nested) lines.push(listItems(l, depth + 1))
-  }
-  return lines.join('\n')
+/** One block as Markdown; a box of blocks gives several. */
+function blockMd(el: HTMLElement): string[] {
+  const tag = el.tagName
+  const nodes = Array.from(el.childNodes)
+  let md: string
+  if (/^H\d$/.test(tag)) {
+    // nothing after "# " is taken for a mark but another row of # at the end
+    const t = lineOf(nodes).join(' ').trim().replace(/(^|\s)(#+)$/, '$1\\$2')
+    md = t && '#'.repeat(Math.min(3, Number(tag[1]))) + ' ' + t
+  } else if (tag === 'BLOCKQUOTE') {
+    const inner = blocks(el).join('\n\n')
+    md = inner.trim() && inner.split('\n').map((l) => (l ? '> ' + l : '>')).join('\n')
+  } else if (tag === 'UL' || tag === 'OL') md = listMd(el)
+  else if (tag === 'HR') md = el.dataset.break ? '+++' : '---'
+  else if (tag === 'PRE') md = fence(el)
+  else if (tag === 'TABLE') md = tableMd(el)
+  // P, DIV and friends: a box if it holds blocks, else a paragraph
+  else if (Array.from(el.children).some((c) => BLOCKS.has(c.tagName))) return blocks(el)
+  else md = inlineOf(nodes)
+  return md.trim() ? [md] : []
 }
 
 function blocks(parent: Node): string[] {
@@ -179,41 +300,14 @@ function blocks(parent: Node): string[] {
   }
   for (const node of Array.from(parent.childNodes)) {
     const el = node instanceof HTMLElement ? node : null
-    if (!el || !BLOCKS.has(el.tagName)) {
-      // a lone image stands as its own block
-      if (el?.tagName === 'IMG' && el.dataset.lc) {
-        flush()
-        out.push(inline(el))
-        continue
-      }
+    // a lone image stands as its own block
+    const lone = el?.tagName === 'IMG' && inline(el)
+    if (!el || !(lone || BLOCKS.has(el.tagName))) {
       run.push(node)
       continue
     }
     flush()
-    const tag = el.tagName
-    if (/^H\d$/.test(tag)) {
-      const level = Math.min(3, Number(tag[1]))
-      const t = inlineOf(Array.from(el.childNodes)).replace(/\n/g, ' ').trim()
-      if (t) out.push('#'.repeat(level) + ' ' + t)
-    } else if (tag === 'BLOCKQUOTE') {
-      const inner = blocks(el).join('\n\n')
-      if (inner.trim()) out.push(inner.split('\n').map((l) => (l ? '> ' + l : '>')).join('\n'))
-    } else if (tag === 'UL' || tag === 'OL') {
-      const l = listItems(el, 0)
-      if (l.trim()) out.push(l)
-    } else if (tag === 'HR') {
-      out.push(el.dataset.break ? '+++' : '---')
-    } else if (tag === 'PRE') {
-      out.push('```\n' + (el.textContent ?? '').replace(/\n$/, '') + '\n```')
-    } else {
-      // P, DIV and friends: a container if it holds blocks, else a paragraph
-      const hasBlock = Array.from(el.children).some((c) => BLOCKS.has(c.tagName))
-      if (hasBlock) out.push(...blocks(el))
-      else {
-        const t = inlineOf(Array.from(el.childNodes))
-        if (t.trim()) out.push(t)
-      }
-    }
+    out.push(...(lone ? [lone] : blockMd(el)))
   }
   flush()
   return out
@@ -223,23 +317,30 @@ export function domToMd(root: Node): string {
   return blocks(root).join('\n\n')
 }
 
-/**
- * Plain text pasted from a web page or chat usually has one paragraph per
- * line. Markdown would join those lines, so give each its own paragraph
- * unless the text is clearly verse or a list of short lines.
- */
-export function pastedText(text: string) {
-  const t = text.replace(/\r\n?/g, '\n')
-  if (t.includes('\n\n')) return t
-  const lines = t.split('\n').filter((l) => l.trim())
-  if (lines.length < 2) return t
-  const long = lines.filter((l) => l.trim().length > 40).length
-  return long >= lines.length / 3 ? lines.join('\n\n') : t
+// ── pasting plain text ─────────────────────────────────────────
+
+/** Marks that only Markdown has. "- a" and "1. a" are not among them: everybody writes lists like that. */
+const MARKDOWN =
+  /^#{1,6} \S|^#{2,6}[^\s#]|^```|\*\*[^\s*][^*\n]*\*\*|~~[^\s~][^~\n]*~~|==[^\s=][^=\n]*==|(?<!`)`[^`\n]+`(?!`)|\]\((?:https?:|mailto:|data:|lc:|[/.#])|^ {0,3}\|?(?: *:?-+:? *\|)+ *(?::?-+:? *)?$|^> \S|^\s*[-*+] \[[ xX]\] /m
+export const isMarkdown = (text: string) => MARKDOWN.test(text)
+
+/** Plain text as Markdown, the way it was meant (see read.ts). `fresh`: the page is still empty. */
+export function pastedText(text: string, fresh = false): string {
+  const t = text
+    .replace(/\r\n?|[\v\f\u2028\u2029]/g, '\n')
+    .replace(/\u00a0/g, ' ')
+    .replace(/[\0-\x08\x0e-\x1f\u200b\u2060\ufeff]/g, '')
+  if (!isMarkdown(t)) return domToMd(understand(plainLines(t), fresh, true))
+  // a reply under a line that was quoted is not a part of it
+  const md = t.replace(/^(#{2,6})(?=[^\s#])/gm, '$1 ').replace(/^(>.*)\n(?=[^\s>])/gm, '$1\n\n')
+  return domToMd(understand(linesOf(mdToDom(md)), fresh, !/\n[ \t]*\n/.test(t.trim())))
 }
 
 // ── pasting formatted text ─────────────────────────────────────
 
 const INLINE_MARK = 'STRONG,B,EM,I,MARK,DEL,S'
+/** Tags that end a line, as a <div> does, and the title of a Word document. */
+const BOXES = 'main,header,footer,aside,nav,address,dl,dt,dd,figcaption,details,summary,center,form,fieldset,caption,p.MsoTitle'
 const HAN = /[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/
 
 /** A background that was chosen to stand out, not the page's own white or grey. */
@@ -313,17 +414,23 @@ export interface Pasted {
  * the picture can show. Null when there is no formatting worth keeping, and
  * the plain text should be used instead.
  */
-export function pastedHtml(html: string, plain = ''): Pasted | null {
+export function pastedHtml(html: string, plain = '', fresh = false): Pasted | null {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   const root = doc.body
   root.querySelectorAll('style,script,noscript,template,title,meta,link,svg,button,select,textarea,iframe,video,audio,canvas,[hidden],[aria-hidden="true"]').forEach((e) => e.remove())
   if (!root.textContent?.trim()) return null
+  // a text file open in the browser is one big <pre>, but it is not code
+  if (root.children.length === 1 && root.firstElementChild!.tagName === 'PRE' && !root.querySelector('code') && plain) return null
 
   // Markdown copied from a code editor arrives as coloured text: read the source
   const semantic = root.querySelector('h1,h2,h3,h4,h5,h6,ul,ol,blockquote,strong,table')
   if (!semantic && /^(#{1,6} |> |[-*] |\d+\. |```)|\*\*[^*\n]+\*\*/m.test(plain)) return null
 
   wordLists(root)
+  for (const el of Array.from(root.querySelectorAll(BOXES))) {
+    if (el.tagName === 'CAPTION') el.closest('table')?.before(el)
+    rename(el, el.matches('.MsoTitle') ? 'H1' : 'DIV')
+  }
   const images: string[] = []
   let lost = 0
 
@@ -343,7 +450,7 @@ export function pastedHtml(html: string, plain = ''): Pasted | null {
       continue
     }
     if (el.closest('pre')) continue
-    const block = BLOCKS.has(tag) || tag === 'LI'
+    const block = BLOCKS.has(tag) || tag === 'LI' || TABLE_PARTS.has(tag)
     const holdsBlocks = !!el.querySelector('p,div,h1,h2,h3,h4,h5,h6,ul,ol,li,blockquote,pre,table,section,article,hr')
     const weight = styleOf(el, 'font-weight')
     const plainWeight = !!weight && !/^bold/.test(weight) && !(Number(weight) >= 600)
@@ -353,7 +460,7 @@ export function pastedHtml(html: string, plain = ''): Pasted | null {
       unwrap(el)
       continue
     }
-    if (!holdsBlocks && !inHeading && !['UL', 'OL', 'HR', 'BR', 'B', 'STRONG', 'TABLE', 'TBODY', 'THEAD', 'TR'].includes(tag)) {
+    if (!holdsBlocks && !inHeading && !['UL', 'OL', 'HR', 'BR', 'B', 'STRONG', 'TABLE', 'TBODY', 'THEAD', 'TR', 'TH'].includes(tag)) {
       if (weight && !plainWeight) wrapContents(el, 'strong')
       if (/^(italic|oblique)/.test(styleOf(el, 'font-style')) && !['I', 'EM'].includes(tag)) wrapContents(el, 'em')
       const bg = styleOf(el, 'background-color') || styleOf(el, 'background')
@@ -363,30 +470,30 @@ export function pastedHtml(html: string, plain = ''): Pasted | null {
     el.removeAttribute('style')
   }
 
-  // tables: rows of data become one line each; tables used for layout fall away
+  // a table that only holds the page together falls away; the inner ones go first
   for (const table of Array.from(root.querySelectorAll('table')).reverse()) {
+    const cells = Array.from(table.querySelectorAll('th,td'))
     const rows = Array.from(table.querySelectorAll('tr'))
-    const data = rows.some((r) => r.children.length > 1) && !table.querySelector('h1,h2,h3,ul,ol,blockquote,pre,p + p')
-    const out: Element[] = []
-    for (const r of rows) {
-      if (!data) {
-        for (const c of Array.from(r.children)) {
+    const text = (c: Element) => c.textContent!.replace(/\s+/g, ' ').trim()
+    const data =
+      rows.some((r) => r.children.length > 1) &&
+      !table.querySelector('table,h1,h2,h3,blockquote,pre') &&
+      (!table.querySelector('ul,ol,p + p,div + div') || (rows.length > 1 && cells.every((c) => text(c).length <= 120)))
+    if (data) continue
+    table.replaceWith(
+      ...cells
+        .filter((c) => c.closest('table') === table)
+        .map((c) => {
           const d = doc.createElement('div')
           d.append(...Array.from(c.childNodes))
-          out.push(d)
-        }
-        continue
-      }
-      const p = doc.createElement('p')
-      p.textContent = Array.from(r.children).map((c) => (c.textContent ?? '').replace(/\s+/g, ' ').trim()).join('　')
-      if (p.textContent.trim()) out.push(p)
-    }
-    table.replaceWith(...out)
+          return d
+        }),
+    )
   }
 
   // blocks inside inline tags (a card that is one big link) step out of them
   for (const el of Array.from(root.querySelectorAll('*')).reverse()) {
-    if (BLOCKS.has(el.tagName) || el.tagName === 'LI' || el.tagName === 'BR' || el.tagName === 'IMG') continue
+    if (BLOCKS.has(el.tagName) || TABLE_PARTS.has(el.tagName) || el.tagName === 'LI' || el.tagName === 'BR' || el.tagName === 'IMG') continue
     if (!KEEP.has(el.tagName) || el.querySelector('p,div,h1,h2,h3,h4,h5,h6,ul,ol,blockquote,pre,section,article,hr')) unwrap(el)
   }
   // a mark inside the same mark says nothing new
@@ -408,17 +515,16 @@ export function pastedHtml(html: string, plain = ''): Pasted | null {
     }).replace(/[ \t]{2,}/g, ' ')
   }
 
+  threeLevels(root)
   const md = domToMd(root)
     // the page sets its own indents
     .replace(/^[\u3000 ]+(?=\S)/gm, (m) => (m.includes('　') ? '' : m))
     .trim()
   if (!md) return null
-  const kept = lost > 0 || images.length > 0 || root.querySelector('h1,h2,h3,h4,h5,h6,ul,ol,blockquote,pre,hr,img,a[href],code,' + INLINE_MARK) || /\S　\S/.test(md)
+  const kept = lost > 0 || images.length > 0 || root.querySelector('h1,h2,h3,ul,ol,blockquote,pre,hr,table,img,a[href],code,' + INLINE_MARK)
   if (!kept) return null
-  let out = mdToHtml(md)
+  const box = mdToDom(md)
   // a few words out of a sentence go into the line where the caret is
-  const box = doc.createElement('div')
-  box.innerHTML = out
-  if (box.children.length === 1 && box.firstElementChild!.tagName === 'P' && !box.querySelector('img')) out = box.firstElementChild!.innerHTML
-  return { html: out, images, lost }
+  const only = box.children.length === 1 && box.firstElementChild!.tagName === 'P' && !box.querySelector('img,br')
+  return { html: only ? box.firstElementChild!.innerHTML : mdToHtml(domToMd(understand(linesOf(box), fresh, false))), images, lost }
 }

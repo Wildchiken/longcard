@@ -103,6 +103,11 @@ describe('what people write that Markdown takes for marks', () => {
     expect(words('一<br>二&nbsp;三&#39;')).toEqual(["一\n二 三'"])
   })
 
+  it('draws <b> and <mark> as the editor shows them', () => {
+    const [b] = parseMarkdown('价格<b>重要</b>，<mark>看</mark>这里')
+    expect('runs' in b && b.runs).toEqual([{ text: '价格' }, { text: '重要', bold: true }, { text: '，' }, { text: '看', mark: true }, { text: '这里' }].map((r) => expect.objectContaining(r)))
+    expect('runs' in b && !b.runs[2].bold && !b.runs[4].mark).toBe(true)
+  })
   it('keeps the references nobody links to', () => {
     const s = '记忆[1]，注意力[2]。\n\n[1]: https://example.com/a\n\n[^2]: 出处在这里'
     expect(words(s)).toEqual(['记忆[1]，注意力[2]。', '[1]: https://example.com/a', '[^2]: 出处在这里'])

@@ -237,7 +237,7 @@ export function depthsOf(kinds: string[], typed: { level: number; kind?: string 
 const GREETING = /^(?:(?:亲爱的|尊敬的|敬爱的|各位)[^，,。：:！!]{0,10}|[^，,。]{0,8}(?:大家|[你您们早]|早上|上午|中午|下午|晚上)好[呀啊]?|[^，,。\s]{0,2}[^，,。\s我他她它]们|(?:hi|hello|hey|dear|good (?:morning|afternoon|evening))\b[^.:?]{0,24})[！!~～]*$/i
 /** "老板：早", "时间：周六": somebody speaks, or a fact with its label */
 export const SAYS = /^([^\s：:，。！？]{1,12})\s*[：:](?!\/\/)\s*/
-const FACT = /^(?:时间|地点|日期|作者|来源|姓名|电话|地址|原文|转自|编辑|记者|(?:收|发)件人|抄送|from|to|cc|re|subject|date)$/i
+export const FACT = /^(?:时间|地点|日期|作者|来源|姓名|电话|地址|原文|转自|编辑|记者|(?:收|发)件人|抄送|from|to|cc|re|subject|date)$/i
 /** "小林 12:03" */
 export const STAMP = /\s\d{1,2}:\d{2}(?::\d{2})?(?: ?[ap]m)?$/i
 /** marks that a title may begin with: 第三章 雨夜, Day 1, 3.5 元一斤 */

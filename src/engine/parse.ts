@@ -8,6 +8,8 @@ type Style = Omit<Run, 'text'>
 const ENTITIES: Record<string, string> = { lt: '<', gt: '>', quot: '"', amp: '&', nbsp: ' ', copy: '©', middot: '·', mdash: '—', ndash: '–', hellip: '…', times: '×' }
 const decode = (text: string) => text.replace(/&(?:#(\d{1,6})|(\w+));/g, (all, n?: string, name?: string) => (n ? String.fromCodePoint(Number(n)) : (ENTITIES[name!] ?? all)))
 
+const HTML_STYLE: Record<string, keyof Style> = { b: 'bold', strong: 'bold', i: 'italic', em: 'italic', mark: 'mark', del: 'strike', s: 'strike' }
+
 type InlineItem = Run | { image: { src: string; alt: string; size?: number; caption?: string } }
 
 function inline(tokens: Token[] | undefined, style: Style, out: InlineItem[]) {
@@ -53,9 +55,12 @@ function inline(tokens: Token[] | undefined, style: Style, out: InlineItem[]) {
         out.push({ image: ref ? { src: 'lc:' + ref.id, alt: img.text, size: ref.size, caption: ref.caption } : { src: img.href, alt: img.text } })
         break
       }
-      case 'html':
-        if (/^<br\b/i.test(t.raw)) out.push({ ...style, text: '\n' })
+      case 'html': {
+        const [, end, tag] = /^<(\/?)(\w+)/.exec(t.raw.toLowerCase()) ?? []
+        if (tag === 'br') out.push({ ...style, text: '\n' })
+        else if (HTML_STYLE[tag]) style = { ...style, [HTML_STYLE[tag]]: !end }
         break
+      }
       default: {
         const raw = (t as { text?: string }).text
         if (raw) out.push({ ...style, text: decode(raw) })
