@@ -638,7 +638,7 @@ export function Editor({ before, after }: { before?: ReactNode; after?: ReactNod
         {hover?.top !== undefined && <i className="drop-line" style={{ top: hover.top }} />}
       </div>
       {hover?.hint && <p className="drop-hint">{t(hover.hint)}</p>}
-      {sample && !pic && (
+      {sample && !pic && !(phone && tray) && (
         <div className="sample-strip">
           <span>{t('isSample')}</span>
           <button onClick={() => void instead('caret')}>{t('blankPage')}</button>

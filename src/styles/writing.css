@@ -463,6 +463,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+.writer {
+  container-type: inline-size;
+}
+
+@container (max-width: 480px) {
+  .editor-foot span:last-child {
+    display: none;
+  }
+}
+
 .editor-foot span:last-child {
   overflow: hidden;
   text-overflow: ellipsis;

@@ -136,7 +136,10 @@ export const useDocs = create<State>((_, get) => ({
     const from = texts.get(id)
     if (!from) return
     const now = Date.now()
-    const d: Doc = { ...from, id: uid(), createdAt: now, updatedAt: now }
+    // until its words change, and with them its title
+    const { lang } = useLang.getState()
+    const title = translate(lang, 'copyOf', { title: from.title || translate(lang, 'untitled') })
+    const d: Doc = { ...from, id: uid(), title, createdAt: now, updatedAt: now }
     change(d)
     await get().open(d.id)
   },
