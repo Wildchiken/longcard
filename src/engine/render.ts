@@ -64,7 +64,7 @@ export async function complete(c: Composition, rank: Rank, patience = c.patience
 type Kind = DocSettings['style']['detail']['layout']
 
 /** What somebody said is shorter than this; anything longer is an article, on a quote card too. */
-const SAYING = 240
+export const SAYING = 240
 
 /**
  * Text without any marks: a short first line followed by a blank one, or by a

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { compose, type Composition } from '../engine/render'
+import { compose, SAYING, type Composition } from '../engine/render'
 import type { Suggestion } from '../engine/suggest'
 import { DEFAULT_SETTINGS, PAGE_WIDTH } from '../engine/types'
 import { useLang, useT } from '../i18n'
@@ -18,7 +18,7 @@ import { PageCanvas } from './Preview'
 export function snippet(content: string, photos = 0) {
   let out = ''
   for (const l of content.split('\n')) {
-    if (out.length > 200) break
+    if (out.length > SAYING) break
     if (/^!\[/.test(l.trim()) && photos-- <= 0) continue
     out += l + '\n'
   }
