@@ -180,9 +180,10 @@ function atomize(runs: Run[], opt: BreakOptions): Atom[] {
   runs.forEach((run, ri) => {
     const font = opt.fontOf(run)
     const square = (c: string) => QUOTES[c] && measure.width(c, font) > size * 0.8
-    for (const { text, kind, tight } of pieces(run.text, all, at, opt.code)) {
+    const code = opt.code || run.code
+    for (const { text, kind, tight } of pieces(run.text, all, at, code)) {
       const atom = { text, kind, run: ri, font, w: 0, glue: false, gap: 0, give: 0, tight }
-      const parts = kind === 'word' && !opt.code && QUOTE.test(text) ? text.split(/(?<=[“”‘’])|(?=[“”‘’])/) : []
+      const parts = kind === 'word' && !code && QUOTE.test(text) ? text.split(/(?<=[“”‘’])|(?=[“”‘’])/) : []
       if (parts.some(square))
         parts.forEach((t, i) => {
           const part = { ...atom, text: t, glue: i > 0, tight: tight || i > 0 }
@@ -204,6 +205,8 @@ function atomize(runs: Run[], opt: BreakOptions): Atom[] {
     // but "’n’" and ".NET" do start one
     const begins = prev.kind === 'space' && (a.squeezed || ALNUM_RE.test(a.text))
     if (NO_START.has(firstChar) && a.kind !== 'space' && !begins) a.glue = true
+    // 奶茶/咖啡: the mark stays with the word before it
+    if (/^[-~/]$/.test(a.text) && prev.kind !== 'space') a.glue = true
     if (NO_END.has(prevLast) && prev.kind !== 'space') a.glue = true
     if (prev.kind === 'space') a.give = prev.w * 0.25
     // CJK ideograph next to a Latin letter or digit: add a little air
@@ -296,8 +299,8 @@ export function breakLines(runs: Run[], opt: BreakOptions): Line[] {
   let from = 0
   do {
     // an explicit line break ends a paragraph of its own
-    const nl = atoms.findIndex((a, i) => i >= from && a.kind === 'nl')
-    const to = nl < 0 ? atoms.length : nl
+    let to = from
+    while (to < atoms.length && atoms[to].kind !== 'nl') to++
     lines.push(...setLines(atoms.slice(from, to), opt, lines.length))
     from = to + 1
   } while (from < atoms.length)
@@ -334,6 +337,8 @@ function setLines(raw: Atom[], opt: BreakOptions, first: number): Line[] {
   const give = sums(atoms, (a) => (justify ? a.give : 0))
   const gaps = sums(atoms, (a) => (a.tight ? 0 : 1))
   const letters = sums(atoms, lettersOf)
+  const cuts = atoms.map((a) => cut(a, opt))
+  const hangs = atoms.map((a) => hang(a, opt))
   // a line may start with these atoms, and spaces go with the line they end
   const starts = atoms.flatMap((a, i) => (i && (a.glue || a.kind === 'space') ? [] : i)).concat(n)
   const ends = starts.map((j) => {
@@ -344,7 +349,7 @@ function setLines(raw: Atom[], opt: BreakOptions, first: number): Line[] {
   /** the space left on a line from one stop to another */
   const left = (a: number, b: number, max: number) => {
     const i = starts[a]
-    return max - wide(i, ends[b]) + (atoms[i]?.gap ?? 0) + cut(atoms[i], opt) + hang(atoms[ends[b] - 1], opt)
+    return max - wide(i, ends[b]) + atoms[i].gap + cuts[i] + (hangs[ends[b] - 1] ?? 0)
   }
   /** how bad such a line looks */
   const cost = (a: number, b: number, max: number) => {
@@ -380,8 +385,8 @@ function setLines(raw: Atom[], opt: BreakOptions, first: number): Line[] {
       }
     }
     const ways = [...found.values()].filter((w) => !done || w.cost < done.cost)
-    const least = Math.min(...ways.map((w) => w.cost))
-    open = ways.filter((w) => w.cost < least + 6).sort((a, b) => a.stop - b.stop)
+    // in a long paragraph nearly every stop can be reached: the best few will do
+    open = ways.sort((a, b) => a.cost - b.cost).slice(0, 12).filter((w, _, [best]) => w.cost < best.cost + 6).sort((a, b) => a.stop - b.stop)
   }
 
   const lines: Atom[][] = []
