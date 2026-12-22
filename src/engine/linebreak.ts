@@ -401,7 +401,7 @@ const LEADS =
   '还都再就才也又只仅刚曾已将正却并便則还還將' +
   '在把被给和与或及跟同从到对向往为让叫使由比按以用当如若而但且因替給與從對為讓當' +
   '这那哪每各某该本此第這該' +
-  '想要会能可敢肯需应是有像會應'
+  '想要会能可敢肯需应必是有像會應'
 const LONG_LEADS = /^(?:越来越|越來越|非常|十分|特别|特別|更加|千万|千萬|反而)$/
 /** Longer words that do so too, though not as strictly: also "写给", "变成", "到底有". */
 const LINKS =
@@ -420,8 +420,18 @@ const NUMERAL = '〇零一二两三四五六七八九十百千万亿几半兩萬
 const OF_THINGS = '个只条张本件顿位种些片家座部篇句段封杯碗口块双把份间辆台支朵棵首套盒瓶桌场人個條張種'
 /** … while these can do without. */
 const COUNTER = OF_THINGS + '次天年月日点分秒号楼层米斤元步遍回节课页版代届类倍岁周季站招趟阵样度处公平小'
-/** "月薪 8000", "凌晨三点": the number says how much, or when */
-const HAS_NUMBER = /(?:[月年日时]薪|人均|均价|[年月]入|凌晨|[早晚]上|[上中下]午) ?$/
+/** "月薪 8000", "凌晨三点", "高一": the number says how much, or when */
+const HAS_NUMBER = /(?:[月年日时]薪|人均|均价|[年月]入|凌晨|[早晚]上|[上中下]午|[高初]) ?$/
+/** Everyday words the dictionary lacks, as far as the rules below would split them. */
+const LACKING = new RegExp(
+  // not in "2026 年会更好", "三年会怎样"
+  `(?:演唱|发布|音乐|运动|同学|读书|家长|分享|见面|招聘|展览|博览|交流|座谈|说明|委员|基金|学生|生日|(?<![\\d ${NUMERAL}今明后去前每来多])年)会|` +
+    '内卷|内耗|内娱|外卖|外包|中考|中年|后端|双十一|科目二|分数线|节假日|过来人|自媒体|自驾游|短视频|长视频|笔记本|日记本|错题本|观后感|' +
+    '性价比|公积金|首付|平替|预制菜|热干面|螺蛳粉|菜市场|急诊科|电动车|网约车|电饭煲|破壁机|路由器|普拉提|断舍离|异地恋|婚纱照|铲屎官|' +
+    '云计算|元宇宙|人工智能|机器学习|深度学习|智能手机|产品经理|体检报告|年度总结|便利商店|原生家庭|思维导图|空气炸锅|自由职业|数字游民|' +
+    '共享单车|垃圾分类|提前还贷',
+  'g',
+)
 /** two words the dictionary takes for one: "我在", "了三", "一个人去" */
 const TWO_IN_ONE = /^([我你您他她它了]|人(?=[去在来來说說]))([^们們的国國校家乡人解结].*)$/
 /** English: "a / bakery", "10 / minutes" are worse than "from / a bakery" */
@@ -499,6 +509,7 @@ interface Word {
 /** The words of a title and what each is there for. */
 function wordsIn(text: string): Word[] {
   const out: Word[] = []
+  const whole = [...text.matchAll(LACKING)].map((m) => [m.index, m.index + m[0].length])
   for (const { index, segment } of words?.segment(text) ?? []) {
     if (!segment.trim()) continue
     const two = TWO_IN_ONE.exec(segment)
@@ -517,9 +528,10 @@ function wordsIn(text: string): Word[] {
       // a number and what it counts by are one word, and so are 一个人 and 该不该
       const counts =
         prev && ((endsInNumber(prev.s) && (COUNTER.includes(s[0]) || isNumber(s)) && !/^年[终度底]/.test(s)) || (before === 'counted' && s === '人'))
-      if (counts || (prev && s[0] === '不' && prev.s.endsWith(s[1]))) {
+      const within = whole.some(([a, b]) => at > a && at < b)
+      if (prev && (within || counts || (s[0] === '不' && prev.s.endsWith(s[1])))) {
         prev.s = text.slice(prev.at, at + s.length)
-        prev.role = !counts ? 'they' : isNumber(s) ? 'number' : countedBy(s)
+        prev.role = within ? 'word' : !counts ? 'they' : isNumber(s) ? 'number' : countedBy(s)
       } else out.push({ at, s, role })
       at += s.length
     }
@@ -582,19 +594,20 @@ interface Stop {
   cost: number
 }
 
+/** Stays on one line if it can: the name of a book, a word or two in quotes. */
+const QUOTED = /《[^》]*》|[“「][^”」]{1,6}[”」]/g
+
 /** Every place a title may break, with how much it hurts to break there. */
 function titleBreaks(atoms: Atom[]): Stop[] {
   // in a column the digits of a year have characters of their own (vertical.ts)
   const text = atoms.map((a) => a.text).join('').replace(/[\ue010-\ue019]/g, (c) => String(c.charCodeAt(0) - 0xe010))
   const mixed = CJK_RE.test(text)
   const phrases = phraseCosts(text)
+  const quoted = [...text.matchAll(QUOTED)].map((m) => [m.index, m.index + m[0].length])
   const out: Stop[] = []
   let pos = 0
-  let inTitle = false
   for (let i = 1; i < atoms.length; i++) {
     pos += atoms[i - 1].text.length
-    if (atoms[i - 1].text === '《') inTitle = true
-    if (atoms[i - 1].text === '》') inTitle = false
     const next = atoms[i]
     if (next.glue || next.kind === 'space') continue
     const spaced = atoms[i - 1].kind === 'space'
@@ -603,8 +616,8 @@ function titleBreaks(atoms: Atom[]): Stop[] {
     const end = Array.from(prev.text).pop()!
     let cost = phrases.get(pos) ?? (words ? WORSE : 0.2)
     if (next.hard) cost = WORSE
-    // "small- / town", and inside 《》
-    else if (next.tight || inTitle) cost = BAD
+    // "small- / town"
+    else if (next.tight || quoted.some(([a, b]) => pos > a && pos < b)) cost = BAD
     // the dot in "卡尔·马克思" or "北京·上海", not one between two parts
     else if (end === '·' && !spaced) cost = 0.7
     else if (/[。；：！？—｜|:;!?·]/.test(end)) cost = -0.5
@@ -630,11 +643,15 @@ const DOT = /^[·•–-]$/
 /** and on a poster for these. A question or a cry stays one. */
 const PAUSE = /[，,、：:]$/
 
+/** Where a reader draws breath. */
+const PAUSES = /[，,、。；：！？｜…—]$/
+
 /** The atoms of a line, less what its end makes needless. */
 function trimmed(atoms: Atom[], opt: BreakOptions, poster: boolean): Atom[] {
   let n = atoms.length
-  const at = (i: number) => atoms[i] ?? { text: '' }
-  while (at(n - 1).kind === 'space' || BAR.test(at(n - 1).text) || (DOT.test(at(n - 1).text) && at(n - 2).kind === 'space')) n--
+  // the dash in "2025—2026" is no bar, even where the line is too short for it
+  const is = (i: number, mark: RegExp) => !!atoms[i] && !atoms[i].tight && mark.test(atoms[i].text)
+  while (atoms[n - 1]?.kind === 'space' || is(n - 1, BAR) || (is(n - 1, DOT) && atoms[n - 2]?.kind === 'space')) n--
   const end = atoms[n - 1]
   if (!end || !poster || !PAUSE.test(end.text)) return atoms.slice(0, n)
   const text = end.text.replace(PAUSE, '')
@@ -662,8 +679,11 @@ export function titleWays(runs: Run[], opt: BreakOptions, most: number, poster =
       const of = atoms.slice(stops[i].at, stops[j].at)
       const line = place(j < end ? trimmed(of, opt, poster) : of, j === end && !poster, opt.maxWidth, 0, opt)
       if (line.width > opt.maxWidth + 0.01) break
-      const lonely = of.reduce((n, a) => n + lettersOf(a), 0) <= 1
-      pieces[i][j] = { line, cost: stops[j].cost + (lonely ? BAD : 0) }
+      const letters = of.reduce((n, a) => n + lettersOf(a), 0)
+      const since = of.reduce((n, a) => (PAUSES.test(a.text) ? 0 : n + lettersOf(a)), 0)
+      // a line of one letter; one that goes on for a word after a pause: "…，我的 / 身体"
+      const poor = letters <= 1 ? BAD : j < end && since && since <= 2 && since < letters ? 0.3 : 0
+      pieces[i][j] = { line, cost: stops[j].cost + poor }
     }
   const whole = widthOf(atoms)
   return Array.from({ length: most }, (_, m) => {

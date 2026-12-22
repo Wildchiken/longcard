@@ -222,7 +222,7 @@ describe('titles', () => {
   })
 
   it('never loses or adds a character, and never overflows', () => {
-    const all = ['读完《人类简史》之后，我对“进步”这个词有了新的理解', '杭州周末两日游｜不赶路版本 🍵', 'How to write a great README in 10 minutes', '一二三四五六七八九十甲乙']
+    const all = ['读完《人类简史》之后，我对“进步”这个词有了新的理解', '杭州周末两日游｜不赶路版本 🍵', 'How to write a great README in 10 minutes', '2025—2026 赛季总结', '一二三四五六七八九十甲乙']
     for (const t of all)
       for (let em = 3; em <= 14; em++) {
         const lines = breakBalanced([{ text: t }], opt(em * 10))
@@ -241,9 +241,22 @@ describe('titles', () => {
     ['第一次一个人去看病', 4, ['第一次', '一个人', '去看病']],
     ['凌晨四点的菜市场', 7, ['凌晨四点的', '菜市场']],
     ['如何成为一个有趣的人', 7, ['如何成为', '一个有趣的人']],
+    ['写给高一新生的信', 6, ['写给高一', '新生的信']],
+    ['五月天演唱会抢票攻略', 8, ['五月天演唱会', '抢票攻略']],
+    ['为什么你在家长会上不敢说话', 7, ['为什么', '你在家长会上', '不敢说话']],
+    ['当代年轻人的内卷与躺平', 9, ['当代年轻人的', '内卷与躺平']],
+    ['一个产品经理的自白', 6, ['一个', '产品经理的', '自白']],
     ['当城市开始收缩，我们该如何面对人口减少', 9, ['当城市开始收缩，', '我们该如何', '面对人口减少']],
   ])('does not cut a word the dictionary lacks, or a number from its counter: %s', (t, em, want) => {
     expect(title(t, em).join('/').replace(/\/$/, '')).toBe(want.join('/'))
+  })
+
+  it('keeps a word or two in quotes together', () => {
+    for (let em = 6; em < 12; em++) expect(title('不要相信任何“稳赚不赔”的理财产品', em).join('/')).toContain('“稳赚不赔”')
+  })
+
+  it('does not go on for a word after a pause', () => {
+    expect(title('那年夏天，我们都以为来日方长', 7)).toEqual(['那年夏天，', '我们都以为', '来日方长'])
   })
 
   it('ends its lines between phrases', () => {
