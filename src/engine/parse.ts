@@ -174,18 +174,12 @@ function walk(tokens: Token[], quote: number, out: Block[], depth = 0) {
         break
       case 'table': {
         const tb = t as Tokens.Table
-        const row = (cells: Tokens.TableCell[]) => {
-          const runs: Run[] = []
-          cells.forEach((c, i) => {
-            if (i) runs.push({ text: '  ·  ' })
-            const items: InlineItem[] = []
-            inline(c.tokens, {}, items)
-            for (const it of items) if (!('image' in it)) runs.push(it)
-          })
-          return runs
+        const cell = (c: Tokens.TableCell) => {
+          const items: InlineItem[] = []
+          inline(c.tokens, {}, items)
+          return trimRuns(items.filter((it): it is Run => !('image' in it)))
         }
-        out.push({ type: 'paragraph', runs: row(tb.header).map((r) => ({ ...r, bold: true })), quote })
-        for (const r of tb.rows) out.push({ type: 'paragraph', runs: row(r), quote })
+        out.push({ type: 'table', head: tb.header.map(cell), rows: tb.rows.map((r) => r.map(cell)), align: tb.align, quote })
         break
       }
       default:
@@ -216,11 +210,12 @@ export function parseMarkdown(src: string, addresses = false): Block[] {
   return out
 }
 
-/** Plain text of a document, used for font preloading and titles. */
-export function plainText(blocks: Block[]): string {
-  return blocks
-    .map((b) => ('runs' in b ? b.runs.map((r) => r.text).join('') : b.type === 'code' ? b.text : b.type === 'image' ? (b.caption ?? '') : ''))
-    .join('\n')
+/** The words of a block, without what is only shown beside a picture. */
+export function wordsOf(b: Block): string {
+  if ('runs' in b) return b.runs.map((r) => r.text).join('')
+  if (b.type === 'code') return b.text
+  if (b.type === 'table') return [b.head, ...b.rows].map((row) => row.map((cell) => cell.map((r) => r.text).join('')).join('\t')).join('\n')
+  return ''
 }
 
 export function docTitle(src: string): string {

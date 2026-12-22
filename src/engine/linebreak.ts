@@ -535,3 +535,22 @@ function breakEven(runs: Run[], opt: BreakOptions, lines: Line[]): Line[] {
   }
   return best
 }
+
+/** Lines of code: what they are indented by stays, and a line that goes on is set in a little further. */
+export function codeLines(text: string, opt: BreakOptions): { line: Line; runs: Run[] }[] {
+  const font = opt.fontOf({ text: '0' })
+  const em = opt.measure.width('0', font)
+  const rows = text.split('\n').map((raw) => {
+    const lead = /^[ \t\u3000]*/.exec(raw)![0]
+    return { words: raw.slice(lead.length) || ' ', deep: Array.from(lead).reduce((a, c) => a + (c === '\t' ? 4 : c === ' ' ? 1 : 2), 0) }
+  })
+  // four spaces a level is a lot on a phone: two, if the lines are too long
+  const wide = rows.some((r) => r.deep * em + opt.measure.width(r.words, font) > opt.maxWidth)
+  const step = wide && rows.every((r) => r.deep % 4 === 0) ? em / 2 : em
+  return rows.flatMap(({ words, deep }) => {
+    const runs: Run[] = [{ text: words }]
+    // however deep, half of the measure is for the words
+    const at = Math.min(deep * step, opt.maxWidth / 2)
+    return breakLines(runs, { ...opt, indent: (k) => at + (k ? em * 2 : 0) }).map((line) => ({ line, runs }))
+  })
+}

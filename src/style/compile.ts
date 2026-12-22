@@ -555,6 +555,21 @@ function build(S: StyleSpec, id: string): Theme {
     ? { font: { ...bf, family: familyOf(S.fonts.heading) }, line: C.heading, paper: C.bg, done: hexA(C.text, 0.5), tick: C.accent }
     : undefined
 
+  // ruled the way each kind of page is printed
+  const hair = (a: number): [string, number] => [hexA(C.text, a), 0.5 * U]
+  const table: Theme['table'] = running
+    ? // three rules, as in books
+      { outer: [C.heading, 1.3 * U], under: [C.heading, 0.5 * U] }
+    : isCover
+      ? { outer: [C.accent, 1.6 * U], row: hair(0.16), head: { fill: C.accent, ink: C.bg }, first: true }
+      : isRail
+        ? { outer: [C.heading, 1.4 * U], under: [C.heading, 0.6 * U], row: hair(0.2), head: { ink: C.muted, font: { family: familyOf('sans'), weight: 700 } }, first: true }
+        : isBands
+          ? { outer: [C.accent, 1.6 * U], under: [C.accent, 0.8 * U], row: [tint(0.25), 0.8 * U], head: { ink: C.accent }, first: true }
+          : isForm
+            ? { under: [C.heading, 1 * U], row: hair(0.3) }
+            : { outer: [C.text, 1.2 * U], under: [C.text, 0.6 * U], row: hair(0.25) }
+
   const isVertical = D.layout === 'vertical'
   const vertical: Theme['vertical'] = isVertical
     ? {
@@ -595,10 +610,11 @@ function build(S: StyleSpec, id: string): Theme {
       kind: D.mark,
       text: C.bg,
     },
-    code: { font: { family: familyOf('mono'), weight: 400 }, color: C.text, bg: faint, inlineBg: faint, size: (z.body - 1.5) * U },
+    code: { font: { family: familyOf('mono'), weight: 400 }, color: C.text, bg: mix(collage?.slip ?? C.bg, dark ? '#FFFFFF' : '#000000', dark ? 0.07 : 0.05), inlineBg: faint, size: (z.body - 1.5) * U },
     link: { color: C.accent },
     quote,
     list,
+    table,
     hr,
     image: { radius: (isTalk ? 14 : 3) * U },
     dropCap: D.dropCap && !isQuote ? { font: { ...hf, weight: 900 }, color: C.accent, lines: 2 } : undefined,

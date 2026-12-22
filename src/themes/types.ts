@@ -84,6 +84,17 @@ export interface Theme {
     task?: (ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number, done: boolean) => void
     font?: FontSpec
   }
+  /** rules of a table (colour, thickness): over and under it, below its head, between its rows */
+  table: {
+    outer?: [string, number]
+    under?: [string, number]
+    row?: [string, number]
+    head?: { fill?: string; ink?: string; font?: FontSpec }
+    /** the first column names the rows: set in bold */
+    first?: boolean
+    /** air between the edge of the table and its words */
+    inset?: number
+  }
   hr: { height: number; paint: (ctx: CanvasRenderingContext2D, x: number, cy: number, w: number) => void }
   image: {
     radius: number

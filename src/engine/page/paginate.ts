@@ -2,7 +2,8 @@ import { PAGE_WIDTH, type Op, type Page } from '../types'
 import { U, shift, type Box, type Kit } from './kit'
 
 interface Sheet {
-  /** colour behind everything, then rules and boxes, then the text */
+  /** colour behind everything, then sheets and bubbles, then rules and boxes, then the text */
+  ground: Op[]
   floor: Op[]
   under: Op[]
   ops: Op[]
@@ -11,7 +12,7 @@ interface Sheet {
   manual?: string
 }
 
-const sheet = (bottom: number): Sheet => ({ floor: [], under: [], ops: [], bottom, marks: [] })
+const sheet = (bottom: number): Sheet => ({ ground: [], floor: [], under: [], ops: [], bottom, marks: [] })
 
 /** A stack of boxes → one long page, or as many cards as it takes. */
 export function paginate(kit: Kit, boxes: Box[], hasCover: boolean, trim = 0): { pages: Page[]; fill: number; loose: boolean } {
@@ -35,6 +36,8 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean, trim = 0): {
   let bandFrom = 0
   let bleed = 0
   let panel: { of: NonNullable<Box['panel']>; from: number; to: number; cut: number } | null = null
+  /** the rule that closes a table where its card ends */
+  let closes: Op[] | null = null
 
   const closePanel = (cut: number, torn: boolean) => {
     if (!panel) return
@@ -61,11 +64,12 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean, trim = 0): {
     return Array.from({ length: of }, (_, i) => ({ k: 'rect', x: X + i * (w + gap), y: 20 * U, w, h: 3 * U, color: i < done ? T.section!.number.color : T.section!.line }))
   }
   const closeBand = (to: number) => {
-    if (band && band % 2) cur.floor.push({ k: 'rect', x: 0, y: bandFrom, w: PAGE_WIDTH, h: to - bandFrom, color: T.section!.tint! })
+    if (band && band % 2) cur.ground.push({ k: 'rect', x: 0, y: bandFrom, w: PAGE_WIDTH, h: to - bandFrom, color: T.section!.tint! })
     if (band && stepPerCard) cur.under.push(...progress(band, bands))
   }
   const newPage = (next?: Box) => {
     closeQuotes(0)
+    if (closes && next?.again) cur.ops.push(...closes)
     const torn = !!panel && !!next?.panel?.inside && next.panel.id === panel.of.id
     bleed = torn ? next!.panel!.bleed : 0
     closePanel(bleed, torn)
@@ -119,6 +123,7 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean, trim = 0): {
       if (box.h > limit - top && box.fit) box = box.fit(limit - top)
     }
     if (box.divider && cards && empty) return
+    if (empty && box.again) box = { ...box, h: box.h + box.again.h, ops: [...box.again.ops, ...shift(box.ops, box.again.h)] }
     if (box.clear || box.band) {
       const edge = empty ? 0 : y + prevMb + bandPad
       if (!empty) closeBand(edge)
@@ -151,6 +156,7 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean, trim = 0): {
     }
     cur.ops.push(...shift(box.ops, y))
     y += box.h
+    closes = box.closes ? shift(box.closes, y - given.h) : null
     prevMb = box.clear ? 0 : box.mb
     empty = false
   })
@@ -166,6 +172,7 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean, trim = 0): {
 
   const lower = (p: Sheet, dy: number) => {
     p.ops = shift(p.ops, dy)
+    p.ground = shift(p.ground, dy)
     p.floor = shift(p.floor, dy)
     p.under = shift(p.under, dy)
     p.marks = p.marks.map((m) => ({ ...m, pos: m.pos + dy }))
@@ -199,7 +206,7 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean, trim = 0): {
       total: pages.length,
       width: PAGE_WIDTH,
       height,
-      ops: [...p.floor, ...p.under, ...p.ops],
+      ops: [...p.ground, ...p.floor, ...p.under, ...p.ops],
       contentTop: top,
       contentBottom: cards ? limit + trim : p.bottom,
       cover: false,

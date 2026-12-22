@@ -31,5 +31,9 @@ function tidyRuns(runs: Run[]): Run[] {
 }
 
 export function tidyBlocks(blocks: Block[]): Block[] {
-  return blocks.map((b) => ('runs' in b ? { ...b, runs: tidyRuns(b.runs) } : b))
+  return blocks.map((b) => {
+    if ('runs' in b) return { ...b, runs: tidyRuns(b.runs) }
+    if (b.type === 'table') return { ...b, head: b.head.map(tidyRuns), rows: b.rows.map((r) => r.map(tidyRuns)) }
+    return b
+  })
 }

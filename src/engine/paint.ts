@@ -67,7 +67,7 @@ export function drawOps(ctx: CanvasRenderingContext2D, ops: Op[], y0 = -Infinity
         ctx.save()
         roundRect(ctx, op.x, op.y, op.w, op.h, op.r ?? 0)
         ctx.clip()
-        ctx.drawImage(img, op.x, op.y, op.w, op.h)
+        ctx.drawImage(img, op.x, op.y - (op.cut?.from ?? 0), op.w, op.cut?.h ?? op.h)
         ctx.restore()
         break
       }

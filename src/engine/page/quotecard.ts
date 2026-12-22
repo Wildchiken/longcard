@@ -1,3 +1,4 @@
+import { wordsOf } from '../parse'
 import type { Block, Op, Run } from '../types'
 import { HAN, U, scaled, textOf, type Box, type Kit } from './kit'
 
@@ -20,7 +21,7 @@ const corner = (x: number, y: number, thick: number, color: string, open: boolea
 
 /** Few words are set large, many small: the page looks equally full. */
 export function quoteScale(blocks: Block[]) {
-  const n = Array.from(blocks.map((b) => ('runs' in b && !(b.type === 'heading' && b.level === 1) ? textOf(b.runs) : '')).join('')).length
+  const n = Array.from(blocks.map((b) => (b.type === 'heading' && b.level === 1 ? '' : wordsOf(b))).join('')).length
   return Math.min(1.7, Math.max(0.68, Math.sqrt(70 / Math.max(1, n))))
 }
 

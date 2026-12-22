@@ -38,6 +38,7 @@ export type Block = { at?: string } & (
       quote: number
     }
   | { type: 'code'; text: string; quote: number }
+  | { type: 'table'; head: Run[][]; rows: Run[][][]; align: ('left' | 'center' | 'right' | null)[]; quote: number }
   | { type: 'hr'; quote: number }
   | { type: 'image'; src: string; alt: string; quote: number; size?: number; caption?: string }
   | { type: 'pagebreak'; quote: number }
@@ -99,7 +100,8 @@ export type Op =
    *  along the column, `mid` centres its ink, `corner` puts it top right (，。、) */
   | { k: 'glyph'; x: number; y: number; text: string; font: string; size: number; color: string; as: 'up' | 'side' | 'mid' | 'corner' }
   | { k: 'rect'; x: number; y: number; w: number; h: number; color: string; r?: number }
-  | { k: 'image'; x: number; y: number; w: number; h: number; src: string; r?: number }
+  /** `cut`: how far down the picture the frame begins, and how high the whole picture is, when only a part of it shows */
+  | { k: 'image'; x: number; y: number; w: number; h: number; src: string; r?: number; cut?: { from: number; h: number } }
   | { k: 'fn'; x: number; y: number; h: number; fn: (ctx: CanvasRenderingContext2D) => void }
 
 export interface Page {

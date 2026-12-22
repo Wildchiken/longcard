@@ -1,15 +1,17 @@
 import type { TextStyle } from '../../themes/types'
 import { fontString } from '../fonts'
-import { breakBalanced, breakLines, type Line } from '../linebreak'
+import { codeLines } from '../linebreak'
 import { drawOps } from '../paint'
-import { RATIO_HEIGHT, type Block, type Op, type Run } from '../types'
+import { RATIO_HEIGHT, type Block, type Op } from '../types'
 import { poster } from './cover'
 import { collage } from './collage'
 import { CELL, cell, formGroup, formHead, formItem } from './form'
 import { HAN, U, baselineIn, isSection, readingTime, scaled, shift, textOf, type Box, type Kit, type Styler } from './kit'
+import { photo, photos } from './photos'
 import { clauses, closingBracket, isSpeaker, openingBracket, speaker } from './quotecard'
 import { bubble } from './talk'
 import { railClosing, railOpener, sectionHeading } from './section'
+import { table } from './table'
 
 type Of<K extends Block['type']> = Extract<Block, { type: K }>
 
@@ -62,6 +64,8 @@ export function flow(kit: Kit, blocks: Block[]): Box[] {
   let dropCapPending = true
   let leadPending = false
   let titled = !!T.collage
+  /** sheets of code so far, numbered apart from bubbles and slips */
+  let sheets = 9000
   const count = { 1: 0, 2: 0, 3: 0 }
 
   // ── one function per kind of block ──
@@ -249,14 +253,13 @@ export function flow(kit: Kit, blocks: Block[]): Box[] {
     const padY = size * 0.9
     const font = fontString(T.code.font, size)
     const st: Styler = { font: () => font, color: () => T.code.color }
-    const lines = b.text.split('\n').flatMap((text) => {
-      const runs: Run[] = [{ text: text || ' ' }]
-      return breakLines(runs, { maxWidth: at.w - padX * 2, size, fontOf: () => font, measure }).map((line) => ({ line, runs }))
-    })
+    const lines = codeLines(b.text, { maxWidth: at.w - padX * 2, size, fontOf: () => font, measure })
+    const id = ++sheets
     lines.forEach(({ line, runs }, i) => {
       const last = i === lines.length - 1
       const top = i === 0 ? padY : 0
       const h = lineH + top + (last ? padY : 0)
+      const words = kit.lineOps(line, runs, at.x + padX, top, lineH, size, st)
       boxes.push({
         h,
         mt: i === 0 ? paraGap + 4 * U : 0,
@@ -264,45 +267,16 @@ export function flow(kit: Kit, blocks: Block[]): Box[] {
         // a short piece of code stays whole; a long one keeps two lines together
         keep: !last && (lines.length <= 8 || i === 0 || i === lines.length - 2),
         quote: b.quote,
-        ops: [{ k: 'rect', x: at.x, y: 0, w: at.w, h: h + (last ? 0 : 1), color: T.code.bg }, ...kit.lineOps(line, runs, at.x + padX, top, lineH, size, st)],
+        // one sheet behind all of it, also where a card cuts it in two; a cell or a
+        // slip of paper is a sheet already, there every line brings its own ground
+        ...(T.form || T.collage
+          ? { ops: [{ k: 'rect' as const, x: at.x, y: 0, w: at.w, h: h + (last ? 0 : 2), color: T.code.bg }, ...words] }
+          : { ops: words, panel: { id, inside: i > 0, x: at.x, w: at.w, bleed: padY, paint: (ctx, h) => {
+              ctx.fillStyle = T.code.bg
+              ctx.fillRect(0, 0, at.w, h)
+            } } }),
       })
     })
-  }
-
-  function image(b: Of<'image'>, at: Place) {
-    const { x, w } = at
-    const info = input.image(b.src)
-    const share = (b.size ?? 100) / 100
-    // the line under a picture belongs to it: one box, never split
-    const cap: TextStyle = { font: T.body.font, size: T.body.size * 0.8 * s, lineHeight: 1.6, color: T.footer.color, align: 'center' }
-    const capSt = kit.styler(cap, { rich: false })
-    const capRuns = b.caption ? [{ text: b.caption }] : []
-    const capLines: Line[] = b.caption ? breakBalanced(capRuns, { maxWidth: w * 0.86, size: cap.size, fontOf: capSt.font, measure }) : []
-    const capAdv = cap.size * cap.lineHeight
-    const sp = T.image.space ?? 0
-    const capGap = capLines.length ? cap.size * 0.7 + sp : 0
-    const capH = capGap + capLines.length * capAdv
-    const make = (maxH: number): Box => {
-      const ratio = info ? info.height / info.width : 0.6
-      let iw = (info ? Math.min(w, Math.max(info.width, w * 0.6)) : w) * share
-      let ih = iw * ratio
-      if (ih > maxH - capH) {
-        ih = Math.max(1, maxH - capH)
-        iw = ih / ratio
-      }
-      const ix = x + (w - iw) / 2
-      const r = T.image.radius
-      const seed = b.src.length
-      const { paint, after } = T.image
-      const ops: Op[] = []
-      if (paint) ops.push({ k: 'fn', x: ix, y: 0, h: ih, fn: (ctx) => paint(ctx, 0, 0, iw, ih, seed) })
-      ops.push(info ? { k: 'image', x: ix, y: 0, w: iw, h: ih, src: b.src, r } : { k: 'rect', x: ix, y: 0, w: iw, h: ih, color: 'rgba(127,127,127,0.15)', r })
-      if (after) ops.push({ k: 'fn', x: ix, y: 0, h: ih, fn: (ctx) => after(ctx, 0, 0, iw, ih, seed) })
-      capLines.forEach((l, i) => ops.push(...kit.lineOps(l, capRuns, x + w * 0.07, ih + capGap + i * capAdv, capAdv, cap.size, capSt, 'center', w * 0.86)))
-      const m = Math.max(paraGap * 1.3, 12 * U) + sp
-      return { h: ih + capH, mt: m, mb: m, keep: false, quote: b.quote, ops, fit: make }
-    }
-    boxes.push(make(Infinity))
   }
 
   function divider(b: Of<'hr'>, at: Place) {
@@ -322,7 +296,8 @@ export function flow(kit: Kit, blocks: Block[]): Box[] {
       else if (b.type === 'paragraph') paragraph(b, at)
       else if (b.type === 'listItem') listItem(b, at)
       else if (b.type === 'code') code(b, at)
-      else if (b.type === 'image') image(b, at)
+      else if (b.type === 'table') boxes.push(...table(kit, b, at))
+      else if (b.type === 'image') boxes.push(photo(kit, b, at))
       return boxes.splice(from).map((x) => ({ ...x, cx: place.x, cw: place.w }))
     })
 
@@ -339,7 +314,9 @@ export function flow(kit: Kit, blocks: Block[]): Box[] {
   const lastSection = SEC ? blocks.findLastIndex(isSection) : -1
   const closing = lastSection < 0 ? -1 : blocks.findIndex((b, i) => i > lastSection && b.type === 'hr' && b.quote === 0)
 
+  let done = 0
   blocks.forEach((b, i) => {
+    if (i < done) return
     const from = boxes.length
     const indent = b.quote * T.quote.indent
     const at = { x: col.x + indent, w: col.w - indent }
@@ -352,8 +329,13 @@ export function flow(kit: Kit, blocks: Block[]): Box[] {
       // the cells of a form are divided already
       if (!T.form) divider(b, at)
     }
-    else if (b.type === 'image') image(b, at)
-    else boxes.push({ h: 0, mt: 0, mb: 0, keep: false, quote: 0, ops: [], brk: true })
+    else if (b.type === 'table') boxes.push(...table(kit, b, at))
+    else if (b.type === 'image') {
+      // pictures one after another stand together
+      done = i + 1
+      while (done < blocks.length && done - i < 6 && blocks[done].type === 'image' && blocks[done].quote === b.quote) done++
+      boxes.push(done - i > 1 ? photos(kit, blocks.slice(i, done) as Of<'image'>[], at) : photo(kit, b, at))
+    } else boxes.push({ h: 0, mt: 0, mb: 0, keep: false, quote: 0, ops: [], brk: true })
     if (b.type !== 'paragraph' && b.type !== 'heading') dropCapPending = leadPending = false
     // whatever else is in a form gets a cell of its own
     if (T.form && boxes.length > from && !boxes[from].panel && !boxes[from].brk) boxes.push(...cell(kit, boxes.splice(from)))

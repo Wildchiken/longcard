@@ -1,7 +1,9 @@
 import type { FontSpec, TextStyle } from '../themes/types'
 import { fontString } from './fonts'
-import { breakBalanced, breakLines, tokens, type Line } from './linebreak'
+import { breakBalanced, breakLines, codeLines, tokens, type Line } from './linebreak'
 import type { LayoutInput } from './layout'
+import { makeKit, shift, type Box } from './page/kit'
+import { table } from './page/table'
 import { PAGE_WIDTH, RATIO_HEIGHT, type Block, type Measurer, type Op, type Page, type Run } from './types'
 
 // Vertical setting: characters run down, columns run from right to left.
@@ -388,6 +390,9 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
       case 'code':
         codeBlock(b.text)
         break
+      case 'table':
+        tableBlock(b)
+        break
       case 'image': {
         const info = image(b.src)
         const ratio = info ? info.height / info.width : 0.6
@@ -436,18 +441,67 @@ function build(input: LayoutInput, rows: number, extra = 0): Built {
     if (b.at && boxes[start]) boxes[start].at = b.at
   }
 
+  /** A table stays horizontal too: as many columns wide as its words need. */
+  function tableBlock(b: Extract<Block, { type: 'table' }>) {
+    const kit = makeKit({ ...input, settings: { ...settings, mode: 'long' } })
+    const high = (rows: Box[]) => rows.reduce((a, x) => a + x.h, 0)
+    const pad = em * 0.4
+    let n = Math.min(N, 3)
+    let rows: Box[] = []
+    let least = Infinity
+    // the narrowest that costs no row a second line it would not have on the full page
+    const whole = high(table(kit, b, { x: 0, w: N * P - pad * 2 }))
+    for (let k = n; k <= N; k++) {
+      const set = table(kit, b, { x: 0, w: k * P - pad * 2 })
+      const h = high(set)
+      if (h < least - 1) {
+        least = h
+        n = k
+        rows = set
+      }
+      if (h <= whole + 1) break
+    }
+    const sheet = (part: Op[], n: number): VBox => ({ n, gap: 0, keep: false, open: true, draw: (r, top) => part.map((o) => ({ ...o, x: o.x + r - n * P + pad, y: o.y + top })) })
+    const stack = (set: Box[]) => {
+      let h = 0
+      return set.flatMap((x) => shift(x.ops, (h += x.h) - x.h))
+    }
+    if (high(rows) <= H) {
+      // a little closer rather than on a page of its own
+      const least = Math.max(3, Math.ceil(n * 0.6))
+      const fit = (k: number) => {
+        const set = k < least ? [] : table(kit, b, { x: 0, w: k * P - pad * 2 })
+        return set.length && high(set) <= H ? sheet(stack(set), k) : null
+      }
+      return void boxes.push({ ...sheet(stack(rows), n), fit })
+    }
+    for (let from = 0; from < rows.length; ) {
+      const part: Op[] = []
+      let h = 0
+      const add = (r: { h: number; ops: Op[] }) => {
+        part.push(...shift(r.ops, h))
+        h += r.h
+      }
+      if (from && rows[from].again) add(rows[from].again!)
+      let to = from
+      while (to < rows.length && (to === from || h + rows[to].h <= H)) add(rows[to++])
+      if (to < rows.length && rows[to - 1].closes) part.push(...shift(rows[to - 1].closes!, h - rows[to - 1].h))
+      boxes.push(sheet(part, n))
+      from = to
+    }
+  }
+
   /** Code stays horizontal, in a panel as wide as it needs. */
   function codeBlock(src: string) {
     const size = (T.code.size ?? T.body.size * 0.8) * s
     const adv = size * 1.6
     const pd = size
     const font = fontString(T.code.font, size)
-    const runs = src.split('\n').map((t) => [{ text: t || ' ' }])
     const bo = { size, fontOf: () => font, measure: input.measure }
-    const natural = Math.max(...runs.map((r) => input.measure.width(r[0].text, font)))
+    const natural = Math.max(...codeLines(src, { ...bo, maxWidth: 1e6 }).map(({ line }) => (line.atoms[0]?.x ?? 0) + line.width))
     const wide = Math.min(N, Math.max(3, Math.ceil((natural + pd * 2 + 1) / P)))
     const per = Math.max(1, Math.floor((H - pd * 2) / adv))
-    const set = (n: number) => runs.flatMap((r) => breakLines(r, { ...bo, maxWidth: n * P - pd * 2 }))
+    const set = (n: number) => codeLines(src, { ...bo, maxWidth: n * P - pd * 2 }).map((l) => l.line)
     const panel = (part: Line[], n: number): VBox => ({
       n,
       gap: 0,

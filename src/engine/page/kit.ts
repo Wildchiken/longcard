@@ -1,6 +1,7 @@
 import type { FontSpec, TextStyle, Theme } from '../../themes/types'
 import { fontString } from '../fonts'
 import { breakBalanced, breakLines, type Line } from '../linebreak'
+import { wordsOf } from '../parse'
 import { PAGE_WIDTH, RATIO_HEIGHT, type Block, type DocSettings, type ImageInfo, type Measurer, type Op, type Run } from '../types'
 
 // What every part of a page is made with: the measures of this page, and the
@@ -42,6 +43,10 @@ export interface Box {
   reach?: number
   /** drawn only when the box is not the first on its page */
   topRule?: Op[]
+  /** comes again above the box when it is the first on its card: the head of a table */
+  again?: { h: number; ops: Op[] }
+  /** drawn only when the box is the last on its card and its block goes on overleaf */
+  closes?: Op[]
   /** starts a band of its own: which one, from 1 */
   band?: number
   /** ends the sections: below the rail, and on plain paper again */
@@ -70,7 +75,7 @@ export const baselineIn = (top: number, adv: number, size: number) => top + adv 
 
 /** "约 3 分钟" for Chinese text, "3 min read" otherwise. */
 export function readingTime(blocks: Block[]) {
-  const text = blocks.map((b) => ('runs' in b ? textOf(b.runs) : b.type === 'code' ? b.text : '')).join('')
+  const text = blocks.map(wordsOf).join('')
   const cjk = (text.match(/[\u3400-\u9fff]/g) ?? []).length
   const words = text.replace(/[\u3400-\u9fff]/g, ' ').split(/\s+/).filter((w) => /\w/.test(w)).length
   const min = Math.max(1, Math.round(cjk / 400 + words / 220))
