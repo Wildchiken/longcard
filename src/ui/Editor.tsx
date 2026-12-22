@@ -6,10 +6,13 @@ import { useLang, useT } from '../i18n'
 import { getImageBlob, putImage } from '../store/db'
 import { useDocs } from '../store/docs'
 import { sampleFor } from '../store/sample'
-import { PHONE, useMedia, useToast } from './hooks'
+import { useToast } from './hooks'
+import { useScreen } from './screen'
 import { presetById } from '../style/presets'
 import { Icon } from './icons'
-import { pickStyle, styleFor } from './StyleStrip'
+import { surface } from '../editor/place'
+import { pickStyle, styleFor } from '../store/choose'
+import { charCount } from './count'
 
 // A formatted editor: headings look like headings, bold looks bold, and no
 // Markdown marks are ever shown. Every change goes through the browser's own
@@ -143,13 +146,12 @@ async function compress(file: File): Promise<Blob> {
 type State = { block: string; bold: boolean; mark: boolean }
 type Tool = { key: string; label: string; icon?: () => React.ReactNode; text?: string; on?: boolean; run: () => void }
 
-export const charCount = (md: string) => md.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/[\s#>*=`\-[\]()!\\]/g, '').length
-
 const keep = (e: React.MouseEvent) => e.preventDefault() // keep the caret, and the keyboard, where they are
 
-export function Editor() {
+/** `before` and `after`: what else stands in the bar, at its two ends. */
+export function Editor({ before, after }: { before?: React.ReactNode; after?: React.ReactNode }) {
   const t = useT()
-  const compact = useMedia(PHONE)
+  const compact = useScreen() === 'phone'
   const [fmt, setFmt] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -163,6 +165,13 @@ export function Editor() {
   const shown = useRef<string | null>(null)
   const frame = useRef(0)
   const [state, setState] = useState<State>({ block: 'P', bold: false, mark: false })
+
+  useEffect(() => {
+    const el = (surface.current = ref.current)
+    return () => {
+      if (surface.current === el) surface.current = null
+    }
+  }, [])
 
   // Load the document into the editor, but never while the change came from it.
   useLayoutEffect(() => {
@@ -447,6 +456,7 @@ export function Editor() {
     <div className="writer">
       {!compact && (
         <div className="toolbar" role="toolbar">
+          {before}
           {tools.map((tool, i) =>
             tool ? (
               <button
@@ -464,6 +474,7 @@ export function Editor() {
               <span className="tool-sep" key={'s' + i} />
             ),
           )}
+          {after}
         </div>
       )}
       <input
@@ -624,17 +635,7 @@ export function Editor() {
                   {x.icon && <x.icon />}
                 </button>
               ))}
-            <button
-              className="tool kb-only"
-              aria-label={t('hideKb')}
-              onMouseDown={keep}
-              onClick={() => {
-                ref.current?.blur()
-                setFmt(false)
-              }}
-            >
-              <Icon.kbDown />
-            </button>
+            {after}
           </div>
           </div>}
         </div>

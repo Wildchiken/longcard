@@ -1,0 +1,144 @@
+:root {
+  /* near-neutral greys: the colours on screen should be those of the pages */
+  --bg: #f3f3f1;
+  --panel: #fbfbfa;
+  --raised: #ffffff;
+  --ink: #1a1a19;
+  --ink-2: #434340;
+  --muted: #656560;
+  --line: #e2e2de;
+  --line-2: #d2d2cd;
+  --desk: #e4e4e0;
+  --accent: #d2462b;
+  --focus: #2d5bff;
+  --on: #ffffff;
+  --shadow: 0 1px 2px rgba(40, 30, 10, 0.06), 0 8px 30px rgba(40, 30, 10, 0.1);
+  --paper-shadow: 0 1px 1px rgba(40, 30, 10, 0.08), 0 10px 26px -6px rgba(40, 30, 10, 0.22);
+  --tint: color-mix(in srgb, var(--ink) 6%, transparent);
+  --ui: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  --out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  color-scheme: light;
+}
+
+:root[data-scheme='dark'] {
+  --bg: #121211;
+  --panel: #191917;
+  --raised: #22221f;
+  --ink: #eeebe4;
+  --ink-2: #c9c5bc;
+  --muted: #98938a;
+  --line: #2b2a27;
+  --line-2: #3a3935;
+  --desk: #0c0c0b;
+  --focus: #7f9bff;
+  --on: #45433d;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 30px rgba(0, 0, 0, 0.5);
+  --paper-shadow: 0 1px 1px rgba(0, 0, 0, 0.5), 0 14px 30px -8px rgba(0, 0, 0, 0.7);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+/* Safari takes this from html only: without it, pulling down reloads the app */
+html {
+  overscroll-behavior: none;
+}
+
+html,
+body {
+  background: var(--bg);
+}
+
+/* the desk runs under the browser's own bars */
+html:has(.app[data-step='look']),
+html:has(.app[data-step='look']) body {
+  background: var(--desk);
+}
+
+body {
+  color: var(--ink);
+  font: 15px/1.5 var(--ui);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+svg {
+  flex: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* it is an app: only what was written can be selected */
+.app {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.rich,
+.input {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.hold img {
+  -webkit-touch-callout: default;
+}
+
+@keyframes rise {
+  from {
+    translate: 0 24px;
+    opacity: 0;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

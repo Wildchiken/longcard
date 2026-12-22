@@ -10,7 +10,7 @@ import { Icon } from './icons'
 import { Choices, Row, useLinger } from './parts'
 import { Save, useSaveLabel } from './Save'
 import { useScreen } from './screen'
-import { closeSheet, openSheet, useStep } from './steps'
+import { openSheet, useStep } from './steps'
 import { StyleBoard } from './Styles'
 import { Tune } from './Tune'
 import { setBreaking, setTab, useView, type Tab } from './view'
@@ -117,7 +117,7 @@ export function ModeSwitch() {
       className="seg mode"
       label={t('tabShape')}
       value={s.mode}
-      options={(['long', 'cards'] as const).map((id) => ({ id, name: t(id === 'long' ? 'long' : 'cards') }))}
+      options={(['long', 'cards'] as const).map((id) => ({ id, name: t(id === 'long' ? 'longShort' : 'cards') }))}
       onPick={(mode: DocSettings['mode']) => set({ mode })}
     />
   )
@@ -135,7 +135,7 @@ function SaveButton({ comp }: { comp: Composition | null }) {
 
 /** The tools as a column. Fine-tuning and saving are pages of it, so that they
  *  cover neither the text nor the picture. */
-export function ToolColumn({ comp }: { comp: Composition | null }) {
+export function ToolColumn({ comp, back, hidden }: { comp: Composition | null; back?: ReactNode; hidden?: boolean }) {
   const t = useT()
   const screen = useScreen()
   const sheet = useStep((s) => s.sheet)
@@ -143,8 +143,9 @@ export function ToolColumn({ comp }: { comp: Composition | null }) {
   const cards = useDocs((s) => s.doc!.settings.mode === 'cards')
   const breaking = useView((s) => s.breaking)
   return (
-    <aside className="tools" aria-label={t('tools')}>
+    <aside className="tools" aria-label={t('tools')} inert={hidden}>
       <div className="tools-main" inert={!!page && !leaving}>
+        {back}
         <div className="tools-body">
           <StyleBoard go={!!comp} rows={screen !== 'flat'} />
           <Palettes />
@@ -261,5 +262,3 @@ export function ToolCard({ comp }: { comp: Composition | null }) {
     </>
   )
 }
-
-export { closeSheet }

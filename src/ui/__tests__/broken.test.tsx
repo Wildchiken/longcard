@@ -25,7 +25,7 @@ afterEach(async () => {
 })
 
 function Page({ text }: { text: string }) {
-  const { comp, busy, failed } = useComposition(text, DEFAULT_SETTINGS, text, 0)
+  const { comp, busy, failed } = useComposition(text, DEFAULT_SETTINGS, text, 0, true)
   return `${comp?.content ?? 'none'} ${busy ? 'busy' : 'still'} ${failed ? 'failed' : 'fine'}`
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react'
 import type { Composition } from '../engine/render'
 import { downloadFile } from '../engine/share'
 import type { Block } from '../engine/types'
@@ -64,25 +64,24 @@ function Slider({ label, k, c }: { label: string; k: keyof StyleSpec['size']; c:
   if (!isLive(c.spec, `size.${k}`)) return null
   const [min, max, step] = SIZE_RANGE[k]
   const v = c.spec.size[k]
-  const put = (n: number) => {
-    c.set({ size: { [k]: Math.min(max, Math.max(min, Math.round(n / step) * step)) } })
-    c.show(ABOUT[k] ?? k)
-  }
-  const id = 'sz-' + k
   return (
-    <div className="slider">
-      <label htmlFor={id}>{label}</label>
-      <div className="stepper">
-        <button className="btn icon sm" onClick={() => put(v - step)} disabled={v <= min} aria-label={`${label} −`}>
-          −
-        </button>
-        <output>{step < 0.1 ? v.toFixed(2) : step < 1 ? v.toFixed(1) : Math.round(v)}</output>
-        <button className="btn icon sm" onClick={() => put(v + step)} disabled={v >= max} aria-label={`${label} +`}>
-          +
-        </button>
-      </div>
-      <input className="range" id={id} type="range" min={min} max={max} step={step} value={v} style={{ '--at': `${((v - min) / (max - min)) * 100}%` } as React.CSSProperties} onChange={(e) => put(Number(e.target.value))} />
-    </div>
+    <label className="slider">
+      <span>{label}</span>
+      <input
+        className="range"
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={v}
+        style={{ '--at': (v - min) / (max - min) } as CSSProperties}
+        onChange={(e) => {
+          c.set({ size: { [k]: Number(e.target.value) } })
+          c.show(ABOUT[k] ?? k)
+        }}
+      />
+      <output>{step < 0.1 ? v.toFixed(2) : Math.round(v * 10) / 10}</output>
+    </label>
   )
 }
 
@@ -241,7 +240,7 @@ export function Tune({ comp, shell: Shell, leaving }: { comp: Composition | null
         <Slider label={t('szPadY')} k="padY" c={c} />
       </Section>
 
-      <Section title={t('secEdges')}>
+      <Section title={t(settings.mode === 'cards' ? 'secEdges' : 'secEdgesLong')}>
         <Looks label={t('dMasthead')} k="masthead" c={c} />
         <Looks label={t('dEndMark')} k="endMark" c={c} />
         {settings.mode === 'cards' && (

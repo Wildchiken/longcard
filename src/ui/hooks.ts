@@ -17,8 +17,9 @@ export function hashString(s: string) {
   return h >>> 0
 }
 
-/** Lay out a document whenever it changes; keeps the last result while working. `failed`: there is none. */
-export function useComposition(content: string, settings: DocSettings, docId: string, date: number, delay = 140) {
+/** Lay out a document whenever it changes; keeps the last result while working.
+ *  `shown`: somebody is looking at it. `failed`: there is none. */
+export function useComposition(content: string, settings: DocSettings, docId: string, date: number, shown: boolean) {
   const [comp, setComp] = useState<Composition | null>(null)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -31,17 +32,28 @@ export function useComposition(content: string, settings: DocSettings, docId: st
     setFailed(false)
   }, [docId])
   const seq = useRef(0)
-  const shown = useRef(false)
+  const once = useRef(false)
+  /** how long the last one took, and what it was made from */
+  const cost = useRef(50)
+  const made = useRef<{ content: string; settings: DocSettings; late: number; fonts: unknown } | null>(null)
   const later = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => {
     const id = ++seq.current
+    const was = made.current
+    if (was?.content === content && was.settings === settings && was.late === late && was.fonts === fonts) return setBusy(false)
     setBusy(true)
     openImages(content)
-    const first = !shown.current
+    const first = !once.current
     let again: ReturnType<typeof setTimeout>
+    // While someone types, a slow page must not hold up the keys. On a phone the
+    // picture is not even on screen then; it is made when the typing pauses, or
+    // when it is asked for.
+    const typing = was?.settings === settings && was.content !== content
+    const wait = first ? 0 : !shown ? 900 : typing ? Math.min(400, 60 + cost.current) : 0
     const t = setTimeout(
       async () => {
         try {
+          const start = performance.now()
           const c = await compose(content, settings, {
             date,
             seed: hashString(docId),
@@ -50,8 +62,10 @@ export function useComposition(content: string, settings: DocSettings, docId: st
             upTo: first ? (settings.mode === 'cards' ? RATIO_HEIGHT[settings.ratio] * 3 : PAGE_WIDTH * 2.4) : Infinity,
             patience: first ? 8000 : 3000,
           })
+          cost.current = performance.now() - start
           if (id !== seq.current) return
-          shown.current = true
+          once.current = true
+          made.current = { content, settings, late, fonts }
           setComp(c)
           setFailed(false)
           if (unreadImages(content)) again = setTimeout(() => setLate((n) => n + 1), 5000)
@@ -63,19 +77,20 @@ export function useComposition(content: string, settings: DocSettings, docId: st
         } catch {
           if (id !== seq.current) return
           // rather no picture than that of another text
+          made.current = null
           setComp(null)
           setFailed(true)
         } finally {
           if (id === seq.current) setBusy(false)
         }
       },
-      first ? 0 : delay,
+      wait,
     )
     return () => {
       clearTimeout(t)
       clearTimeout(again)
     }
-  }, [content, settings, docId, date, delay, late, fonts])
+  }, [content, settings, docId, date, late, fonts, shown])
   return { comp, busy, failed }
 }
 
@@ -93,14 +108,13 @@ export function useMedia(query: string) {
   return m
 }
 
-export function useElementWidth<T extends HTMLElement>() {
+/** The width inside an element; while it is not shown, the one it had. */
+export function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null)
   const [w, setW] = useState(0)
   useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const ro = new ResizeObserver(([e]) => setW(Math.round(e.contentRect.width)))
-    ro.observe(el)
+    const ro = new ResizeObserver(([e]) => e.contentRect.width && setW(Math.floor(e.contentRect.width)))
+    ro.observe(ref.current!)
     return () => ro.disconnect()
   }, [])
   return [ref, w] as const

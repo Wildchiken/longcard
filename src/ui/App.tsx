@@ -1,20 +1,28 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
+import { topSpot } from '../editor/place'
+import { loadLetters, quiet } from '../engine/fonts'
+import type { Composition } from '../engine/render'
 import { useLang, useT } from '../i18n'
 import { useDocs } from '../store/docs'
-import { local } from '../store/local'
+import { step, useHistory } from '../store/history'
 import { useStyles } from '../store/styles'
-import { loadLetters, quiet } from '../engine/fonts'
-import { AdjustPanel } from './AdjustPanel'
-import { DocMenu } from './DocMenu'
-import { charCount, Editor } from './Editor'
-import { ErrorBoundary } from './ErrorBoundary'
-import { ExportPanel } from './ExportPanel'
-import { useApplyScheme, useComposition, useElementWidth, useMedia, useToast, useVisibleHeight } from './hooks'
+import { charCount } from './count'
+import { AppSettings, DocList, newDoc } from './Docs'
+import { Editor } from './Editor'
+import { useApplyScheme, useComposition, useToast, useVisibleHeight } from './hooks'
 import { Icon } from './icons'
-import { PagePlaceholder, Preview } from './Preview'
+import { Popover, useLinger } from './parts'
+import { Save } from './Save'
 import { SaveNotice } from './SaveNotice'
-import { StageTools } from './StyleStrip'
+import { useScreen } from './screen'
+import { Sheet } from './Sheet'
+import { openAt } from './sight'
+import { Stage } from './Stage'
+import { closeSheet, look, openSheet, useStep, write } from './steps'
+import { ModeSwitch, ToolCard, ToolColumn } from './Tools'
+import { Tune } from './Tune'
+import { setBreaking, useView } from './view'
 
 // has anyone typed or tapped since the page opened?
 let touched = false
@@ -23,9 +31,7 @@ for (const e of ['pointerdown', 'keydown', 'paste', 'drop']) addEventListener(e,
 function Pwa() {
   const t = useT()
   const show = useToast((s) => s.show)
-  const {
-    offlineReady: [offlineReady],
-  } = useRegisterSW({
+  useRegisterSW({
     // The new version is in place: any reload shows it. Do that at once if
     // nothing has been touched yet, otherwise leave the moment to the person.
     onNeedReload() {
@@ -48,9 +54,6 @@ function Pwa() {
       void Promise.all([import('../engine/export'), import('../store/backup')]).catch(() => {})
     },
   })
-  useEffect(() => {
-    if (offlineReady) show(t('offlineReady'))
-  }, [offlineReady]) // eslint-disable-line react-hooks/exhaustive-deps
   return null
 }
 
@@ -59,175 +62,17 @@ function ToastView() {
   if (!toast) return null
   return (
     <div className="toast" role="status" key={toast.id}>
-      {toast.text}
+      <span>{toast.text}</span>
       {toast.action && (
         <button
           onClick={() => {
-            toast.action!.run()
             hide()
+            toast.action!.run()
           }}
         >
           {toast.action.label}
         </button>
       )}
-    </div>
-  )
-}
-
-function history(cmd: 'undo' | 'redo') {
-  const ta = document.querySelector<HTMLElement>('.rich')
-  if (!ta) return
-  ta.focus()
-  document.execCommand(cmd)
-}
-
-function Workspace() {
-  const t = useT()
-  const doc = useDocs((s) => s.doc)!
-  const narrow = useMedia('(max-width: 860px)')
-  const [tab, setTab] = useState<'write' | 'preview'>('write')
-  // on most desktops the settings slide over the text, so that the picture
-  // stays where it is; only very wide windows have room for a third column
-  const roomy = useMedia('(min-width: 1440px)')
-  const drawer = !narrow && !roomy
-  const [adjust, setAdjust] = useState(() => roomy && local.get('lc.adjust') === '1')
-  const [exporting, setExporting] = useState(false)
-  const { comp, busy, failed } = useComposition(doc.content, doc.settings, doc.id, doc.createdAt)
-  const [stageRef, stageW] = useElementWidth<HTMLDivElement>()
-  const s = doc.settings
-  const empty = !doc.content.trim()
-  const toast = useToast((x) => x.show)
-  const broken = (
-    <div className="stage-empty">
-      <p>{t('pageBroken')}</p>
-    </div>
-  )
-
-  const toggleAdjust = () => {
-    const v = !adjust
-    setAdjust(v)
-    if (roomy) local.set('lc.adjust', v ? '1' : '0')
-  }
-
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'e') {
-        e.preventDefault()
-        if (!empty) setExporting(true)
-      } else if ((e.metaKey || e.ctrlKey) && e.key === 's') {
-        e.preventDefault()
-        e.stopPropagation()
-        void useDocs.getState().flush().then((ok) => toast(t(ok ? 'saved' : 'stillNotKept')))
-      } else if (e.key === 'Escape' && drawer) {
-        setAdjust(false)
-      }
-    }
-    // before the editor, which answers ⌘S on its own
-    window.addEventListener('keydown', k, true)
-    return () => window.removeEventListener('keydown', k, true)
-  }, [empty, drawer, t, toast])
-
-  const meta = comp && !empty ? (s.mode === 'long' ? `1080 × ${comp.pages[0].height}` : t('pages', { n: comp.pages.length })) : ''
-  const where = comp && !empty ? (s.mode === 'long' ? `${t('long')} · ${meta}` : `${t('cards')} · ${s.ratio} · ${meta}`) : ''
-  const saveLabel = comp && !empty && s.mode === 'cards' ? t('saveCards', { n: comp.pages.length }) : t('saveLong')
-
-  return (
-    <div className="app">
-      <div>
-      {narrow ? (
-        // one pane at a time: write, then preview, then save at the bottom
-        <header className="top flow" data-tab={tab}>
-          {tab === 'write' ? (
-            <>
-              <div className="nav-l">
-                <DocMenu compact />
-              </div>
-              <div className="nav-c">
-                <span className="nav-sub">{t('chars', { n: charCount(doc.content) })}</span>
-              </div>
-              <div className="nav-r">
-                <button className="btn nav-btn" onClick={() => setTab('preview')}>
-                  {t('goPreview')}
-                  <Icon.forward />
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="nav-l">
-                <button className="btn nav-btn back" onClick={() => setTab('write')}>
-                  <Icon.back />
-                  {t('backWrite')}
-                </button>
-              </div>
-              <div className="nav-c">
-                <b>{t('preview')}</b>
-                <span className="nav-sub">{where}</span>
-              </div>
-              <div className="nav-r" />
-            </>
-          )}
-        </header>
-      ) : (
-        <header className="top">
-          <Brand />
-          <DocMenu />
-          <span className="spacer" />
-          <button className="btn ghost icon" onClick={() => history('undo')} aria-label={t('undo')} title={t('undo')}>
-            <Icon.undo />
-          </button>
-          <button className="btn ghost icon" onClick={() => history('redo')} aria-label={t('redo')} title={t('redo')}>
-            <Icon.redo />
-          </button>
-        </header>
-      )}
-      <SaveNotice />
-      </div>
-
-      <main className="work" data-tab={tab} data-adjust={adjust && !narrow ? '1' : '0'}>
-        <section className="pane editor-pane" aria-label={t('write')}>
-          <Editor />
-        </section>
-
-        <section className="pane stage" aria-label={t('preview')}>
-          <StageTools onMore={toggleAdjust} moreOn={adjust} ready={!!comp} />
-          <div className="scroller" ref={stageRef}>
-            {empty ? (
-              <div className="stage-empty">
-                <Icon.tText />
-                <p>{t('emptyStage')}</p>
-              </div>
-            ) : comp ? (
-              stageW > 0 && (
-                <ErrorBoundary again={comp} instead={broken}>
-                  <Preview comp={comp} width={stageW} />
-                </ErrorBoundary>
-              )
-            ) : failed ? (
-              broken
-            ) : (
-              stageW > 0 && <PagePlaceholder settings={s} width={stageW} />
-            )}
-            {comp && !empty && !narrow && <p className="meta out-size">{meta}</p>}
-          </div>
-          <div className="stage-save">
-            <div className={'busy' + (busy && comp && !empty ? ' on' : '')}>{t('rendering')}</div>
-            <button className="btn primary save" onClick={() => setExporting(true)} disabled={!comp || empty} aria-keyshortcuts="Meta+E">
-              <Icon.save />
-              {saveLabel}
-            </button>
-          </div>
-        </section>
-
-        {adjust && (
-          <>
-            {!roomy && <div className={narrow ? 'scrim' : 'drawer-scrim'} onClick={toggleAdjust} />}
-            <AdjustPanel onClose={toggleAdjust} />
-          </>
-        )}
-      </main>
-
-      {exporting && comp && <ExportPanel comp={comp} title={saveLabel} onClose={() => setExporting(false)} />}
     </div>
   )
 }
@@ -239,6 +84,223 @@ function Brand() {
     <div className="brand">
       <span className="seal" />
       <span>Longcard</span>
+    </div>
+  )
+}
+
+function UndoRedo() {
+  const t = useT()
+  const can = useHistory()
+  return (
+    <span className="undo">
+      <button className="btn ghost icon" onClick={() => step('undo')} disabled={!can.undo} aria-label={t('undo')} title={`${t('undo')} ⌘Z`}>
+        <Icon.undo />
+      </button>
+      <button className="btn ghost icon" onClick={() => step('redo')} disabled={!can.redo} aria-label={t('redo')} title={`${t('redo')} ⇧⌘Z`}>
+        <Icon.redo />
+      </button>
+    </span>
+  )
+}
+
+const DocsButton = () => {
+  const t = useT()
+  return (
+    <button className="btn ghost icon" aria-haspopup="dialog" aria-label={t('docs')} title={t('docs')} onClick={() => openSheet('docs')}>
+      <Icon.docs />
+    </button>
+  )
+}
+
+/** Where only one of the two is on screen: on to the picture, at the paragraph that is being read. */
+function GoLook({ empty }: { empty: boolean }) {
+  const t = useT()
+  const from = useRef('')
+  return (
+    <button
+      className="btn primary go-look"
+      disabled={empty}
+      onClick={() => {
+        // unless nothing has moved since the picture was left
+        const at = topSpot()
+        if (from.current !== (at?.at ?? '')) openAt(at)
+        from.current = at?.at ?? ''
+        look()
+      }}
+    >
+      {t('preview')}
+      <Icon.forward />
+    </button>
+  )
+}
+
+function BackToText() {
+  const t = useT()
+  return (
+    <button className="btn ghost back" onClick={write} aria-label={t('backWrite')}>
+      <Icon.back />
+      <span>{t('backWrite')}</span>
+    </button>
+  )
+}
+
+function DeskHead() {
+  const t = useT()
+  const { title, dirty } = { title: useDocs((s) => s.doc!.title), dirty: useDocs((s) => s.dirty) }
+  return (
+    <header className="top">
+      <Brand />
+      <Popover
+        className="docs-pop"
+        button={(p) => (
+          <button className="doc-title" {...p}>
+            <i className={'save-dot' + (dirty ? ' dirty' : '')} title={dirty ? t('saving') : t('saved')} />
+            <b>{title || t('untitled')}</b>
+            <Icon.chevron />
+          </button>
+        )}
+      >
+        {(close) => <DocList close={close} />}
+      </Popover>
+      <button className="btn ghost" onClick={() => void newDoc()}>
+        <Icon.plus /> {t('newDoc')}
+      </button>
+      <UndoRedo />
+      <span className="spacer" />
+      <Popover
+        className="app-pop"
+        button={(p) => (
+          <button className="btn ghost" {...p}>
+            {t('app')}
+            <Icon.chevron />
+          </button>
+        )}
+      >
+        {() => <AppSettings />}
+      </Popover>
+    </header>
+  )
+}
+
+/** Sheets over a phone, and the list of texts on everything without room for a menu. */
+function Sheets({ comp }: { comp: Composition | null }) {
+  const t = useT()
+  const screen = useScreen()
+  const sheet = useStep((s) => s.sheet)
+  const mine = sheet === 'docs' ? screen !== 'desk' : screen === 'phone'
+  const { value, leaving } = useLinger(mine ? sheet : null, 220)
+  if (value === 'docs')
+    return (
+      <Sheet
+        name="docs"
+        title={t('docs')}
+        onClose={closeSheet}
+        leaving={leaving}
+        foot={
+          <button className="btn primary" onClick={() => (closeSheet(), void newDoc())}>
+            <Icon.plus /> {t('newDoc')}
+          </button>
+        }
+      >
+        <DocList close={closeSheet} />
+        <AppSettings />
+      </Sheet>
+    )
+  if (value === 'tune') return <Tune comp={comp} shell={Sheet} leaving={leaving} />
+  if (value === 'save' && comp) return <Save comp={comp} shell={Sheet} leaving={leaving} />
+  return null
+}
+
+const inField = (el: EventTarget | null) => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
+
+function Workspace() {
+  const t = useT()
+  const doc = useDocs((s) => s.doc)!
+  const screen = useScreen()
+  const looking = useStep((s) => s.look)
+  const breaking = useView((s) => s.breaking)
+  const toast = useToast((s) => s.show)
+  const beside = screen === 'desk'
+  const shown = beside || looking
+  const empty = !doc.content.trim()
+  const { comp, busy, failed } = useComposition(doc.content, doc.settings, doc.id, doc.createdAt, shown)
+  const ready = empty ? null : comp
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return
+      const key = e.key.toLowerCase()
+      const undo = key === 'z' && !inField(e.target)
+      const redo = undo ? e.shiftKey : key === 'y' && e.ctrlKey && !inField(e.target)
+      if (key === 'e' && !e.shiftKey) {
+        if (!empty) {
+          if (!shown) look()
+          openSheet('save')
+        }
+      } else if (key === 's') void useDocs.getState().flush().then((ok) => toast(t(ok ? 'saved' : 'stillNotKept')))
+      else if (undo || redo) step(redo ? 'redo' : 'undo')
+      else return
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    addEventListener('keydown', k, true)
+    return () => removeEventListener('keydown', k, true)
+  }, [empty, shown, t, toast])
+
+  const phone = screen === 'phone'
+  const cards = doc.settings.mode === 'cards'
+  const goLook = <GoLook empty={empty} />
+  return (
+    <div className="app" data-step={beside ? 'both' : looking ? 'look' : 'write'}>
+      {beside ? (
+        <DeskHead />
+      ) : looking ? (
+        screen !== 'flat' && (
+          <header className="top">
+            <BackToText />
+            {phone ? <ModeSwitch /> : <b className="top-title">{doc.title || t('untitled')}</b>}
+            <span className="top-end">
+              {phone && cards && !empty && (
+                <button className="btn ghost" aria-pressed={breaking} disabled={!comp} onClick={() => setBreaking(!breaking)}>
+                  {t('breaks')}
+                </button>
+              )}
+            </span>
+          </header>
+        )
+      ) : (
+        screen !== 'flat' && (
+          <header className="top">
+            <DocsButton />
+            {phone ? <span className="top-note">{t('chars', { n: charCount(doc.content) })}</span> : <b className="top-title">{doc.title || t('untitled')}</b>}
+            <UndoRedo />
+            {!phone && goLook}
+          </header>
+        )
+      )}
+      <SaveNotice />
+
+      <main className="work">
+        <section className="write" aria-label={t('write')} inert={!beside && looking}>
+          <Editor
+            key={doc.id}
+            before={
+              screen === 'flat' && (
+                <>
+                  <DocsButton />
+                  <UndoRedo />
+                </>
+              )
+            }
+            after={(phone || screen === 'flat') && goLook}
+          />
+        </section>
+        <Stage comp={comp} empty={empty} busy={busy} failed={failed} beside={beside} shown={shown} foot={phone ? <ToolCard comp={ready} /> : undefined} />
+        {!phone && <ToolColumn comp={ready} back={screen === 'flat' && <BackToText />} hidden={!shown} />}
+      </main>
+
+      <Sheets comp={ready} />
+      <ToastView />
     </div>
   )
 }
@@ -267,7 +329,6 @@ export function App() {
   return (
     <>
       {ready && fontsReady && doc ? <Workspace /> : null}
-      <ToastView />
       {calm && <Pwa />}
     </>
   )

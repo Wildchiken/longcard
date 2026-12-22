@@ -3,6 +3,7 @@ import { goTo } from '../editor/place'
 import type { Composition } from '../engine/render'
 import { useT } from '../i18n'
 import { useDocs } from '../store/docs'
+import { ErrorBoundary } from './ErrorBoundary'
 import { useWidth } from './hooks'
 import { Icon } from './icons'
 import { PagePlaceholder, Preview } from './Preview'
@@ -29,7 +30,7 @@ function BreakBar() {
  * `foot`: on a phone the tools lie on the lower edge of the desk; they are part
  * of what scrolls, so that a swipe that starts on them moves the page.
  */
-export function Stage({ comp, empty, busy, beside, shown, foot }: { comp: Composition | null; empty: boolean; busy: boolean; beside: boolean; shown: boolean; foot?: ReactNode }) {
+export function Stage({ comp, empty, busy, failed, beside, shown, foot }: { comp: Composition | null; empty: boolean; busy: boolean; failed: boolean; beside: boolean; shown: boolean; foot?: ReactNode }) {
   const t = useT()
   const doc = useDocs((s) => s.doc)!
   const box = useRef<HTMLDivElement>(null)
@@ -76,8 +77,13 @@ export function Stage({ comp, empty, busy, beside, shown, foot }: { comp: Compos
   }
 
   const long = doc.settings.mode === 'long'
+  const broken = (
+    <div className="stage-empty">
+      <p>{t('pageBroken')}</p>
+    </div>
+  )
   return (
-    <section className="stage" aria-label={t('preview')}>
+    <section className="stage" aria-label={t('preview')} inert={!shown}>
       <div className="scroller" ref={box} onClick={onClick} data-breaking={breaking || undefined}>
         <div className="room" ref={room}>
           {empty ? (
@@ -88,10 +94,12 @@ export function Stage({ comp, empty, busy, beside, shown, foot }: { comp: Compos
           ) : (
             width > 0 &&
             (comp ? (
-              <>
+              <ErrorBoundary again={comp} instead={broken}>
                 <Preview comp={comp} width={width} breaking={breaking} tools={hasMouse() ? (p) => <CardTools comp={comp} index={p.index} /> : undefined} />
                 {long && !foot && <p className="out-size">{t('sizeHint', { w: comp.pages[0].width, h: Math.round(comp.pages[0].height) })}</p>}
-              </>
+              </ErrorBoundary>
+            ) : failed ? (
+              broken
             ) : (
               <PagePlaceholder settings={doc.settings} width={width} />
             ))

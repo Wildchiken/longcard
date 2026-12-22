@@ -93,8 +93,11 @@ export function Peek({ kind, spec, styleId, words }: { kind: Kind; spec: StyleSp
     let live = true
     const settings = { ...DEFAULT_SETTINGS, styleId, style: spec, mode: shot.cards ? ('cards' as const) : ('long' as const), ratio: '1:1' as const, cover: kind === 'cover', signature: 'Longcard', showSignature: true }
     line = line
-      .then(() => live && compose(text, settings, { date: Date.now(), seed: 1, resolveBlob: async () => undefined, upTo: 1600, rank: 2, patience: 30000 }))
-      .then((c) => live && c && setComp(c))
+      .then(async () => {
+        if (!live) return
+        const c = await compose(text, settings, { date: Date.now(), seed: 1, resolveBlob: async () => undefined, upTo: 1600, rank: 2, patience: 30000 })
+        if (live) setComp(c)
+      })
       .catch(() => {})
     return () => void (live = false)
   }, [kind, spec, styleId, text]) // eslint-disable-line react-hooks/exhaustive-deps
