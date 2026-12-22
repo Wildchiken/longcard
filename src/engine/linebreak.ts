@@ -97,6 +97,8 @@ export interface BreakOptions {
   measure: Measurer
   /** set in columns: widths are heights */
   vertical?: boolean
+  /** lines of code: only spaces and addresses break, and quotes stay as they are */
+  code?: boolean
 }
 
 // ── from text to atoms ──
@@ -122,9 +124,17 @@ function isChinese(text: string, at: number) {
 
 /** "state-of-the-art" may break after a hyphen, "GPT-4", "2020—2026" and "e-mail" may not */
 const AT_HYPHEN = /(?<=\p{L}{2}[-–—])(?=\p{L}{3})/u
-const ADDRESS = /^(?:https?:\/\/|www\.)|^[^@]+@[^@]+\.|^(?=.*[a-z])(?=.{12})(?:.*[/_?&=]){2}/i
 /** an address breaks after its marks, with more than a letter or two for the next line */
 const IN_ADDRESS = /(?<=[/?&=_@-]|\D\.)(?=[^/?&=_.@-]{3})/
+const WEB = /^(?:https?:\/\/|www\.)/i
+/** … and so do a mail address, the path of a file, a very_long_name */
+const LIKE_IT = /^[^@]+@[^@]+\.|^(?=.*[a-z])(?=.{12})(?:.*[/_?&=]){2}/i
+
+/** What a long word may be broken into. In code only a web address is. */
+function partsOf(word: string, code?: boolean): string[] {
+  if (WEB.test(word) || (!code && LIKE_IT.test(word))) return word.split(IN_ADDRESS)
+  return code ? [word] : word.split(AT_HYPHEN)
+}
 
 interface Piece {
   text: string
@@ -134,12 +144,12 @@ interface Piece {
 }
 
 /** What a stretch of text is measured in: CJK characters, spaces, words. `all` is the text it stands in, from `at` on. */
-function pieces(text: string, all = text, at = 0): Piece[] {
+function pieces(text: string, all = text, at = 0, code?: boolean): Piece[] {
   const out: Piece[] = []
   const shared = SHARED.test(text) && CJK_RE.test(all)
   let word = ''
   const flush = () => {
-    if (word) word.split(ADDRESS.test(word) ? IN_ADDRESS : AT_HYPHEN).forEach((t, i) => out.push({ text: t, kind: 'word', tight: i > 0 }))
+    if (word) partsOf(word, code).forEach((t, i) => out.push({ text: t, kind: 'word', tight: i > 0 }))
     word = ''
   }
   for (const g of graphemes(text)) {
@@ -169,9 +179,9 @@ function atomize(runs: Run[], opt: BreakOptions): Atom[] {
   let at = 0
   runs.forEach((run, ri) => {
     const font = opt.fontOf(run)
-    for (const { text, kind, tight } of pieces(run.text, all, at)) {
+    for (const { text, kind, tight } of pieces(run.text, all, at, opt.code)) {
       const atom = { text, kind, run: ri, font, w: 0, glue: false, gap: 0, give: 0, tight }
-      if (kind === 'word' && QUOTE.test(text) && measure.width('’', font) > size * 0.8) {
+      if (kind === 'word' && !opt.code && QUOTE.test(text) && measure.width('’', font) > size * 0.8) {
         text.split(/(?<=[“”‘’])|(?=[“”‘’])/).forEach((t, i) => {
           const part = { ...atom, text: t, glue: i > 0, tight: tight || i > 0 }
           const [from, w] = QUOTES[t] ?? []
@@ -717,6 +727,6 @@ export function codeLines(text: string, opt: BreakOptions): { line: Line; runs: 
     const runs: Run[] = [{ text: words }]
     // however deep, half of the measure is for the words
     const at = Math.min(deep * step, opt.maxWidth / 2)
-    return breakLines(runs, { ...opt, indent: (k) => at + (k ? em * 2 : 0) }).map((line) => ({ line, runs }))
+    return breakLines(runs, { ...opt, code: true, indent: (k) => at + (k ? em * 2 : 0) }).map((line) => ({ line, runs }))
   })
 }

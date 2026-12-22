@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { breakBalanced, breakLines, tokens, type Line } from '../linebreak'
+import { breakBalanced, breakLines, codeLines, tokens, type Line } from '../linebreak'
 import { fakeMeasurer } from '../measure'
 import type { Run } from '../types'
 import { badEnds, plain, TITLES } from './titles'
@@ -132,6 +132,11 @@ describe('long words', () => {
     const lines = text([{ text: '更多例子见 https://www.example.com/articles/2026/business-english?lang=zh&page=2' }], 100)
     expect(lines[0]).toBe('更多例子见 https://')
     for (const l of lines.slice(0, -1)) expect(l).toMatch(/[/?&=_.@-]$/)
+  })
+
+  it('leaves the words of code whole', () => {
+    const rows = codeLines('brew install --cask visual-studio-code', opt(150))
+    expect(said(rows.map((r) => r.line))).toEqual(['brew install --cask', 'visual-studio-code'])
   })
 })
 
