@@ -47,13 +47,15 @@ it('makes small copies for thumbnails, and never shows them in the text itself',
 })
 
 it('asks again for a photograph that could not be read, not for one that is broken', async () => {
-  const { imageInfo, loadImages, openImages, retryFailedImages, unreadImages } = await load()
+  const { imageInfo, loadImages, openImages, readAgain, retryFailedImages, unreadImages } = await load()
   const text = '![](lc:a)'
   openImages(text)
-  await loadImages(['lc:a'], () => Promise.reject(new Error('no connection')))
-  expect(unreadImages(text)).toBe(true)
-  await loadImages(['lc:a'], photo)
-  expect([unreadImages(text), imageInfo('lc:a')?.width]).toEqual([false, 2000])
+  const away = () => Promise.reject(new Error('no connection'))
+  await loadImages(['lc:a'], away)
+  expect(unreadImages(text)).toEqual(['lc:a'])
+  expect(await readAgain(['lc:a'], away)).toBe(false)
+  expect(await readAgain(['lc:a'], photo)).toBe(true)
+  expect([unreadImages(text), imageInfo('lc:a')?.width]).toEqual([[], 2000])
 
   const decode = vi.fn(async () => Promise.reject(new Error('cannot be decoded')))
   vi.stubGlobal('createImageBitmap', decode)
