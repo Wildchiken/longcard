@@ -291,7 +291,7 @@ function build(input: LayoutInput, rows: number, extra = 0, poem = 0): Built {
       const st = { ...base, size: base.size * k }
       return { st, lines: breakBalanced(runs, { maxWidth, size: st.size, fontOf: fontOf(st, false), measure, vertical: true }) }
     }
-    const paused = (ls: Line[]) => ls.slice(0, -1).every((l) => /[，。、；：！？」』》】）｜]$/.test(l.atoms[l.atoms.length - 1]?.text ?? ''))
+    const paused = (ls: Line[]) => ls.slice(0, -1).every((l) => l.paused || /[」』》】）]$/.test(l.atoms[l.atoms.length - 1]?.text ?? ''))
     const full = at(1)
     if (full.lines.length < 2 || paused(full.lines)) return full
     let fewer: typeof full | null = null

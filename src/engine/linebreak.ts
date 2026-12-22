@@ -84,6 +84,8 @@ export interface Line {
   width: number
   /** line ended because of an explicit line break or end of paragraph */
   last: boolean
+  /** a line of a title that ends where the text pauses; the mark itself may be left out */
+  paused?: boolean
 }
 
 export interface BreakOptions {
@@ -180,9 +182,10 @@ function atomize(runs: Run[], opt: BreakOptions): Atom[] {
   runs.forEach((run, ri) => {
     const font = opt.fontOf(run)
     const square = (c: string) => QUOTES[c] && measure.width(c, font) > size * 0.8
-    for (const { text, kind, tight } of pieces(run.text, all, at, opt.code)) {
+    const code = opt.code || run.code
+    for (const { text, kind, tight } of pieces(run.text, all, at, code)) {
       const atom = { text, kind, run: ri, font, w: 0, glue: false, gap: 0, give: 0, tight }
-      const parts = kind === 'word' && !opt.code && QUOTE.test(text) ? text.split(/(?<=[“”‘’])|(?=[“”‘’])/) : []
+      const parts = kind === 'word' && !code && QUOTE.test(text) ? text.split(/(?<=[“”‘’])|(?=[“”‘’])/) : []
       if (parts.some(square))
         parts.forEach((t, i) => {
           const part = { ...atom, text: t, glue: i > 0, tight: tight || i > 0 }
@@ -204,6 +207,8 @@ function atomize(runs: Run[], opt: BreakOptions): Atom[] {
     // but "’n’" and ".NET" do start one
     const begins = prev.kind === 'space' && (a.squeezed || ALNUM_RE.test(a.text))
     if (NO_START.has(firstChar) && a.kind !== 'space' && !begins) a.glue = true
+    // 奶茶/咖啡: the mark stays with the word before it
+    if (/^[-~/]$/.test(a.text) && prev.kind !== 'space') a.glue = true
     if (NO_END.has(prevLast) && prev.kind !== 'space') a.glue = true
     if (prev.kind === 'space') a.give = prev.w * 0.25
     // CJK ideograph next to a Latin letter or digit: add a little air
@@ -296,8 +301,8 @@ export function breakLines(runs: Run[], opt: BreakOptions): Line[] {
   let from = 0
   do {
     // an explicit line break ends a paragraph of its own
-    const nl = atoms.findIndex((a, i) => i >= from && a.kind === 'nl')
-    const to = nl < 0 ? atoms.length : nl
+    let to = from
+    while (to < atoms.length && atoms[to].kind !== 'nl') to++
     lines.push(...setLines(atoms.slice(from, to), opt, lines.length))
     from = to + 1
   } while (from < atoms.length)
@@ -334,6 +339,8 @@ function setLines(raw: Atom[], opt: BreakOptions, first: number): Line[] {
   const give = sums(atoms, (a) => (justify ? a.give : 0))
   const gaps = sums(atoms, (a) => (a.tight ? 0 : 1))
   const letters = sums(atoms, lettersOf)
+  const cuts = atoms.map((a) => cut(a, opt))
+  const hangs = atoms.map((a) => hang(a, opt))
   // a line may start with these atoms, and spaces go with the line they end
   const starts = atoms.flatMap((a, i) => (i && (a.glue || a.kind === 'space') ? [] : i)).concat(n)
   const ends = starts.map((j) => {
@@ -344,7 +351,7 @@ function setLines(raw: Atom[], opt: BreakOptions, first: number): Line[] {
   /** the space left on a line from one stop to another */
   const left = (a: number, b: number, max: number) => {
     const i = starts[a]
-    return max - wide(i, ends[b]) + (atoms[i]?.gap ?? 0) + cut(atoms[i], opt) + hang(atoms[ends[b] - 1], opt)
+    return max - wide(i, ends[b]) + atoms[i].gap + cuts[i] + (hangs[ends[b] - 1] ?? 0)
   }
   /** how bad such a line looks */
   const cost = (a: number, b: number, max: number) => {
@@ -380,8 +387,8 @@ function setLines(raw: Atom[], opt: BreakOptions, first: number): Line[] {
       }
     }
     const ways = [...found.values()].filter((w) => !done || w.cost < done.cost)
-    const least = Math.min(...ways.map((w) => w.cost))
-    open = ways.filter((w) => w.cost < least + 6).sort((a, b) => a.stop - b.stop)
+    // in a long paragraph nearly every stop can be reached: the best few will do
+    open = ways.sort((a, b) => a.cost - b.cost).slice(0, 12).filter((w, _, [best]) => w.cost < best.cost + 6).sort((a, b) => a.stop - b.stop)
   }
 
   // a width that is no number leaves no way at all; the words are kept even so
@@ -429,6 +436,7 @@ const HAS_NUMBER = /(?:[月年日时]薪|人均|均价|[年月]入|凌晨|[早�
 const LACKING = new RegExp(
   // not in "2026 年会更好", "三年会怎样"
   `(?:演唱|发布|音乐|运动|同学|读书|家长|分享|见面|招聘|展览|博览|交流|座谈|说明|委员|基金|学生|生日|(?<![\\d ${NUMERAL}今明后去前每来多])年)会|` +
+    `(?<![最当])初[${NUMERAL}]|` +
     '内卷|内耗|内娱|外卖|外包|中考|中年|后端|团建|入住|熊孩子|双十一|科目二|分数线|节假日|过来人|自媒体|自驾游|短视频|长视频|笔记本|日记本|错题本|观后感|' +
     '性价比|公积金|首付|平替|预制菜|热干面|螺蛳粉|菜市场|急诊科|电动车|网约车|电饭煲|破壁机|路由器|普拉提|断舍离|异地恋|婚纱照|铲屎官|' +
     '云计算|元宇宙|人工智能|机器学习|深度学习|智能手机|产品经理|体检报告|年度总结|便利商店|原生家庭|思维导图|空气炸锅|自由职业|数字游民|' +
@@ -440,6 +448,8 @@ const TWO_IN_ONE = /^([我你您他她它了]|人(?=[去在来來说說]))([^们
 /** English: "a / bakery", "10 / minutes" are worse than "from / a bakery" */
 const ARTICLES = /^(?:an?|the|my|your|our|\d+)$/i
 const PREPOSITIONS = /^(?:of|to|in|on|at|for|from|by|with|and|or|is)$/i
+/** "Python 3", "week 12": the number is part of the name. Not in "read 30 books", "after 12 long years". */
+const NAMED = /\b(?!(?:an?|the|my|your|our|of|to|in|on|at|for|from|by|with|and|or|is) )[a-z]+ \d+\b(?! (?:[a-z]+ )?[a-z]{3,}s\b)/gi
 
 /** What a break costs. From here on it is a mistake ("8 / 件事", "体检 / 表"), not a matter of taste; */
 const BAD = 0.8
@@ -549,9 +559,21 @@ function wordsIn(text: string): Word[] {
   return out
 }
 
+/**
+ * From one to another: "周一～周五", "3 月 - 5 月", "成都-重庆三日游". Without its
+ * dash it says something else. After more than a word a dash is a pause: "年终总结 - 杭州".
+ */
+function rangesIn(w: Word[]): [number, number][] {
+  const isWord = (x: Word) => HAN.test(x.s) && x.s.length <= 4 && /^(?:word|thing|time|number|counted)$/.test(x.role)
+  return w.slice(2).flatMap((b, i): [number, number][] => {
+    const a = w[i]
+    const joined = (isNumber(a.s[0]) && isNumber(b.s[0])) || (isWord(a) && isWord(b) && (w[i - 1]?.role ?? 'mark') === 'mark')
+    return joined && /^[-–—~～]$/.test(w[i + 1].s) ? [[a.at, b.at + b.s.length]] : []
+  })
+}
+
 /** What it costs to end a line before each word of a title. */
-function phraseCosts(text: string): Map<number, number> {
-  const w = wordsIn(text)
+function phraseCosts(text: string, w: Word[]): Map<number, number> {
   const role = (i: number): Role => w[i]?.role ?? 'mark'
   const plain = (i: number) => role(i) === 'word' || role(i) === 'latin'
   // Single characters are what is left of words the dictionary lacks. They go in
@@ -573,7 +595,7 @@ function phraseCosts(text: string): Map<number, number> {
     const [a, b] = [w[i - 1], w[i]]
     const { at } = b
     const han = HAN.test(b.s)
-    if (/^(?:别|別|.?[不没沒未勿莫])$/.test(a.s)) return NEVER
+    if (/^(?:别|別|.*[不没沒未勿莫])$/.test(a.s)) return NEVER
     if (leans.has(i)) return BAD
     if (isNumber(b.s[0]) && HAS_NUMBER.test(text.slice(0, at))) return BAD
     // 走着走着, 慢慢
@@ -608,13 +630,19 @@ interface Stop {
 /** Stays on one line if it can: the name of a book, a word or two in quotes. */
 const QUOTED = /《[^》]*》|[“「][^”」]{1,6}[”」]/g
 
+/** What it costs to end a line of an English title with a word; `name`: it is the number of one, "Python 3". */
+const afterWord = (word: string, name: boolean) => (name ? 0.1 : ARTICLES.test(word) ? 0.5 : PREPOSITIONS.test(word) ? 0.3 : 0.1)
+
 /** Every place a title may break, with how much it hurts to break there. */
 function titleBreaks(atoms: Atom[]): Stop[] {
   // in a column the digits of a year have characters of their own (vertical.ts)
   const text = atoms.map((a) => a.text).join('').replace(/[\ue010-\ue019]/g, (c) => String(c.charCodeAt(0) - 0xe010))
   const mixed = CJK_RE.test(text)
-  const phrases = phraseCosts(text)
-  const quoted = [...text.matchAll(QUOTED)].map((m) => [m.index, m.index + m[0].length])
+  const words = wordsIn(text)
+  const phrases = phraseCosts(text, words)
+  const found = (what: RegExp) => [...text.matchAll(what)].map((m) => [m.index, m.index + m[0].length])
+  const whole = [...rangesIn(words), ...found(QUOTED)]
+  const names = found(NAMED)
   const out: Stop[] = []
   let pos = 0
   for (let i = 1; i < atoms.length; i++) {
@@ -625,21 +653,25 @@ function titleBreaks(atoms: Atom[]): Stop[] {
     const prev = spaced ? atoms[i - 2] : atoms[i - 1]
     if (!prev) continue
     const end = Array.from(prev.text).pop()!
+    const named = names.some(([a, b]) => pos > a && pos < b)
     let cost = phrases.get(pos) ?? WORSE
     if (next.hard) cost = WORSE
     // "small- / town"
-    else if (next.tight || quoted.some(([a, b]) => pos > a && pos < b)) cost = BAD
+    else if (next.tight || whole.some(([a, b]) => pos > a && pos < b)) cost = Math.max(BAD, cost)
     // the dot in "卡尔·马克思" or "北京·上海", not one between two parts
     else if (end === '·' && !spaced) cost = 0.7
-    else if (/[。；：！？—｜|:;!?·]/.test(end)) cost = -0.5
+    else if (/[。；：！？—｜|:;!?·]/.test(end) || (spaced && /^[-–•]$/.test(prev.text))) cost = -0.5
     else if (/[，、,]/.test(end)) cost = -0.25
+    // 奶茶/咖啡, 小米×徕卡
+    else if (!spaced && /^[+&×]$/.test(next.text)) cost = BAD
+    else if (!spaced && /[/+&×~～]/.test(end)) cost = 0.5
     // a quoted word is a word like any other, and 《 begins a phrase
     else if (CLOSERS.has(end)) cost = cost < BAD ? 0.08 : cost
     else if (OPENERS.has(next.text)) cost = cost < BAD ? 0 : cost
     else if (EMOJI.test(next.text)) cost = BAD
     else if (/^[\u3041-\u309f]/.test(next.text)) cost = BAD
     // Latin words in a row are one name in a Chinese title
-    else if (prev.kind === 'word' && next.kind === 'word') cost = mixed ? BAD : ARTICLES.test(prev.text) ? 0.5 : PREPOSITIONS.test(prev.text) ? 0.3 : 0.1
+    else if (prev.kind === 'word' && next.kind === 'word') cost = mixed ? (named ? WORSE : BAD) : named ? 0.5 : afterWord(prev.text, names.some(([, b]) => b === pos - 1))
     // a space typed between Chinese words is a pause
     else if (spaced && prev.kind === 'cjk' && next.kind === 'cjk') cost = -0.2
     out.push({ at: i, cost })
@@ -648,9 +680,9 @@ function titleBreaks(atoms: Atom[]): Stop[] {
 }
 
 /** A bar or a dash between two parts of a title: at the end of a line the line end does its work. */
-const BAR = /^(?:[｜|]|[—–]{1,2})$/
-/** So does it for these if they stand free ("周末 · 两天", not "北京·上海"), */
-const DOT = /^[·•–-]$/
+const BAR = /^(?:[｜|]|[—–]{2})$/
+/** So does it for these if they stand free ("周末 · 两天", not "北京·上海" or "西湖—九溪"), */
+const DOT = /^[·•—–-]$/
 /** and on a poster for these. A question or a cry stays one. */
 const PAUSE = /[，,、：:]$/
 
@@ -658,19 +690,22 @@ const PAUSE = /[，,、：:]$/
 const PAUSES = /[，,、。；：！？｜…—]$/
 
 /** The atoms of a line, less what its end makes needless. */
-function trimmed(atoms: Atom[], opt: BreakOptions, poster: boolean): Atom[] {
+function trimmed(atoms: Atom[], opt: BreakOptions, poster: boolean, paused: boolean): Atom[] {
   let n = atoms.length
-  // the dash in "2025—2026" is no bar, even where the line is too short for it
-  const is = (i: number, mark: RegExp) => !!atoms[i] && !atoms[i].tight && mark.test(atoms[i].text)
+  // only where the text pauses: the dash in "初一 - 初七" stays, even where the line is too short for it
+  const is = (i: number, mark: RegExp) => paused && !!atoms[i] && mark.test(atoms[i].text)
   while (atoms[n - 1]?.kind === 'space' || is(n - 1, BAR) || (is(n - 1, DOT) && atoms[n - 2]?.kind === 'space')) n--
   const end = atoms[n - 1]
-  if (!end || !poster || !PAUSE.test(end.text)) return atoms.slice(0, n)
+  if (!end || !poster || !paused || !PAUSE.test(end.text)) return atoms.slice(0, n)
   const text = end.text.replace(PAUSE, '')
   return [...atoms.slice(0, n - 1), ...(text ? [{ ...end, text, w: opt.measure.width(text, end.font) }] : [])]
 }
 
-/** A title in so many lines; `cost`: how much its breaks hurt, `bad`: one of them is a mistake. */
-export type InLines = { lines: Line[]; bad: boolean; cost: number } | null
+/**
+ * A title in so many lines. `cost`: how well its breaks read, pauses make up for
+ * others; `hurt`: the same without the good ones; `bad`: one of them is a mistake.
+ */
+export type InLines = { lines: Line[]; bad: boolean; cost: number; hurt: number } | null
 
 export const titleInLines = (runs: Run[], opt: BreakOptions, n: number): InLines => titleWays(runs, opt, n)[n - 1]
 
@@ -688,12 +723,16 @@ export function titleWays(runs: Run[], opt: BreakOptions, most: number, poster =
   for (let i = 0; i < end; i++)
     for (let j = i + 1; j <= end; j++) {
       const of = atoms.slice(stops[i].at, stops[j].at)
-      const line = place(j < end ? trimmed(of, opt, poster) : of, j === end && !poster, opt.maxWidth, 0, opt)
+      const paused = stops[j].cost < 0
+      const line = { ...place(j < end ? trimmed(of, opt, poster, paused) : of, j === end && !poster, opt.maxWidth, 0, opt), paused }
       if (line.width > opt.maxWidth + 0.01) break
       const letters = of.reduce((n, a) => n + lettersOf(a), 0)
       const since = of.reduce((n, a) => (PAUSES.test(a.text) ? 0 : n + lettersOf(a)), 0)
       // a line of one letter; one that goes on for a word after a pause: "…，我的 / 身体"
-      const poor = letters <= 1 ? BAD : j < end && since && since <= 2 && since < letters ? 0.3 : 0
+      const goesOn = j < end && !paused && since < letters
+      // the end of one phrase and the beginning of another: "孩子不爱吃饭 / 怎么办？儿科医生 / 给出建议"
+      const torn = goesOn && i > 0 && stops[i].cost >= 0
+      const poor = letters <= 1 ? BAD : goesOn && since && (since <= 2 || torn) ? 0.5 : 0
       pieces[i][j] = { line, cost: stops[j].cost + poor }
     }
   const whole = widthOf(atoms)
@@ -717,21 +756,23 @@ export function titleWays(runs: Run[], opt: BreakOptions, most: number, poster =
     const lines: Line[] = []
     let bad = false
     let cost = 0
+    let hurt = 0
     for (let k = n, i = end; k > 0; k--) {
       const { from } = best[k][i]
       const piece = pieces[from][i]!
       bad ||= piece.cost >= BAD
       cost += piece.cost
+      hurt += Math.max(0, piece.cost)
       lines.unshift(piece.line)
       i = from
     }
-    return { lines, bad, cost }
+    return { lines, bad, cost, hurt }
   })
 }
 
 /** Past this a "title" is really a paragraph. */
 const TITLE_LINES = 10
-/** How much better its breaks have to be for a title to take one more line. */
+/** How much less its breaks have to hurt for a title to take one more line: a pause alone is no reason to. */
 const ONE_MORE = 0.3
 
 /**
@@ -743,7 +784,7 @@ export function breakBalanced(runs: Run[], opt: BreakOptions): Line[] {
   const n = lines.length
   if (n < 2 || n > TITLE_LINES || lines.some((l, i) => l.last && i < n - 1)) return lines
   const ways = titleWays(runs, opt, n + 2).filter((w) => w !== null)
-  const loss = (w: (typeof ways)[number]) => w.cost + w.lines.length * ONE_MORE
+  const loss = (w: (typeof ways)[number]) => w.hurt + w.lines.length * ONE_MORE
   return ways.length ? ways.reduce((a, b) => (loss(b) < loss(a) ? b : a)).lines : lines
 }
 
