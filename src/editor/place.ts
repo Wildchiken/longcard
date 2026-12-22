@@ -56,11 +56,11 @@ export function caretSpot(): Spot | null {
   return root && sel?.focusNode && root.contains(sel.focusNode) ? spotOf(root, sel.focusNode, sel.focusOffset) : null
 }
 
-/** The first paragraph in view of the text box; null while its beginning is. */
+/** The first paragraph in view of the text box; null close to the beginning. */
 export function topSpot(): Spot | null {
   const root = surface.current
   const view = root?.closest('.rich-scroll')
-  if (!root || !view || view.scrollTop < 40) return null
+  if (!root || !view || view.scrollTop < view.clientHeight / 2) return null
   const top = view.getBoundingClientRect().top + 8
   let n = 0
   for (const el of Array.from(root.children)) {

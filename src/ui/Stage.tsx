@@ -60,10 +60,17 @@ export function Stage({ comp, empty, busy, failed, beside, shown, foot }: { comp
   useEffect(() => {
     if (!foot || !tab) return
     const el = box.current!
-    const from = el.scrollTop
-    const fold = () => Math.abs(el.scrollTop - from) > 48 && setTab(null)
-    el.addEventListener('scroll', fold, { passive: true })
-    return () => el.removeEventListener('scroll', fold)
+    // only a hand folds it: another style moves the page as well, to keep the place
+    let from: number | null = null
+    const hand = () => void (from = el.scrollTop)
+    const wheel = () => void (from ??= el.scrollTop)
+    const fold = () => from !== null && Math.abs(el.scrollTop - from) > 48 && setTab(null)
+    const off = new AbortController()
+    const on = { passive: true, signal: off.signal }
+    el.addEventListener('touchstart', (e) => !(e.target as Element).closest('.kit') && hand(), on)
+    el.addEventListener('wheel', wheel, on)
+    el.addEventListener('scroll', fold, on)
+    return () => off.abort()
   }, [foot, tab]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // a click on a paragraph of the picture puts the caret there in the text
