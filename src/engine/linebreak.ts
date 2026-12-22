@@ -448,7 +448,7 @@ const COST = {
   they: [0.1, PLAIN],
   one: [0.1, BAD],
   number: [0.1, PLAIN],
-  counted: [0.1, 0.3],
+  counted: [0.1, 0.35],
   /** "大学四年" */
   time: [0.3, PLAIN],
   /** a single character on none of the lists */
@@ -563,6 +563,9 @@ function phraseCosts(text: string): Map<number, number> {
     if (/[的了着]$/.test(a.s)) return Math.max(0.04, COST[b.role][0] < BAD ? 0 : COST[b.role][0])
     if (a.role === 'link' && /[不没别沒別]/.test(a.s)) return 0.45
     if (/^[为為]什[么麼]$/.test(a.s)) return 0.1
+    // 成为 / 一个有趣的人, 我们该如何 / 面对人口减少
+    if (/[成为為]$/.test(a.s) && b.role === 'counted') return PLAIN
+    if (role(i - 2) === 'lead' && /^(?:如何|怎[么样麼])$/.test(a.s)) return 0.2
     // two plain words on their own are mostly one thing ("通货膨胀"), more of them may part anywhere
     if (plain(i - 1) && plain(i) && !plain(i - 2) && !plain(i + 1)) return 0.4
     // the worse of two bad signs, or else the better of two good ones

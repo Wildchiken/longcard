@@ -233,6 +233,8 @@ describe('titles', () => {
     ['第一次一个人去看病', 7, ['第一次', '一个人去看病']],
     ['第一次一个人去看病', 4, ['第一次', '一个人', '去看病']],
     ['凌晨四点的菜市场', 7, ['凌晨四点的', '菜市场']],
+    ['如何成为一个有趣的人', 7, ['如何成为', '一个有趣的人']],
+    ['当城市开始收缩，我们该如何面对人口减少', 9, ['当城市开始收缩，', '我们该如何', '面对人口减少']],
   ])('does not cut a word the dictionary lacks, or a number from its counter: %s', (t, em, want) => {
     expect(title(t, em).join('/').replace(/\/$/, '')).toBe(want.join('/'))
   })
