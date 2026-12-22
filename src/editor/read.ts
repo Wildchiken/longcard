@@ -135,8 +135,8 @@ export function linesOf(root: Element): Line[] {
 
 const EMOJI = /^(?!\d)\p{Extended_Pictographic}/u
 const BOOK = /^《[^》]+》[^，。！？；：:,]{0,12}$/
-/** What the lines of a column have in common: 7:30 起床, 地点：3楼, 番茄 2个, 《晴天》周杰伦, [新增] 横排, Summer / 久石让, apple 苹果, 📍 河边 */
-const KINDS = [/^[\d½¼¾⅓⅔]/, SAYS, /\d(?! ?[ap]m$)\s*\S{0,3}$/i, /\d ?[ap]m$/i, BOOK, /^(?:\[[^\]]+\]|【[^】]+】)./, /\S (?:[/|–—-]|\.{3,}) ?\S/, /^[a-z][a-z.' -]* [\u4e00-\u9fff]|^[\u4e00-\u9fff]+ [a-z]/i, EMOJI]
+/** What the lines of a column have in common: 7:30 起床, ¥12 核桃面包, 地点：3楼, 番茄 2个, 《晴天》周杰伦, [新增] 横排, Summer / 久石让, apple 苹果, 📍 河边 */
+const KINDS = [/^(?:[¥￥$€] ?)?[\d½¼¾⅓⅔]/, SAYS, /\d(?! ?[ap]m$)\s*\S{0,3}$/i, /\d ?[ap]m$/i, BOOK, /^(?:\[[^\]]+\]|【[^】]+】)./, /\S (?:[/|–—-]|\.{3,}) ?\S/, /^[a-z][a-z.' -]* [\u4e00-\u9fff]|^[\u4e00-\u9fff]+ [a-z]/i, EMOJI]
 /** which of these a line shows, bit by bit; a sentence is none of them */
 const rowOf = (s: string) => (/[。；;]$/.test(s) || (/[a-z]\.$/i.test(s) && !SAYS.test(s)) ? 0 : KINDS.reduce((bits, kind, i) => bits | (kind.test(s) ? 1 << i : 0), 0))
 const isFact = (s: string) => FACT.test(SAYS.exec(s)?.[1] ?? '')
@@ -154,7 +154,7 @@ const isLabel = (l: Line, s = l.text) =>
 const isBold = (l: Line) => !!l.text && Array.from(l.el.querySelectorAll('strong')).map((b) => b.textContent).join('').trim() === l.text
 const BRACKETS = /^(?:【[^】]+】[^，。！？；]{0,14}|\[[^\]]+\]|([—=~·☆★])\1*\s*\S.*\S\s*\1+)$/
 /** the parts of a song */
-const PART = /^[（([]?(?:重复)?(?:前奏|主歌|副歌|间奏|桥段|尾奏|verse|pre-?chorus|chorus|bridge|intro|outro|hook)[^。，]{0,6}$/i
+const PART = /^[（([<]?(?:重复)?(?:前奏|主歌|副歌|间奏|桥段|尾奏|verse|pre-?chorus|chorus|bridge|intro|outro|hook)[^。，]{0,6}$/i
 /** words that name a part of a day, a meal, a recipe, an article wherever they stand alone */
 const USUAL = new RegExp(
   '^(?:清晨|早[上晨餐]|[上中下]午|傍晚|晚[上餐]|午餐|[冷凉热荤素]菜|冷盘|汤羹?|主食|点心|甜[品点]|饮[料品]|酒水|小吃|材料|[用配调]料|食材|准备|做法|步骤|小?贴士|注意|优点|缺点|背景|原因|影响|结论' +
@@ -203,7 +203,7 @@ function labelsOfAKind(lines: Line[]): Set<Line> {
   all((l) => /[A-Z]{3}/.test(l.text) && !/[a-z]/.test(l.text) && isLatin(l.text) && isLabel(l))
   // [间奏] has no words
   const song = lines.filter((l) => PART.test(l.text))
-  if (song.length > 1) song.forEach((l) => found.add(l))
+  if (song.length > 1) song.forEach((l) => found.add(Object.assign(l, { kind: 'part' })))
   all((l) => isBold(l) && !/[。，；]$/.test(l.text), 24)
   // 用料： 做法：, but a name that comes back is somebody who speaks
   const isNamed = (l: Line) => /[：:]$/.test(l.text) && isLabel(l, l.text.slice(0, -1)) && !/^(?:比如|例如|其中|所以|但是|因此)/.test(l.text)
@@ -213,6 +213,9 @@ function labelsOfAKind(lines: Line[]): Set<Line> {
   all((l) => !l.mark && /^\d[\d:./年月日号点-]*\s+[^\s\d，。；！？：:][^，。；！？：:]*$/.test(l.text) && isSaid(next.get(l) ?? ''), 20, 'time')
   // 周一：腿, Monday: legs; a day right after a day is a row
   all((l) => DAY.test(l.text) && !isSaid(l.text), 20, 'day')
+  // 12.20 above what was done that day, not a price under a name
+  const isDate = (l?: Line) => !!l && /^\d{1,2}\.\d{1,2}$/.test(l.text)
+  if (lines.find(isDate)?.gap) all(isDate, 20, 'day')
   // 《秋园》杨本芬 above what is said of it; under the words it is their source
   if (!BOOK.test(lines.at(-1)?.text ?? '')) all((l) => BOOK.test(l.text))
   const shapes = new Map<string, Line[]>()
@@ -231,7 +234,7 @@ function labelsOfAKind(lines: Line[]): Set<Line> {
   // 迎宾, 入场, 敬酒：: every part of the page begins with a very short line
   const starts = lines.flatMap((l, i) => (l.gap ? [i] : []))
   const parts = starts.map((i, k) => lines.slice(i, starts[k + 1])).filter((part, k) => k && part.length > 1)
-  const isShort = ([l, ...under]: Line[]) => isLabel(l, l.text.replace(/[：:]$/, '')) && ems(l.text) <= 8 && !TALK.test(l.text) && (/[：:]$/.test(l.text) || under.reduce((n, x) => n + ems(x.text), 0) >= ems(l.text) * 1.5 * under.length)
+  const isShort = ([l, ...under]: Line[]) => isLabel(l, l.text.replace(/[：:]$/, '')) && ems(l.text) <= 8 && (!TALK.test(l.text) || NAMED.test(l.text)) && (/[：:]$/.test(l.text) || under.reduce((n, x) => n + ems(x.text), 0) >= ems(l.text) * 1.5 * under.length)
   if (parts.length > 1 && parts.every(isShort) && new Set(parts.map(([l]) => l.text)).size === parts.length) parts.forEach(([l]) => found.add(l))
   return found
 }
@@ -251,7 +254,9 @@ function findLabels(lines: Line[]) {
   }
   lines.forEach((l, i) => {
     const below = lines[i + 1]
-    if (!below || !(found.has(l) || (isLabel(l) && ems(l.text) <= 12 && !/[？?]$/.test(l.text) && !PAIR.test(l.text) && !inColumn(i)))) return
+    // the first thing under Sunday is not one more heading, unless a list comes under it
+    const isFirst = !l.gap && found.has(lines[i - 1]) && !below?.as
+    if (!below || !(found.has(l) || (isLabel(l) && ems(l.text) <= 12 && !/[？?]$/.test(l.text) && !PAIR.test(l.text) && !isFirst && !inColumn(i)))) return
     if (below.as === 'item') {
       const { kind, n } = below.mark!
       const before = lines.slice(0, i).reverse().find((x) => x.as === 'item' && x.mark!.kind === kind)
@@ -351,7 +356,7 @@ function hasTitle(lines: Line[]): boolean {
   const rest = lines.slice(1)
   const texts = rest.map((l) => l.text)
   const bars = (s: string) => s.split(/[|｜]/).length
-  if (oneOfMany(first.text, texts) || (bars(first.text) > 1 && bars(first.text) === bars(next.text))) return false
+  if (oneOfMany(first.text, texts) || (bars(first.text) > 1 && texts.slice(0, 2).every((s) => bars(s) === bars(first.text)))) return false
   if (first.as) {
     // 用料 with 做法 further down is a heading like that one, but not with [做法]
     const formOf = (s: string) => [EMOJI, BRACKETS, /[：:]$/].findIndex((form) => form.test(s))
@@ -361,7 +366,7 @@ function hasTitle(lines: Line[]): boolean {
       const [below, more] = lines.slice(lines.indexOf(l) + 1)
       return !below ? '' : below.as ?? (isFixed(below) ? 'fixed' : String(rowOf(below.text) & (!more || more.as || more.gap ? -1 : rowOf(more.text))))
     }
-    const same = alike.some((l) => shapeOf(l.text) === shapeOf(first.text) || (under(l) === under(first) && !(ems(first.text) > 8 && ems(first.text) > ems(l.text) * 1.5)))
+    const same = alike.some((l) => (first.kind && l.kind === first.kind) || shapeOf(l.text) === shapeOf(first.text) || (under(l) === under(first) && !(ems(first.text) > 8 && ems(first.text) > ems(l.text) * 1.5)))
     return !same || (NAMED.test(first.text) && !alike.some((l) => NAMED.test(l.text)))
   }
   if (isBold(first) || next.as || isFixed(next) || isSeries(next, third)) return true
@@ -394,11 +399,17 @@ function hasTitle(lines: Line[]): boolean {
     if (poem || (third?.gap && isTitle(first.text, textOf(rest.slice(1)))) || group.slice(1, 3).some(long)) return true
   }
   if (isUnlike(first.text, group.flatMap((l) => l.text || []))) return true
+  // 双人套餐 128元, and what one gets for it
+  const costs = (s: string) => /[¥￥$€] ?\d|\d ?元/.test(s)
+  if (group.length > 2 && costs(first.text) && !texts.some(costs)) return true
+  // sentences, but not those of a letter
+  if (group.length > 2 && !said(first) && !/好[！!，,]?$/.test(next.text) && group.filter(said).length * 4 >= group.length * 3 && size >= group.length * 10) return true
   // a few words, a few words, a paragraph, a few words, a paragraph
   const opens = (l: Line, i: number) => isLabel(l) && said(rest[i + 1]) && ems(rest[i + 1].text) >= ems(l.text) * 1.5
   if (opens(next, 0) && rest.slice(2).some((l, i) => opens(l, i + 2))) return true
   const inTwoTongues = isLatin(first.text) !== isLatin(next.text) && (blank(1) - 1 !== 2 || NAMED.test(first.text))
-  return (group.length === 1 || third?.as === 'head') && !!third && !said(next) && ems(next.text) <= 20 && (!!third.as || long(third) || (/\d/.test(next.text) && blank(1) - 1 !== 2 && size >= 40) || inTwoTongues || (isLabel(third) && said(rest[2])))
+  const goesOn = group.length === 1 || third?.as === 'head' || (third?.as === 'item' && !TALK.test(first.text))
+  return goesOn && !!third && !said(next) && ems(next.text) <= 24 && (!!third.as || long(third) || (/\d/.test(next.text) && blank(1) - 1 !== 2 && size >= 40) || inTwoTongues || (isLabel(third) && said(rest[2])))
 }
 
 const AGE = '(?:先秦|两?汉|魏晋|南北朝|隋|唐|五代|宋|元|明|清|近代|现代|当代)代?'
