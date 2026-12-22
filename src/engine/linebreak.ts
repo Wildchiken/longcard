@@ -179,15 +179,16 @@ function atomize(runs: Run[], opt: BreakOptions): Atom[] {
   let at = 0
   runs.forEach((run, ri) => {
     const font = opt.fontOf(run)
+    const square = (c: string) => QUOTES[c] && measure.width(c, font) > size * 0.8
     for (const { text, kind, tight } of pieces(run.text, all, at, opt.code)) {
       const atom = { text, kind, run: ri, font, w: 0, glue: false, gap: 0, give: 0, tight }
-      if (kind === 'word' && !opt.code && QUOTE.test(text) && measure.width('’', font) > size * 0.8) {
-        text.split(/(?<=[“”‘’])|(?=[“”‘’])/).forEach((t, i) => {
+      const parts = kind === 'word' && !opt.code && QUOTE.test(text) ? text.split(/(?<=[“”‘’])|(?=[“”‘’])/) : []
+      if (parts.some(square))
+        parts.forEach((t, i) => {
           const part = { ...atom, text: t, glue: i > 0, tight: tight || i > 0 }
-          const [from, w] = QUOTES[t] ?? []
-          atoms.push(w ? { ...part, w: w * size, shift: -from!, squeezed: true } : { ...part, w: measure.width(t, font) })
+          atoms.push(square(t) ? { ...part, w: QUOTES[t][1] * size, shift: -QUOTES[t][0], squeezed: true } : { ...part, w: measure.width(t, font) })
         })
-      } else atoms.push({ ...atom, w: kind === 'nl' ? 0 : measure.width(text, font) })
+      else atoms.push({ ...atom, w: kind === 'nl' ? 0 : measure.width(text, font) })
     }
     at += run.text.length
   })

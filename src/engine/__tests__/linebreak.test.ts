@@ -96,6 +96,13 @@ describe('marks that Chinese and English share', () => {
     expect(l.atoms.find((a) => a.text.startsWith('“'))!.shift).toBe(-0.5)
   })
 
+  it('asks every quote for its own width', () => {
+    // a font may have wide “ ” and leave ’ to another
+    const only = { measure: { width: (t: string, f: string) => fakeMeasurer().width(t.replace(/[“”]/g, '一'), f) } }
+    const [l] = breakLines([{ text: '“don’t”' }], opt(500, only))
+    expect(l.width).toBeCloseTo(5 + 5 * 5 + 5)
+  })
+
   it('does not lose a word that begins with a quote', () => {
     expect(text([{ text: '“Must” goes on the left' }], 60, square)).toEqual(['“Must” goes', 'on the left'])
     expect(text([{ text: 'rock ’n’ roll' }], 30, square)).toEqual(['rock', '’n’', 'roll'])
