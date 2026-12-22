@@ -351,7 +351,7 @@ function setLines(raw: Atom[], opt: BreakOptions, first: number): Line[] {
     const rest = left(a, b, max)
     const some = give(starts[a] + 1, ends[b])
     let c = LINE + (atoms[starts[b]]?.hard ? 30 : 0)
-    if (rest < -0.01) c += some + rest > -0.02 ? 0.2 + (rest / some) ** 2 : 100
+    if (rest < -0.01) c += some > 0 && some + rest > -0.02 ? 0.2 + (rest / some) ** 2 : 100
     if (b === last) return c + (a && letters(starts[a], n) <= 1 ? 3 : 0)
     if (rest < 0) return c
     if (!justify) return c + 30 * (rest / max) ** 2
@@ -384,8 +384,10 @@ function setLines(raw: Atom[], opt: BreakOptions, first: number): Line[] {
     open = ways.filter((w) => w.cost < least + 6).sort((a, b) => a.stop - b.stop)
   }
 
+  // a width that is no number leaves no way at all; the words are kept even so
+  if (!done) return [place(atoms, true, opt.maxWidth, 0, opt)]
   const lines: Atom[][] = []
-  for (let w = done!; w.from; w = w.from) lines.unshift(atoms.slice(starts[w.from.stop], ends[w.stop]))
+  for (let w = done; w.from; w = w.from) lines.unshift(atoms.slice(starts[w.from.stop], ends[w.stop]))
   return lines.map((line, i) => place(line, i === lines.length - 1, opt.maxWidth - indent(first + i), indent(first + i), opt))
 }
 
