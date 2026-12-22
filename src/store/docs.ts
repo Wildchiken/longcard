@@ -154,7 +154,8 @@ export const useDocs = create<State>((_, get) => ({
   async restore(id) {
     const d = texts.get(id)
     if (!d) return
-    change({ ...d, deletedAt: undefined })
+    // a version of its own: a tab that still shows it in the bin cannot erase it now
+    change({ ...d, deletedAt: undefined, updatedAt: d.updatedAt + 1 })
     await get().open(id)
   },
 
@@ -265,13 +266,12 @@ function write(doc: Doc, content: string) {
   change({ ...doc, content, title: docTitle(content), updatedAt: stamp(doc) })
 }
 
-/** ⌘Z does not outlive the page: a text that loses most of its words is kept in the bin as it was, once a day. */
+/** ⌘Z does not outlive the page: a text that loses most of its words is kept in the bin as it was, unless all of them are there already. */
 function keepBefore(doc: Doc) {
-  const d = new Date()
-  const id = [doc.id, d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-')
-  if (texts.has(id) || doc.content === SAMPLE_ZH || doc.content === SAMPLE_EN) return
+  const words = doc.content.trim()
+  if ([SAMPLE_ZH, SAMPLE_EN].includes(doc.content) || [...texts.values()].some((d) => d.deletedAt && d.content.includes(words))) return
   const { lang } = useLang.getState()
-  change({ ...doc, id, title: translate(lang, 'beforeChange', { title: doc.title || translate(lang, 'untitled') }), deletedAt: Date.now() })
+  change({ ...doc, id: uid(), title: translate(lang, 'beforeChange', { title: doc.title || translate(lang, 'untitled') }), deletedAt: Date.now() })
 }
 
 let askedToKeep = false

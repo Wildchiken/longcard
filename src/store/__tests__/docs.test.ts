@@ -159,6 +159,24 @@ describe('saving', () => {
     expect(unsaved()).toEqual([])
   })
 
+  it('puts a text there even if there is no room for its old version beside it', async () => {
+    const s = await tab()
+    const book = long.repeat(100)
+    await s().create(book)
+    const storage = localStorage
+    const small = (k: string, v: string) => {
+      if (v.length > book.length * 1.5) throw new DOMException('', 'QuotaExceededError')
+      storage.setItem(k, v)
+    }
+    vi.stubGlobal('localStorage', new Proxy(storage, { get: (_, k) => (k === 'setItem' ? small : Reflect.get(storage, k)) }))
+    s().setContent(book + '还有')
+    crash()
+    const next = await tab()
+    expect(next().doc!.content).toBe(book + '还有')
+    await wait(600)
+    expect(words()).toHaveLength(2) // with the sample
+  })
+
   it('does not bring back what was stored after all', async () => {
     const s = await tab()
     await s().create('一')
@@ -364,6 +382,18 @@ describe('two tabs', () => {
     expect(b().docs.map((d) => d.content)).toContain('甲写的')
   })
 
+  it('do not erase what was taken out of the bin again', async () => {
+    const [a, b] = await two()
+    const id = a().doc!.id
+    await a().remove(id)
+    await wait()
+    db.tabs = [] // b still has it in its bin
+    await a().restore(id)
+    await b().erase(id)
+    expect(words()).toContain('一')
+    expect(b().docs.map((d) => d.id)).toContain(id)
+  })
+
   it('go to another text when theirs was deleted, unless they were writing in it', async () => {
     const [a, b] = await two()
     const id = a().doc!.id
@@ -463,19 +493,19 @@ describe('two tabs', () => {
 })
 
 describe('a text that loses most of its words', () => {
-  it('is kept in the bin as it was, once a day', async () => {
+  it('is kept in the bin as it was, every time that words would be lost', async () => {
     const s = await tab()
     await s().create(long)
     s().setContent('字')
     await wait(600)
     expect(s().bin.map((d) => [d.title, d.content])).toEqual([['这是很长的一篇。'.repeat(5) + '（改动前）', long]])
     expect(db.texts.get(s().bin[0].id)!.content).toBe(long)
-    s().setContent(long + '又写了一遍')
+    s().setContent(long + '下午又写的')
     s().setContent('')
-    expect(s().bin).toHaveLength(1)
-    vi.setSystemTime(new Date('2026-12-23T10:00:00'))
-    s().setContent(long + '第二天')
-    s().setContent('')
+    expect(s().bin.map((d) => d.content)).toEqual(expect.arrayContaining([long, long + '下午又写的']))
+    // back and forth with ⌘Z, or the key held down: these words are there already
+    s().setContent(long + '\n')
+    for (let n = 239; n >= 0; n--) s().setContent(long.slice(0, n))
     expect(s().bin).toHaveLength(2)
   })
 

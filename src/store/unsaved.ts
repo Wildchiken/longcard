@@ -34,7 +34,10 @@ window.addEventListener('pageshow', () => (gone = false))
 
 /** Replace what this page has put there. False when there is no room for it. */
 export function putUnsaved(list: Unsaved[]): boolean {
-  if (list.length) return local.set(OWN, JSON.stringify({ gone, list }))
+  const put = (list: Unsaved[]) => local.set(OWN, JSON.stringify({ gone, list }))
+  // The words of before take as much room as those of now. Without them nothing
+  // is lost: the worst is a second text where one would have done.
+  if (list.length) return put(list) || put(list.map((u) => ({ ...u, base: u.base && { ...u.base, content: '' } })))
   local.remove(OWN)
   return true
 }
