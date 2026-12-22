@@ -125,5 +125,5 @@ describe('settings that are offered', () => {
     for (const k of Object.keys(SIZE_RANGE) as (keyof StyleSpec['size'])[]) check(`size.${k}`, [6, -6].some((n) => draw({ size: { [k]: spec.size[k] + SIZE_RANGE[k][2] * n } }) !== now))
     for (const k of Object.keys(spec.colors) as (keyof StyleSpec['colors'])[]) check(`colors.${k}`, draw({ colors: { [k]: '#123456' } }) !== now)
     expect(wrong).toEqual([])
-  }, 30_000)
+  })
 })

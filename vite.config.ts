@@ -44,5 +44,6 @@ export default defineConfig({
     }),
   ],
   build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
-  test: { environment: 'happy-dom' },
+  // whole pages are laid out in some of them, on machines that have other things to do as well
+  test: { environment: 'happy-dom', testTimeout: 60_000 },
 })
