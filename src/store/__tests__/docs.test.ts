@@ -53,9 +53,11 @@ vi.mock('../db', () => {
 
 const wait = (ms = 0) => vi.advanceTimersByTimeAsync(ms)
 
+const later = () => db.delay && new Promise((r) => setTimeout(r, db.delay))
+
 /** the pages that are open: each holds a lock */
 const open = new Set<string>()
-const locks = { request: (name: string) => (open.add(name), new Promise(() => {})), query: async () => ({ held: [...open].map((name) => ({ name })) }) }
+const locks = { request: (name: string) => (open.add(name), new Promise(() => {})), query: async () => (await later(), { held: [...open].map((name) => ({ name })) }) }
 /** All tabs are gone, and none had the time to say so. */
 const crash = () => {
   open.clear()
@@ -170,6 +172,28 @@ describe('saving', () => {
     expect([next().doc!.content, next().dirty, next().docs.length]).toEqual(['一二', false, 2])
     expect(unsaved()).toEqual([])
   })
+})
+
+it('has the last words from the editor before it opens another text, and before the page closes', async () => {
+  const s = await tab()
+  await s().create('一')
+  const id = s().doc!.id
+  let typed = '一二'
+  const { onHandOver } = await import('../docs')
+  onHandOver(() => {
+    const words = typed
+    typed = ''
+    if (words) s().setContent(words)
+  })
+  await s().create('别的')
+  expect(db.texts.get(id)!.content).toBe('一二')
+  await s().open(id)
+  typed = '一二三'
+  db.reads = false
+  window.dispatchEvent(new Event('pagehide'))
+  crash()
+  db.reads = true
+  expect((await tab())().doc!.content).toBe('一二三')
 })
 
 describe('when saving fails', () => {
@@ -306,6 +330,21 @@ describe('two tabs', () => {
     await wait(600)
     expect(words()).toHaveLength(3)
     expect(words()).toEqual(expect.arrayContaining(['甲写的', '乙写的，还有']))
+  })
+
+  it('keep both when one is typed just while the other arrives', async () => {
+    const [a, b] = await two()
+    // another page that has something unsaved makes them look twice
+    open.add('lc.unsaved.third')
+    localStorage.setItem('lc.unsaved.third', '{"gone":false,"list":[]}')
+    a().setContent('甲写的')
+    db.delay = 20
+    await wait(650) // stored, and the other one has the list but does not show it yet
+    expect(b().doc!.content).toBe('一')
+    b().setContent('乙写的')
+    db.delay = 0
+    await wait(700)
+    expect(words()).toEqual(expect.arrayContaining(['甲写的', '乙写的']))
   })
 
   it('do not delete words they have not seen', async () => {

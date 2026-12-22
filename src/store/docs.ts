@@ -19,6 +19,13 @@ const DAY = 86_400_000
 /** Deleted texts stay in the bin this long. */
 export const BIN_DAYS = 30
 
+let readEditor = () => {}
+/**
+ * The editor reads itself only a moment after a key. It is asked for the last
+ * words here before the page closes, or another text takes their place.
+ */
+export const onHandOver = (f: () => void) => void (readEditor = f)
+
 type Carry = Pick<DocSettings, 'mode' | 'ratio' | 'signature' | 'showSignature' | 'pageNumbers' | 'cover' | 'showDate' | 'watermark'>
 
 function savedDefaults(): Partial<Carry> {
@@ -90,8 +97,8 @@ export const useDocs = create<State>((_, get) => ({
     if (started) return
     started = true
     const leave = () => {
-      rescue()
       void get().flush()
+      rescue()
     }
     window.addEventListener('pagehide', leave)
     window.addEventListener('blur', () => void get().flush())
@@ -106,6 +113,7 @@ export const useDocs = create<State>((_, get) => ({
   },
 
   async open(id) {
+    readEditor()
     if (!get().docs.some((d) => d.id === id)) return
     local.set(LAST_KEY, id)
     show(id)
@@ -128,6 +136,7 @@ export const useDocs = create<State>((_, get) => ({
   },
 
   async remove(id) {
+    readEditor()
     const gone = texts.get(id)
     if (!gone) return false
     const keep = !!gone.content.trim()
@@ -169,11 +178,13 @@ export const useDocs = create<State>((_, get) => ({
   },
 
   append(id, pictures) {
+    readEditor()
     const doc = texts.get(id)
     if (doc) write(doc, [doc.content.trimEnd(), ...pictures.map((p) => `![](lc:${p})`)].filter(Boolean).join('\n\n') + '\n')
   },
 
   flush() {
+    readEditor()
     clearTimeout(timer)
     since = 0
     return (saving ??= inTurn(() => {
@@ -330,6 +341,7 @@ async function store(id: string) {
   const mine = texts.get(id)!
   draft.tried.push(mine.updatedAt)
   const { now, next } = await updateDoc(id, (now) => merge(mine, draft, now))
+  readEditor()
   const left = texts.get(id)
   if (!left || drafts.get(id) !== draft) return // deleted for good meanwhile
   drafts.delete(id)
@@ -363,25 +375,33 @@ const sayBothKept = () => useDocs.setState((s) => ({ bothKept: s.bothKept + 1 })
 
 /** Take over what is stored, except where something newer is here. */
 async function follow() {
+  let stored: Doc[] | undefined
   try {
-    const stored = await listDocs()
-    // nobody can delete everything: the database has been cleared, and what is here goes back
-    if (!stored.length) for (const [id, base] of texts) if (!drafts.has(id)) drafts.set(id, draftOf(base))
-    const all = new Map<string, Doc>()
-    for (const id of drafts.keys()) if (texts.has(id)) all.set(id, texts.get(id)!)
-    for (const d of stored) {
-      const here = texts.get(d.id)
-      if (!drafts.has(d.id)) all.set(d.id, sameVersion(here, d) ? here! : d)
-    }
-    texts = all
-    // the page started without the database, so without its fonts
-    if (!read && useDocs.getState().ready) void useStyles.getState().loadFonts()
-    read = true
+    stored = await listDocs()
   } finally {
-    await adopt()
+    const left = await leftBehind()
+    // nothing waits from here on: a word typed in between would seem to be based on what has not been shown yet
+    readEditor()
+    if (stored) replace(stored)
+    adopt(left)
     show()
     if (!since && (drafts.size || useDocs.getState().saveFailed)) saveSoon()
   }
+}
+
+function replace(stored: Doc[]) {
+  // nobody can delete everything: the database has been cleared, and what is here goes back
+  if (!stored.length) for (const [id, base] of texts) if (!drafts.has(id)) drafts.set(id, draftOf(base))
+  const all = new Map<string, Doc>()
+  for (const id of drafts.keys()) if (texts.has(id)) all.set(id, texts.get(id)!)
+  for (const d of stored) {
+    const here = texts.get(d.id)
+    if (!drafts.has(d.id)) all.set(d.id, sameVersion(here, d) ? here! : d)
+  }
+  texts = all
+  // the page started without the database, so without its fonts
+  if (!read && useDocs.getState().ready) void useStyles.getState().loadFonts()
+  read = true
 }
 
 // ── pages that go away ──
@@ -396,8 +416,7 @@ const rescue = (): boolean =>
   )
 
 /** Take over what pages that are gone have left behind; of a text that is not stored here either, once it is. */
-async function adopt() {
-  const found = await leftBehind()
+function adopt(found: Awaited<ReturnType<typeof leftBehind>>) {
   for (const { key, list } of found) {
     keepLeft(
       key,
