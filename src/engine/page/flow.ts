@@ -213,7 +213,7 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
 
   function paragraph(b: Of<'paragraph'>, at: Place) {
     if (T.talk && b.say) {
-      boxes.push(...bubble(kit, b))
+      boxes.push(...bubble(kit, b, markerOf))
       return
     }
     const inQuote = b.quote > 0

@@ -39,7 +39,7 @@ describe('who is speaking', () => {
   })
   it('says a list in one breath, with its marks and levels', () => {
     const [b] = turns(parseMarkdown('1. 先看预算\n   - 一千以内\n2. 再看尺寸'))
-    expect(b.type === 'paragraph' && b.say?.items?.map((i) => [i.mark, i.depth])).toEqual([['1.', 0], ['·', 1], ['2.', 0]])
+    expect(b.type === 'paragraph' && b.say?.items?.map((i) => [i.ordered && i.index, i.depth])).toEqual([[1, 0], [false, 1], [2, 0]])
   })
   it('keeps what is quoted, and code, in the bubble of who says it', () => {
     const [ask, quote, code] = turns(parseMarkdown('问：怎么写？\n\n答：照抄。\n\n> 原话\n\n```\nrun\n```')).slice(1)

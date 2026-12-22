@@ -69,12 +69,13 @@ export const OPTION_LABELS: { [K in keyof typeof DETAIL_OPTIONS]: Record<(typeof
     double: { zh: '双线', en: 'Double' },
   },
   list: {
-    dot: { zh: '•', en: '•' },
-    dash: { zh: '—', en: '—' },
-    number: { zh: '01', en: '01' },
-    circle: { zh: '①', en: '①' },
-    square: { zh: '▪', en: '▪' },
-    cn: { zh: '一、', en: '一、' },
+    // for a list without an order, and for one with
+    dot: { zh: '• 1.', en: '• 1.' },
+    dash: { zh: '— 1.', en: '— 1.' },
+    number: { zh: '— 01', en: '— 01' },
+    circle: { zh: '○ ①', en: '○ ①' },
+    square: { zh: '▪ 1.', en: '▪ 1.' },
+    cn: { zh: '· 一、', en: '· 一、' },
   },
   mark: {
     band: { zh: '荧光笔', en: 'Marker' },

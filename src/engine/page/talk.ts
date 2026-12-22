@@ -49,7 +49,6 @@ export function speakers(blocks: Block[]): string[] {
 }
 
 type Item = Extract<Block, { type: 'listItem' }>
-const itemOf = (b: Item) => ({ mark: b.ordered ? `${b.index}.` : b.task === null ? '·' : b.task ? '✓' : '□', depth: b.depth, runs: b.runs })
 
 /**
  * Mark every block with who says it. Without names, headings are the questions
@@ -90,8 +89,8 @@ export function turns(blocks: Block[]): Block[] {
       const last = out[out.length - 1]
       if (prev?.type === 'listItem' && last?.type === 'paragraph' && last.say?.items) {
         last.runs = [...last.runs, { text: '\n' }, ...b.runs]
-        last.say.items.push(itemOf(b))
-      } else say(now, b.runs, b.at, { items: [itemOf(b)] })
+        last.say.items.push(b)
+      } else say(now, b.runs, b.at, { items: [b] })
       return
     }
     // what someone quotes, a piece of code, a table: part of what they say
@@ -183,7 +182,7 @@ function bubbled(kit: Kit, say: Say, w: number, set: { h: number; ops: Op[]; kee
   return out
 }
 
-export function bubble(kit: Kit, b: Extract<Block, { type: 'paragraph' }>): Box[] {
+export function bubble(kit: Kit, b: Extract<Block, { type: 'paragraph' }>, markerOf: (b: Item) => string): Box[] {
   const { T, s, X, W, measure } = kit
   const { left, items, quoted } = b.say!
   const side = left ? T.talk!.left : T.talk!.right
@@ -192,18 +191,24 @@ export function bubble(kit: Kit, b: Extract<Block, { type: 'paragraph' }>): Box[
   const rich = kit.styler(body, { rich: true })
   // questions are bold; a long speech in bold would shout
   const loud = Array.from(textOf(b.runs)).length <= 48
-  const st: Styler = left ? { font: (r) => rich.font(loud ? { ...r, bold: true } : r), color: () => side.ink } : { font: rich.font, color: (r) => (r.bold ? side.ink : rich.color(r)) }
+  const plain = left ? () => side.ink : (r: Run) => (r.bold ? side.ink : rich.color(r))
+  // words set off in reverse: the ink of the bubble is their ground
+  const reverse = T.mark.kind === 'invert'
+  const st: Styler = { font: (r) => rich.font(left && loud ? { ...r, bold: true } : r), color: (r) => (r.mark && reverse ? side.fill : plain(r)) }
   const lead = quoted ? 13 * U * s : 0
   const opt = { maxWidth: W * (left ? 0.84 : 0.9) - PAD_X * 2 - lead, size: body.size, fontOf: st.font, measure }
   type Row = { line: Line; runs: Run[]; dx: number; mark?: string; mx: number }
+  const dot = (mark?: string) => mark === '·' || mark === '•'
   let rows: Row[] = []
   if (items) {
     // the text of an item lines up after its mark, whatever is nested in it further in
-    const markW = (mark: string) => (SIGNS[mark] ? body.size * (mark === '·' ? 0.8 : 1.15) : measure.width(mark, st.font({ text: mark })) + body.size * 0.35)
+    const markW = (mark: string) => (SIGNS[mark] ? body.size * (dot(mark) ? 0.8 : 1.15) : measure.width(mark, st.font({ text: mark })) + body.size * 0.35)
+    const marks = items.map((i) => (i.task === null ? markerOf(i) : i.task ? '✓' : '□'))
     const at: number[] = []
-    for (const { mark, depth, runs } of items) {
+    for (const [n, { depth, runs }] of items.entries()) {
+      const mark = marks[n]
       const mx = depth ? at[depth - 1] ?? body.size * 1.2 * depth : 0
-      const dx = mx + Math.max(...items.filter((i) => i.depth === depth && !SIGNS[i.mark] === !SIGNS[mark]).map((i) => markW(i.mark)))
+      const dx = mx + Math.max(...marks.filter((m, i) => items[i].depth === depth && !SIGNS[m] === !SIGNS[mark]).map(markW))
       at[depth] = dx
       breakLines(runs.length ? runs : [{ text: ' ' }], { ...opt, maxWidth: opt.maxWidth - dx }).forEach((line, i) => rows.push({ line, runs, dx, mx, mark: i ? undefined : mark }))
     }
@@ -216,12 +221,12 @@ export function bubble(kit: Kit, b: Extract<Block, { type: 'paragraph' }>): Box[
   const x = left ? X : X + W - w
   // marks and code have a colour of their own in each bubble
   const own = (o: Op): Op =>
-    o.k !== 'rect' ? o : o.color === T.mark.color ? { ...o, color: side.mark, y: o.y - body.size * 0.1, h: o.h + body.size * 0.14 } : o.color === T.code.inlineBg ? { ...o, color: side.code } : o
+    o.k !== 'rect' ? o : o.color === T.mark.color ? { ...o, color: reverse ? side.ink : side.mark, y: o.y - body.size * 0.1, h: o.h + body.size * 0.14 } : o.color === T.code.inlineBg ? { ...o, color: side.code } : o
   return bubbled(kit, b.say!, w, rows.map(({ line, runs, dx, mx, mark }, i) => {
     const ops = kit.lineOps(line, runs, x + PAD_X + lead + dx, 0, adv, body.size, st).map(own)
     const ink = st.color({ text: mark ?? '' })
     const sign = mark && SIGNS[mark]
-    if (sign) ops.push({ k: 'fn', x: x + PAD_X + lead + mx + body.size * (mark === '·' ? 0.25 : 0.38), y: adv / 2, h: body.size, fn: (ctx) => sign(ctx, body.size * (mark === '·' ? 1.3 : 1), ink) })
+    if (sign) ops.push({ k: 'fn', x: x + PAD_X + lead + mx + body.size * (dot(mark) ? 0.25 : 0.38), y: adv / 2, h: body.size, fn: (ctx) => sign(ctx, body.size * (mark === '·' ? 1.3 : 1), ink) })
     else if (mark) ops.push({ k: 'text', x: x + PAD_X + lead + mx, y: baselineIn(0, adv, body.size), text: mark, font: st.font({ text: mark }), color: ink })
     // quoted words stand beside a bar
     if (quoted) ops.unshift({ k: 'rect', x: x + PAD_X, y: i ? 0 : adv * 0.14, w: 3 * U * s, h: adv - (i ? 0 : adv * 0.14) - (i === rows.length - 1 ? adv * 0.14 : -1), color: left ? side.mark : T.talk!.left.fill })

@@ -63,7 +63,7 @@ const zh = {
   szPara: '段距',
   szPadX: '左右留白',
   szPadY: '上下留白',
-  szTitleGap: '标题下的空',
+  szTitleGap: '标题下方',
   cBg: '背景',
   cText: '正文',
   cHeading: '标题',

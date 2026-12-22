@@ -141,11 +141,11 @@
 
 .chips button {
   height: 34px;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 1px solid var(--line-2);
   border-radius: 9px;
   background: var(--raised);
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .chips [aria-checked='true'] {

@@ -21,7 +21,7 @@ export interface Say {
   fresh: boolean
   name: string
   /** the items of a list, said in one breath */
-  items?: { mark: string; depth: number; runs: Run[] }[]
+  items?: Extract<Block, { type: 'listItem' }>[]
   /** words of somebody else, quoted in the bubble */
   quoted?: boolean
 }

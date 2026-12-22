@@ -36,12 +36,14 @@ export function wordsOf(blocks: Block[], lang: Lang): Words {
 
 type Kind = keyof typeof DETAIL_OPTIONS
 
+type Side = 'left' | 'middle' | 'right' | 'all'
+
 interface Shot {
   text: (w: Words) => string
   /** how many screen pixels wide the whole page is drawn */
   wide: number
   /** the part of the page that is shown: across, and from which block (or the end) down */
-  x: 'left' | 'middle' | 'right' | 'all'
+  x: Side
   from: number | 'top' | 'end' | 'foot'
   cards?: boolean
 }
@@ -53,7 +55,8 @@ const SHOTS: Partial<Record<Kind, Shot>> = {
   h2: { text: (w) => `${w.body}\n\n## ${w.h2}\n\n${w.body}`, wide: 130, x: 'left', from: 1 },
   quote: { text: (w) => `${w.body}\n\n> ${w.quote}\n\n${w.body}`, wide: 130, x: 'left', from: 1 },
   hr: { text: (w) => `${w.body}\n\n---\n\n${w.body}`, wide: 84, x: 'all', from: 1 },
-  list: { text: (w) => `${w.body}\n\n${w.items.map((i) => '- ' + i).join('\n')}\n\n${w.body}`, wide: 130, x: 'left', from: 1 },
+  // both kinds: the marks of a list without an order, and the numbers of one with
+  list: { text: ({ body, items: [a, b, c = a] }) => `${body}\n\n- ${a}\n- ${b}\n\n1. ${c}\n2. ${a}\n\n${body}`, wide: 130, x: 'left', from: 2 },
   mark: { text: (w) => `==${w.mark}== ${w.body}`, wide: 170, x: 'left', from: 0 },
   paper: { text: (w) => w.body, wide: 84, x: 'all', from: 'top' },
   frame: { text: (w) => `# ${w.title}\n\n${w.body}`, wide: 84, x: 'all', from: 'top', cards: true },
@@ -63,12 +66,18 @@ const SHOTS: Partial<Record<Kind, Shot>> = {
   number: { text: (w) => Array(9).fill(w.body).join('\n\n'), wide: 130, x: 'right', from: 'foot', cards: true },
 }
 
+/** Where the words stand on pages that do not begin at the left. */
+const ELSEWHERE: Partial<Record<StyleSpec['detail']['layout'], Partial<Record<Kind, Side>>>> = {
+  vertical: { h2: 'right', quote: 'right', mark: 'right' },
+  talk: { list: 'right', mark: 'middle' },
+}
+
 export const hasPeek = (k: Kind) => !!SHOTS[k]
 
 const W = 84
 const H = 58
 
-function cropOf(page: Page, shot: Shot) {
+function cropOf(page: Page, shot: Shot, side: Side) {
   const k = shot.wide / page.width
   const tall = H / k
   const block = typeof shot.from === 'number' ? page.starts[shot.from]?.y : undefined
@@ -78,7 +87,7 @@ function cropOf(page: Page, shot: Shot) {
   else if (shot.from === 'end') y = page.contentBottom - tall * 0.72
   else if (shot.from === 'foot') y = page.height - tall
   y = Math.max(0, Math.min(page.height - tall, y))
-  const x = { all: 0, left: 0, middle: (W - shot.wide) / 2, right: W - shot.wide }[shot.x]
+  const x = { all: 0, left: 0, middle: (W - shot.wide) / 2, right: W - shot.wide }[side]
   return { y0: y, y1: Math.min(page.height, y + tall), x }
 }
 
@@ -102,7 +111,7 @@ export function Peek({ kind, spec, styleId, words }: { kind: Kind; spec: StyleSp
     return () => void (live = false)
   }, [kind, spec, styleId, text]) // eslint-disable-line react-hooks/exhaustive-deps
   const page = comp?.pages[0]
-  const crop = page && cropOf(page, shot)
+  const crop = page && cropOf(page, shot, ELSEWHERE[spec.detail.layout]?.[kind] ?? shot.x)
   return (
     <span className="peek" style={{ background: spec.colors.bg }}>
       {crop && (
