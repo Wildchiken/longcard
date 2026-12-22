@@ -2,7 +2,7 @@ import type { TextStyle } from '../../themes/types'
 import { fontString } from '../fonts'
 import { splitRuns } from '../structure'
 import { PAGE_WIDTH, type Block, type Op, type Run } from '../types'
-import { posterTitle } from './cover'
+import { posterTitle } from './bigtitle'
 import { HAN, U, baselineIn, isSection, scaled, shift, stripSectionNumber, textOf, type Box, type Kit } from './kit'
 
 // A checklist, set like a printed form: one frame, a line under every item, a

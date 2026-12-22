@@ -2,7 +2,7 @@ import type { TextStyle } from '../../themes/types'
 import { imageSource } from '../images'
 import { drawOps } from '../paint'
 import { PAGE_WIDTH, type Block, type Op, type Run } from '../types'
-import { posterTitle } from './cover'
+import { posterTitle } from './bigtitle'
 import { HAN, U, readingTime, scaled, shift, textOf, type Box, type Kit } from './kit'
 
 // A board with photographs taped to it: every picture is a print with a white
