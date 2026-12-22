@@ -102,6 +102,7 @@ export const useDocs = create<State>((_, get) => ({
     onLeft(() => void get().reload())
     await get().flush()
     if (read) local.set(LAST_KEY, get().doc!.id)
+    navigator.locks?.request(OPEN, { mode: 'shared' }, () => new Promise(() => undefined)).catch(() => undefined)
     setTimeout(tidyUp, 5000)
   },
 
@@ -408,6 +409,9 @@ function adopt() {
 /** Everything that may name a picture and is not in the database yet. */
 const mentioned = () => JSON.stringify([[...texts.values()], leftBehind()])
 
+/** Every open tab holds this lock, so that they can be counted. */
+const OPEN = 'longcard'
+
 /** Texts that have been in the bin for long, and pictures no text uses. */
 async function tidyUp() {
   const { bin, flush } = useDocs.getState()
@@ -415,8 +419,8 @@ async function tidyUp() {
   await flush()
   try {
     // in another tab ⌘Z can still bring a picture back: only a tab alone clears up
-    await navigator.locks.request('longcard', { ifAvailable: true }, (alone) => alone && inTurn(() => dropImages(mentioned(), Date.now() - DAY)))
-    await navigator.locks.request('longcard', { mode: 'shared' }, () => new Promise(() => undefined))
+    const { held } = await navigator.locks.query()
+    if (held!.filter((l) => l.name === OPEN).length === 1) await inTurn(() => dropImages(mentioned(), Date.now() - DAY))
   } catch {
     /* at the next start, then */
   }
