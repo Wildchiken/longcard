@@ -74,8 +74,6 @@ function clean(el: Element, imageUrl: (id: string) => string) {
       }
       child.removeAttribute(a.name)
     }
-    if (tag === 'IMG') child.setAttribute('contenteditable', 'false')
-    if (tag === 'HR' && child.hasAttribute('data-break')) child.setAttribute('contenteditable', 'false')
   }
 }
 

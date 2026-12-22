@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { parseMarkdown } from '../../engine/parse'
 import { domToMd, mdToHtml, pastedHtml, pastedText } from '../md'
+import { cellOf, deleteNear, leaveTable, roomAround, tabFrom } from '../table'
 
 const box = (html: string) => Object.assign(document.createElement('div'), { innerHTML: html })
 const trip = (md: string) => domToMd(box(mdToHtml(md)))
@@ -73,5 +74,106 @@ describe('pasting a table', () => {
     expect(pastedText('月份\t收入\n1月\t8126\n2月\t9034\n\n以上。')).toBe('| 月份 | 收入 |\n| --- | --- |\n| 1月 | 8126 |\n| 2月 | 9034 |\n\n以上。')
     expect(pastedText('1.\t苹果\n2.\t梨')).toBe('1. 苹果\n2. 梨')
     expect(pastedText('\t天亮了，街上没有人，只有扫地的声音。\n\t他推开门，往左边看了一眼，又往右边看。')).toBe('天亮了，街上没有人，只有扫地的声音。\n\n他推开门，往左边看了一眼，又往右边看。')
+  })
+})
+
+describe('keys beside a table', () => {
+  const root = document.createElement('div')
+  const T = '| 型号 | 价格 |\n| --- | --- |\n| A | 899 |'
+  const range = () => getSelection()!.getRangeAt(0)
+  const open = (md: string) => {
+    root.innerHTML = mdToHtml(md)
+    roomAround(root)
+  }
+  const caret = (el: Element, end = false) => {
+    getSelection()!.selectAllChildren(el)
+    end ? getSelection()!.collapseToEnd() : getSelection()!.collapseToStart()
+  }
+  const type = (s: string) => range().insertNode(document.createTextNode(s))
+
+  // all that is needed of the browser's own command
+  beforeEach(() => {
+    document.body.append(root)
+    document.execCommand = (_name, _ui, html) => {
+      const r = range()
+      r.deleteContents()
+      r.insertNode(r.createContextualFragment(html!))
+      return true
+    }
+  })
+  afterEach(() => root.remove())
+
+  it('Backspace after it takes hold of the table, then deletes it', () => {
+    open(`前面\n\n${T}\n\n后面`)
+    caret(root.lastElementChild!)
+    expect(deleteNear(range(), root, true)).toBe(true)
+    expect(domToMd(root)).toBe(`前面\n\n${T}\n\n后面`)
+    expect(deleteNear(range(), root, true)).toBe(true)
+    type('新')
+    expect(domToMd(root)).toBe('前面\n\n新\n\n后面')
+  })
+
+  it('Delete before it does the same', () => {
+    open(`前面\n\n${T}\n\n后面`)
+    caret(root.firstElementChild!, true)
+    expect(deleteNear(range(), root, false)).toBe(true)
+    expect(deleteNear(range(), root, false)).toBe(true)
+    expect(domToMd(root)).toBe('前面\n\n后面')
+  })
+
+  it('leaves every other key to the browser', () => {
+    open(`前面\n\n${T}\n\n---\n\n后面`)
+    const [first, last] = [root.firstElementChild!, root.lastElementChild!]
+    caret(last)
+    expect(deleteNear(range(), root, true)).toBe(false) // the divider goes first
+    caret(first, true)
+    expect(deleteNear(range(), root, true)).toBe(false)
+    caret(root.querySelector('td')!)
+    expect(deleteNear(range(), root, true)).toBe(false)
+  })
+
+  it('an empty row goes, and a table without rows', () => {
+    open(`前面\n\n${T}\n| B | 1299 |\n\n- 后面`)
+    const cells = Array.from(root.querySelectorAll('td'))
+    cells[0].innerHTML = cells[1].innerHTML = '<br>'
+    caret(cells[1])
+    expect(deleteNear(range(), root, true)).toBe(true)
+    expect(domToMd(root)).toBe('前面\n\n| 型号 | 价格 |\n| --- | --- |\n| B | 1299 |\n\n- 后面')
+    expect(cellOf(range().startContainer)?.textContent).toBe('价格')
+    root.querySelectorAll('th,td').forEach((c) => (c.innerHTML = '<br>'))
+    for (let i = 0; i < 2; i++) {
+      caret(root.querySelector('th,td')!)
+      deleteNear(range(), root, true)
+    }
+    expect(root.querySelector('table')).toBeNull()
+    expect(domToMd(root)).toBe('前面\n\n- 后面')
+  })
+
+  it('Tab goes from cell to cell and makes a new row', () => {
+    open('| 型号 | 价格 |\n| --- | ---: |\n| A | 899 |\n\n---\n\n后面')
+    const cells = Array.from(root.querySelectorAll<HTMLElement>('th,td'))
+    tabFrom(cells[1], false)
+    expect(cellOf(range().startContainer)).toBe(cells[2])
+    tabFrom(cells[1], true)
+    expect(cellOf(range().startContainer)).toBe(cells[0])
+    tabFrom(cells[3], false)
+    type('B')
+    // the divider after it is still there
+    expect(domToMd(root)).toBe('| 型号 | 价格 |\n| --- | ---: |\n| A | 899 |\n| B |  |\n\n---\n\n后面')
+  })
+
+  it('what a cell cannot hold goes under the table', () => {
+    open(`${T}\n\n- 一`)
+    leaveTable(root.querySelector('td')!)
+    type('图')
+    expect(domToMd(root)).toBe(`${T}\n\n图\n\n- 一`)
+  })
+
+  it('has a line above and below at the edges of the page', () => {
+    open(T)
+    expect(Array.from(root.children, (el) => el.tagName)).toEqual(['P', 'TABLE', 'P'])
+    expect(domToMd(root)).toBe(T)
+    open(`前面\n\n${T}\n\n后面`)
+    expect(root.children).toHaveLength(3)
   })
 })

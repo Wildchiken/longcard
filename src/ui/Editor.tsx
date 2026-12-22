@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { domToMd, isMarkdown, mdToHtml, pastedHtml, pastedText } from '../editor/md'
+import { cellOf, deleteNear, leaveTable, roomAround, tabFrom } from '../editor/table'
 import { autoTitle } from '../engine/render'
 import { IMAGE_SIZES } from '../engine/imageref'
 import { useLang, useT } from '../i18n'
@@ -30,6 +31,14 @@ async function hydrate(root: HTMLElement) {
   }
 }
 
+const SOLID = 'img[data-lc],hr[data-break]'
+/** After every load and every change: nobody types into a picture, and a table has a line above and below. */
+function settle(root: HTMLElement) {
+  root.querySelectorAll(SOLID).forEach((el) => el.setAttribute('contenteditable', 'false'))
+  showCaptions(root)
+  roomAround(root)
+}
+
 /** The paragraph around a picture shows its caption, as the page will. */
 function showCaptions(root: HTMLElement) {
   for (const p of Array.from(root.querySelectorAll<HTMLElement>('[data-below]'))) if (!p.querySelector('img[data-cap]')) p.removeAttribute('data-below')
@@ -39,7 +48,7 @@ function showCaptions(root: HTMLElement) {
   }
 }
 
-const BLOCK_SEL = 'p,div:not(.rich),h1,h2,h3,li,pre'
+const BLOCK_SEL = 'p,div:not(.rich),h1,h2,h3,li,pre,th,td'
 
 function blockOf(node: Node | null, root: HTMLElement): HTMLElement | null {
   const el = node instanceof HTMLElement ? node : node?.parentElement
@@ -157,6 +166,7 @@ export function Editor() {
   const [pic, setPic] = useState<HTMLImageElement | null>(null)
   const docId = useDocs((s) => s.doc?.id)
   const content = useDocs((s) => s.doc?.content ?? '')
+  const layout = useDocs((s) => s.doc?.settings.style.detail.layout)
   const setContent = useDocs((s) => s.setContent)
   const flush = useDocs((s) => s.flush)
   const toast = useToast((s) => s.show)
@@ -171,7 +181,7 @@ export function Editor() {
     el.innerHTML = mdToHtml(content) || '<p><br></p>'
     shown.current = content
     setPic(null)
-    showCaptions(el)
+    settle(el)
     void hydrate(el)
   }, [docId, content])
 
@@ -180,7 +190,7 @@ export function Editor() {
     frame.current = window.setTimeout(() => {
       const el = ref.current
       if (!el) return
-      showCaptions(el)
+      settle(el)
       setPic((p) => (p && !el.contains(p) ? null : p)) // cut or undone
       const md = domToMd(el)
       shown.current = md
@@ -206,6 +216,28 @@ export function Editor() {
     }
     document.addEventListener('selectionchange', onSel)
     return () => document.removeEventListener('selectionchange', onSel)
+  }, [])
+
+  /** Backspace and Delete beside a table (see table.ts); true when that was all. */
+  const deleted = (e: { preventDefault: () => void }, back: boolean) => {
+    const el = ref.current!
+    const r = selectionIn(el)
+    if (!r || !deleteNear(r, el, back)) return false
+    e.preventDefault()
+    sync()
+    return true
+  }
+  // Android names no key in keydown, only here; React has no such event
+  useEffect(() => {
+    const el = ref.current!
+    const before = (e: InputEvent) => {
+      // Safari does not take back what cannot be edited
+      if (/^history/.test(e.inputType)) el.querySelectorAll(SOLID).forEach((x) => x.removeAttribute('contenteditable'))
+      const way = /^delete.*(Backward|Forward)$|^deleteByCut$/.exec(e.inputType)
+      if (way) deleted(e, way[1] === 'Backward')
+    }
+    el.addEventListener('beforeinput', before)
+    return () => el.removeEventListener('beforeinput', before)
   }, [])
 
   // the keyboard and the format tray make the page shorter, a heading makes
@@ -234,14 +266,25 @@ export function Editor() {
     sync()
   }
 
-  const heading = (tag: 'H1' | 'H2' | 'H3') =>
+  /** The cell the caret is in: it holds lines of text, no headings or lists. */
+  const cell = () => cellOf(selectionIn(ref.current!)?.startContainer ?? null)
+  const runBlock = (f: () => void) => run(() => cell() || f())
+  /** What a cell cannot hold goes under the table. */
+  const runBelow = (f: () => void) =>
     run(() => {
+      const c = cell()
+      if (c) leaveTable(c)
+      f()
+    })
+
+  const heading = (tag: 'H1' | 'H2' | 'H3') =>
+    runBlock(() => {
       if (lift(ref.current!, tag)) return
       cmd('formatBlock', state.block === tag ? 'p' : tag.toLowerCase())
     })
 
   const quote = () =>
-    run(() => {
+    runBlock(() => {
       if (state.block === 'BLOCKQUOTE') {
         cmd('outdent')
         cmd('formatBlock', 'p') // outdent leaves bare text behind
@@ -280,7 +323,7 @@ export function Editor() {
     for (const f of files) {
       if (!f.type.startsWith('image/')) continue
       const id = await store(f)
-      if (id) html.push(`<p><img data-lc="${id}" contenteditable="false"></p>`)
+      if (id) html.push(`<p><img data-lc="${id}"></p>`)
     }
     if (!html.length) return
     const root = ref.current!
@@ -291,7 +334,7 @@ export function Editor() {
       getSelection()!.collapseToEnd()
     }
     passPunctuation(root)
-    run(() => cmd('insertHTML', html.join('')))
+    runBelow(() => cmd('insertHTML', html.join('')))
     void hydrate(ref.current!)
   }
 
@@ -306,12 +349,16 @@ export function Editor() {
       toast(t('tryStyle', { why, name: p[useLang.getState().lang] }), { label: t('useIt'), run: () => pickStyle(p.id, p.spec) })
     }, 200)
 
+  /** The caret goes on under a table, not in its last cell. */
+  const insert = (html: string) => run(() => cmd('insertHTML', html.replace(/<\/table>$/, '$&<p><br></p>')))
+
   const paste = async (data: DataTransfer) => {
     const fresh = empty
     const files = Array.from(data.files)
     const text = data.getData('text/plain')
+    const inCell = !!cell()
     const from = data.getData('text/html')
-    const rich = from ? pastedHtml(from, text, fresh) : null
+    const rich = from && !inCell ? pastedHtml(from, text, fresh) : null
     if (rich) {
       let html = rich.html
       let lost = rich.lost
@@ -325,7 +372,7 @@ export function Editor() {
         }
         html = id ? html.replaceAll(`paste-${i}"`, `${id}"`) : html.replace(new RegExp(`<img[^>]*paste-${i}"[^>]*>`, 'g'), '')
       }
-      run(() => cmd('insertHTML', html))
+      insert(html)
       void hydrate(ref.current!)
       if (lost) toast(t('pasteLost', { n: lost }))
       else if (fresh) offerStyle()
@@ -336,8 +383,8 @@ export function Editor() {
     // one line goes into the line where the caret is; anything longer comes in as it was meant
     const line = text.replace(/^(?:\s*[\r\n])+|[\r\n]\s*$/g, '')
     if (!line.trim()) return
-    if (!/[\r\n]/.test(line) && !isMarkdown(line)) run(() => cmd('insertText', line))
-    else run(() => cmd('insertHTML', mdToHtml(pastedText(text, fresh))))
+    if (!/[\r\n]/.test(line) && (inCell || !isMarkdown(line))) run(() => cmd('insertText', line))
+    else insert(inCell ? line.split(/\s*[\r\n]+\s*/).map(escapeHtml).join('<br>') : mdToHtml(pastedText(text, fresh)))
     if (fresh) offerStyle()
   }
 
@@ -427,22 +474,22 @@ export function Editor() {
     { key: 'm', label: t('mark'), icon: Icon.mark, on: state.mark, run: mark },
     null,
     { key: 'q', label: t('quote'), icon: Icon.quote, on: state.block === 'BLOCKQUOTE', run: quote },
-    { key: 'l', label: t('list'), icon: Icon.list, on: state.block === 'UL', run: () => run(() => cmd('insertUnorderedList')) },
+    { key: 'l', label: t('list'), icon: Icon.list, on: state.block === 'UL', run: () => runBlock(() => cmd('insertUnorderedList')) },
     null,
-    { key: 'hr', label: t('divider'), icon: Icon.divider, run: () => run(() => cmd('insertHorizontalRule')) },
+    { key: 'hr', label: t('divider'), icon: Icon.divider, run: () => runBelow(() => cmd('insertHorizontalRule')) },
     { key: 'img', label: t('imageInsert'), icon: Icon.image, run: () => fileRef.current?.click() },
     {
       key: 'pb',
       label: t('pageBreak'),
       icon: Icon.pagebreak,
-      run: () => run(() => cmd('insertHTML', '<hr data-break="1" contenteditable="false"><p><br></p>')),
+      run: () => runBelow(() => cmd('insertHTML', '<hr data-break="1"><p><br></p>')),
     },
   ]
 
   const chars = charCount(content)
   const empty = !content.trim()
   // the first short line becomes the title in the picture; show it that way here too
-  const firstIsTitle = !empty && autoTitle(content) !== content
+  const firstIsTitle = !empty && autoTitle(content, layout) !== content
 
   return (
     <div className="writer">
@@ -532,6 +579,14 @@ export function Editor() {
               run(() => cmd('italic'))
               return
             }
+            // Safari has no beforeinput when there is nothing left to delete
+            if (/^(?:Backspace|Delete)$/.test(e.key) && !e.nativeEvent.isComposing && deleted(e, e.key === 'Backspace')) return
+            const c = e.key === 'Tab' && cell()
+            if (c) {
+              e.preventDefault()
+              run(() => tabFrom(c, e.shiftKey))
+              return
+            }
             // Markdown habits still work: "## " at the start of a line makes a heading
             if (e.key === ' ' && !e.nativeEvent.isComposing) {
               const el = ref.current!
@@ -550,7 +605,11 @@ export function Editor() {
                     : typed === '-' || typed === '*'
                       ? () => cmd('insertUnorderedList')
                       : /^\d{1,2}[.．]$/.test(typed)
-                        ? () => cmd('insertOrderedList')
+                        ? () => {
+                            cmd('insertOrderedList')
+                            const list = blockOf(selectionIn(el)?.startContainer ?? null, el)?.closest('ol')
+                            if (list?.children.length === 1) list.start = parseInt(typed)
+                          }
                         : null
               if (!action) return
               e.preventDefault()
@@ -594,7 +653,7 @@ export function Editor() {
                     onMouseDown={keep}
                     onClick={() => {
                       if (state.block === k) return
-                      if (k === 'P') run(() => cmd('formatBlock', 'p'))
+                      if (k === 'P') runBlock(() => cmd('formatBlock', 'p'))
                       else heading(k)
                     }}
                   >
