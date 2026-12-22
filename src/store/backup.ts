@@ -84,7 +84,7 @@ export async function restoreBackup(file: Blob): Promise<{ added: number; same: 
   let same = 0
   for (const x of m.docs) {
     const d = readDoc(x)
-    if (!d || !ID.test(d.id)) continue
+    if (!d) continue
     const cur = here.get(d.id)
     if (cur && cur.content === d.content) {
       if (cur.deletedAt) {
@@ -94,8 +94,9 @@ export async function restoreBackup(file: Blob): Promise<{ added: number; same: 
       continue
     }
     // both changed since: keep the one here, add the other beside it. The id
-    // comes from the date, so reading the same backup twice adds nothing.
-    const id = cur ? `${d.id}-${d.updatedAt.toString(36)}`.slice(0, 80) : d.id
+    // comes from the date, so reading the same backup twice adds nothing. No
+    // dot in it: the app of before would leave such a text out without a word.
+    const id = cur ? `${d.id}-${d.updatedAt.toString(36).replace('.', '')}` : d.id
     const copy = cur && here.get(id)
     if (copy && !copy.deletedAt) {
       same++
