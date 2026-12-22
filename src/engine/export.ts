@@ -148,22 +148,30 @@ function press(c: Composition, step: (y: number) => Promise<void>) {
     const h = from - top + rows + unit
     if (canvas.width !== w) canvas.width = w
     if (canvas.height !== h) canvas.height = h
-    paintPage(ctx, page, c.theme, { scale, y0: top / scale, y1: (top + h) / scale, info: c.info })
+    // paintPage leaves out what begins far below y1, but the letters of a poster
+    // reach up to 1000 units above their line. The canvas itself cuts off the rest.
+    paintPage(ctx, page, c.theme, { scale, y0: top / scale, y1: (top + h) / scale + 1000, info: c.info })
     return from - top
   }
 
   const picture = async (page: Page, format: ExportFormat, scale: number, from: number, to: number): Promise<Blob> => {
     const w = Math.round(page.width * scale)
-    if (format === 'png' && w * (to - from) > PIECE)
-      return encodePng(
-        w,
-        to - from,
-        (y, rows) => strip.ctx.getImageData(0, paint(page, scale, from + y, rows), w, rows).data,
-        (done) => step((from + done * (to - from)) / scale),
-      )
+    const share = Math.floor(PIECE / 4 / w)
+    if (format === 'png' && w * (to - from) > PIECE) {
+      // More is painted at once than packed: photographs and the watermark are drawn anew every time.
+      let there = { from, to: from, at: 0 }
+      const pixels = (y: number, rows: number) => {
+        const top = from + y
+        if (top + rows > there.to) {
+          const end = Math.min(to, top + share)
+          there = { from: top, to: end, at: paint(page, scale, top, end - top) }
+        }
+        return strip.ctx.getImageData(0, there.at + top - there.from, w, rows).data
+      }
+      return encodePng(w, to - from, pixels, (done) => step((from + done * (to - from)) / scale))
+    }
     sheet.canvas.width = w
     sheet.canvas.height = to - from
-    const share = Math.floor(PIECE / 2 / w)
     for (let y = from; y < to; y += share) {
       const rows = Math.min(share, to - y)
       sheet.ctx.drawImage(strip.canvas, 0, paint(page, scale, y, rows), w, rows, 0, y - from, w, rows)
