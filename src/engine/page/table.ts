@@ -53,19 +53,10 @@ export function table(kit: Kit, b: Table, at: { x: number; w: number }): Box[] {
     all.forEach((_, r) => {
       const st = stylerOf(r, size)
       for (let c = 0; c < n; c++) {
-        let w = 0
-        for (const run of cell(r, c)) {
-          const font = st.font(run)
-          for (const line of run.text.split('\n')) {
-            for (const t of tokens(line)) {
-              const x = measure.width(t, font)
-              w += x
-              // a word is not cut; Chinese can be, but not to a single column of characters
-              least[c] = Math.max(least[c], Math.min(x, size * 6))
-            }
-          }
-        }
-        natural[c] = Math.max(natural[c], w + size * 0.3)
+        const runs = cell(r, c)
+        // a word is not cut; Chinese can be, but not to a single column of characters
+        for (const run of runs) for (const t of tokens(run.text.replace(/\n/g, ' '))) least[c] = Math.max(least[c], Math.min(measure.width(t, st.font(run)), size * 6))
+        for (const l of runs.length ? breakLines(runs, { maxWidth: 1e9, size, fontOf: st.font, measure }) : []) natural[c] = Math.max(natural[c], l.width + size * 0.3)
       }
     })
     return { natural, least: least.map((x, c) => Math.min(natural[c], Math.max(x + size * 0.1, size * 3.2))) }

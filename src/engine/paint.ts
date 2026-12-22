@@ -9,6 +9,36 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   else ctx.rect(x, y, w, h)
 }
 
+const looked = new Map<string, number>()
+
+/** How far to the right of the middle of its cell the ink of a mark lies. */
+function inkMiddle(ctx: CanvasRenderingContext2D, text: string, { actualBoundingBoxLeft: left, actualBoundingBoxRight: right, width }: TextMetrics) {
+  // Safari gives the whole cell of a Chinese mark as its ink: draw it, and look
+  if (Math.abs(right - left) > width * 0.02 || left + right < width * 0.9) return (right - left) / 2
+  const key = ctx.font + text
+  let at = looked.get(key)
+  if (at === undefined) {
+    const c = document.createElement('canvas')
+    const n = (c.width = c.height = Math.ceil(width * 2))
+    const g = c.getContext('2d', { willReadFrequently: true })!
+    g.font = ctx.font
+    g.textAlign = 'center'
+    g.fillText(text, n / 2, n * 0.7)
+    const { data } = g.getImageData(0, 0, n, n)
+    let from = n
+    let to = -1
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] < 60) continue
+      const x = (i >> 2) % n
+      from = Math.min(from, x)
+      to = Math.max(to, x)
+    }
+    at = to < 0 ? 0 : (from + to + 1 - n) / 2
+    looked.set(key, at)
+  }
+  return at
+}
+
 /** Draw a list of ops. `y0`/`y1` cull anything far outside the visible strip. */
 export function drawOps(ctx: CanvasRenderingContext2D, ops: Op[], y0 = -Infinity, y1 = Infinity) {
   let font = ''
@@ -46,7 +76,7 @@ export function drawOps(ctx: CanvasRenderingContext2D, ops: Op[], y0 = -Infinity
         } else {
           // horizontal fonts set these marks low and left: move their ink
           const m = ctx.measureText(op.text)
-          const ix = (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2
+          const ix = inkMiddle(ctx, op.text, m)
           const iy = (m.actualBoundingBoxDescent - m.actualBoundingBoxAscent) / 2
           const d = op.as === 'corner' ? op.size * 0.3 : 0
           ctx.fillText(op.text, op.x + d - ix, op.y - d - iy)
