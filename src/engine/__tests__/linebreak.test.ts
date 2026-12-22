@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { breakBalanced, breakLines, codeLines, tokens, type Line } from '../linebreak'
 import { fakeMeasurer } from '../measure'
 import type { Run } from '../types'
@@ -274,12 +274,25 @@ describe('titles', () => {
     expect(wrong.length / many, wrong.join('\n')).toBeLessThan(0.06)
   })
 
+  const sayNo = [...TITLES.map(plain), '年轻人开始不愿意结婚', '我从不后悔', '他还没到家', '千万别说这三句话', '从来没有人告诉我', '有些事未必要懂', '请勿打扰']
+  const neverOpposite = (set: typeof breakBalanced) => {
+    for (const t of sayNo) for (let em = 4; em <= 14; em++) for (const l of said(set([{ text: t }], opt(em * 10))).slice(0, -1)) expect(l).not.toMatch(/[不没别未勿莫沒別]$/)
+  }
+
   it('never says the opposite', () => {
-    const all = [...TITLES.map(plain), '年轻人开始不愿意结婚', '我从不后悔', '他还没到家', '千万别说这三句话', '从来没有人告诉我', '有些事未必要懂', '请勿打扰']
-    for (const t of all) for (let em = 4; em <= 14; em++) for (const l of title(t, em).slice(0, -1)) expect(l).not.toMatch(/[不没别未勿莫沒別]$/)
+    neverOpposite(breakBalanced)
     // nor with 不要 or 没有, where the line has room for more
     expect(title('在日本坐电车，千万不要大声打电话', 8)).toEqual(['在日本坐电车，', '千万不要大声', '打电话'])
     expect(title('写作没有灵感怎么办', 5)).toEqual(['写作', '没有灵感', '怎么办'])
+  })
+
+  it('knows its rules in a browser that has no dictionary, too', async () => {
+    vi.stubGlobal('Intl', {})
+    vi.resetModules()
+    const bare = await import('../linebreak')
+    vi.unstubAllGlobals()
+    neverOpposite(bare.breakBalanced)
+    expect(said(bare.breakBalanced([{ text: '为什么越来越多的年轻人开始不愿意结婚' }], opt(80)))).toEqual(['为什么越来越多的', '年轻人开始', '不愿意结婚'])
   })
 
   it('keeps the small words of an English title with what they belong to', () => {

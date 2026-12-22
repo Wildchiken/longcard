@@ -471,8 +471,14 @@ const COST = {
 }
 type Role = keyof typeof COST
 
-const words =
+const dictionary =
   typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter('zh', { granularity: 'word' }) : null
+
+/** The words of a text and where they begin. Without a dictionary every character is one: the lists still help. */
+const cutWords = (text: string): [number, string][] =>
+  dictionary
+    ? Array.from(dictionary.segment(text), (x) => [x.index, x.segment])
+    : Array.from(text.matchAll(/[\u3400-\u9fff]|[a-z\d]+|\S/gi), (m) => [m.index, m[0]])
 
 const HAN = /^[\u3400-\u9fff]+$/
 const isNumber = (s: string) => /^\d/.test(s) || Array.from(s).every((c) => NUMERAL.includes(c))
@@ -512,7 +518,7 @@ interface Word {
 function wordsIn(text: string): Word[] {
   const out: Word[] = []
   const whole = [...text.matchAll(LACKING)].map((m) => [m.index, m.index + m[0].length])
-  for (const { index, segment } of words?.segment(text) ?? []) {
+  for (const [index, segment] of cutWords(text)) {
     if (!segment.trim()) continue
     const two = TWO_IN_ONE.exec(segment)
     let at = index
@@ -617,7 +623,7 @@ function titleBreaks(atoms: Atom[]): Stop[] {
     const prev = spaced ? atoms[i - 2] : atoms[i - 1]
     if (!prev) continue
     const end = Array.from(prev.text).pop()!
-    let cost = phrases.get(pos) ?? (words ? WORSE : 0.2)
+    let cost = phrases.get(pos) ?? WORSE
     if (next.hard) cost = WORSE
     // "small- / town"
     else if (next.tight || quoted.some(([a, b]) => pos > a && pos < b)) cost = BAD
