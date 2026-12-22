@@ -155,6 +155,12 @@ const isBold = (l: Line) => !!l.text && Array.from(l.el.querySelectorAll('strong
 const BRACKETS = /^(?:【[^】]+】[^，。！？；]{0,14}|\[[^\]]+\]|([—=~·☆★])\1*\s*\S.*\S\s*\1+)$/
 /** the parts of a song */
 const PART = /^[（([]?(?:重复)?(?:前奏|主歌|副歌|间奏|桥段|尾奏|verse|pre-?chorus|chorus|bridge|intro|outro|hook)[^。，]{0,6}$/i
+/** words that name a part of a day, a meal, a recipe, an article wherever they stand alone */
+const USUAL = new RegExp(
+  '^(?:清晨|早[上晨餐]|[上中下]午|傍晚|晚[上餐]|午餐|[冷凉热荤素]菜|冷盘|汤羹?|主食|点心|甜[品点]|饮[料品]|酒水|小吃|材料|[用配调]料|食材|准备|做法|步骤|小?贴士|注意|优点|缺点|背景|原因|影响|结论' +
+    '|morning|afternoon|evening|breakfast|lunch|dinner|starters|mains|sides|desserts?|drinks|ingredients|method|instructions|directions|steps|notes|tips)[：:]?$',
+  'i',
+)
 /** the parts of a list of changes */
 const CHANGE = /^(?:added|changed|fixed|removed|deprecated|security|improved|new|新增|新功能|修复|优化|调整|改进|移除)$/i
 const PRICED = /^[^\s\d]{1,10}\s*(?:[¥￥$€]\s?\d+(?:\.\d+)?|\d+(?:\.\d+)?\s?元)(?:\/\S{1,2})?$/
@@ -163,7 +169,7 @@ const shapeOf = (s: string) => s.replace(PRICED, '¥0').replace(/^\[?v?\d+(?:\.\
 /** a price, a telephone number, a time; but v2.1.0 and 12月 can be headings */
 const isAmount = (s: string) => (/^\D{0,2}\d[\d.,:]*\s*\D{0,2}$/.test(s) && !/[年月日号周楼]|^v|^\d+\.\d+\.\d+$/i.test(s)) || /^[\s()+-]*(?:\d[\s()+-]*){10,}$|^[\d\s./-]+:\d\d(?::\d\d)?$/.test(s)
 /** 周一, 12/24, Monday: a day begins, with or without its name */
-const DAY = /^(?:(?:周|星期|礼拜)[一二三四五六日天末]|\d{1,2}(?:月\d{1,2}[日号]?|\/\d{1,2})|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?=[\s：:]|$)/i
+const DAY = /^(?:(?:周|星期|礼拜)[一二三四五六日天末]|\d{1,2}(?:月\d{1,2}[日号]?|\/\d{1,2})|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?=[\s：:、至到~–—-]|$)/i
 const isLatin = (s: string) => /[a-z]/i.test(s) && !/[\u4e00-\u9fff]/.test(s)
 /** 1月1日 闭馆 / Jan 1, closed: the same in two languages, with the same numbers */
 const isTwin = (a: string, b: string) => {
@@ -181,7 +187,8 @@ function labelsOfAKind(lines: Line[]): Set<Line> {
   const next = new Map(lines.map((l, i) => [l, lines[i + 1]?.text]))
   const all = (test: (l: Line) => boolean, max = 20, kind?: string) => {
     const fits = lines.map((l) => !l.as && !isFixed(l) && ems(l.text) <= max && test(l) && !isTwin(l.text, next.get(l) ?? ''))
-    const some = lines.filter((_, i) => fits[i] && i + 1 < lines.length && !fits[i + 1])
+    // 周日 10:00-22:00 says all there is to say
+    const some = lines.filter((l, i) => fits[i] && i + 1 < lines.length && !fits[i + 1] && !/\d:\d\d$/.test(l.text))
     if (some.length < 2) return
     for (const l of some) {
       l.kind = kind
@@ -190,7 +197,10 @@ function labelsOfAKind(lines: Line[]): Set<Line> {
   }
   all((l) => EMOJI.test(l.text) && isLabel(l))
   all((l) => BRACKETS.test(l.text) || PART.test(l.text))
+  all((l) => USUAL.test(l.text))
   all((l) => CHANGE.test(l.text), 20, 'change')
+  // FRUIT TEA, TOPPINGS +0.8
+  all((l) => /[A-Z]{3}/.test(l.text) && !/[a-z]/.test(l.text) && isLatin(l.text) && isLabel(l))
   // [间奏] has no words
   const song = lines.filter((l) => PART.test(l.text))
   if (song.length > 1) song.forEach((l) => found.add(l))
@@ -218,10 +228,10 @@ function labelsOfAKind(lines: Line[]): Set<Line> {
     }
   }
 
-  // 冷盘, 热菜, 点心: every part of the page begins with a very short line
+  // 迎宾, 入场, 敬酒：: every part of the page begins with a very short line
   const starts = lines.flatMap((l, i) => (l.gap ? [i] : []))
   const parts = starts.map((i, k) => lines.slice(i, starts[k + 1])).filter((part, k) => k && part.length > 1)
-  const isShort = ([l, ...under]: Line[]) => isLabel(l) && ems(l.text) <= 6 && !TALK.test(l.text) && under.reduce((n, x) => n + ems(x.text), 0) >= ems(l.text) * 1.5 * under.length
+  const isShort = ([l, ...under]: Line[]) => isLabel(l, l.text.replace(/[：:]$/, '')) && ems(l.text) <= 8 && !TALK.test(l.text) && (/[：:]$/.test(l.text) || under.reduce((n, x) => n + ems(x.text), 0) >= ems(l.text) * 1.5 * under.length)
   if (parts.length > 1 && parts.every(isShort) && new Set(parts.map(([l]) => l.text)).size === parts.length) parts.forEach(([l]) => found.add(l))
   return found
 }
@@ -263,6 +273,12 @@ function findLabels(lines: Line[]) {
   // Desserts with one dish, after Starters and Mains; 工作经历 and 教育背景 with one line each
   const own = rows > 1 ? thin : thin.filter((l) => l.gap)
   if (rows > 1 || own.length > 1) own.forEach((l) => found.add(l))
+  // Switzerland, with a house number above it and a telephone number below
+  const [only] = found
+  const at = lines.indexOf(only)
+  const below = lines[at + 1]
+  const kind = below && !below.as && rowOf(below.text)
+  if (found.size === 1 && !only.gap && kind && lines.slice(0, at).some((l) => rowOf(l.text) === kind)) return
   for (const l of found) {
     l.as = 'head'
     l.mark = undefined
@@ -291,7 +307,7 @@ function findSubheads(lines: Line[]) {
 
 /** What lists and notes are called: 作息表, 复习重点, Packing list, How to … */
 const NAMED = new RegExp(
-  '(?:[表单]|计划|安排|笔记|指南|攻略|说明|通知|总结|目录|大纲|方案|协议|合同|日志|须知|教程|食谱|合集|规[则定矩]|守则|制度|要求|事项|问题|[重要考]点|技巧|方法|步骤|流程|进[展度]|[日行]程|日游|推荐|目标|愿望|建议|心得|记录|纪要|汇总|介绍|配方|作业|分工|检查|设置|调整|装备|\\S时间' +
+  '(?:[表单]|计划|安排|笔记|指南|攻略|说明|通知|总结|目录|大纲|方案|协议|合同|日志|须知|教程|食谱|合集|规[则定矩]|守则|制度|要求|事项|问题|[重要考]点|技巧|方法|步骤|流程|进[展度]|小结|归纳|[日行]程|日游|推荐|目标|愿望|建议|心得|记录|纪要|汇总|介绍|配方|作业|分工|检查|设置|调整|装备|\\S时间' +
     '|\\b(?:list|menu|notes|schedule|timetable|guide|rules|tips|plan|goals|ideas|recap|agenda|questions|recipe|reminders))$' +
     '|^(?:things|how to|why|what) ',
   'i',
@@ -388,7 +404,7 @@ function hasTitle(lines: Line[]): boolean {
 const AGE = '(?:先秦|两?汉|魏晋|南北朝|隋|唐|五代|宋|元|明|清|近代|现代|当代)代?'
 const POET = new RegExp(`^[[【（(〔]?${AGE}[\\]】）)〕·・：:\\s]|[[【（(〔\\s]${AGE}[\\]】）)〕]?$`)
 const CREDIT = /^(?:作者|文|撰文|来源|译|[作填]?词曲?|作?曲|演唱|原唱|by|words|music|lyrics|written|translated)(?:[\s：:/｜|]|$)|^(?:19|20)\d\d[-./年]\s?\d{1,2}[-./月]/i
-const byline = (s: string) => (ems(s) <= 4 && !/[\d，。！？]/.test(s)) || CREDIT.test(s) || POET.test(s)
+const byline = (s: string) => (ems(s) <= 4 && !/[\d，。！？]/.test(s)) || CREDIT.test(s) || POET.test(s) || /^[（(][^）)]*[）)]$/.test(s)
 
 // ── building ───────────────────────────────────────────────────
 

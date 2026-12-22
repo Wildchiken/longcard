@@ -238,6 +238,35 @@ const READ: Record<string, [string, string]> = {
     '冬日市集\nWinter Market\n时间 Time：12月24日 14:00\n地点 Place：老码头 Old Pier\n热红酒、手作、现场音乐',
     '# 冬日市集\n\nWinter Market\n时间 Time：12月24日 14:00\n地点 Place：老码头 Old Pier\n热红酒、手作、现场音乐',
   ],
+  'notes of which one part ends with a colon': [
+    '普通心理学 第3讲\n\n记忆的三个阶段：\n编码 → 存储 → 提取\n\n短时记忆\n容量：7±2 个组块\n时间：约20秒\n\n长时记忆\n容量几乎无限，但提取会失败',
+    '# 普通心理学 第3讲\n\n## 记忆的三个阶段：\n\n编码 → 存储 → 提取\n\n## 短时记忆\n\n容量：7±2 个组块\n时间：约20秒\n\n## 长时记忆\n\n容量几乎无限，但提取会失败',
+  ],
+  'a plan by the times of the day': [
+    '明天的计划\n上午\n背单词\n数学卷子一套\n下午\n物理错题\n晚上\n看一集纪录片\n早睡！',
+    '# 明天的计划\n\n## 上午\n\n背单词\n数学卷子一套\n\n## 下午\n\n物理错题\n\n## 晚上\n\n看一集纪录片\n早睡！',
+  ],
+  'parts in capitals': [
+    'BUBBLE TEA\nBrown sugar 6\nTaro 6\n\nFRUIT TEA\nMango 5.5\nLychee 5.5\n\nTOPPINGS +0.8\npearls, coconut jelly, pudding',
+    '## BUBBLE TEA\n\nBrown sugar 6\nTaro 6\n\n## FRUIT TEA\n\nMango 5.5\nLychee 5.5\n\n## TOPPINGS +0.8\n\npearls, coconut jelly, pudding',
+  ],
+  'two journeys': [
+    '12月30日 周三\nG1234 上海虹桥 09:12 → 北京南 13:40\n座位 07车12F\n\n1月3日 周日\nG1267 北京南 16:05 → 上海虹桥 20:33\n座位 03车05A',
+    '## 12月30日 周三\n\nG1234 上海虹桥 09:12 → 北京南 13:40\n座位 07车12F\n\n## 1月3日 周日\n\nG1267 北京南 16:05 → 上海虹桥 20:33\n座位 03车05A',
+  ],
+  'opening hours, some of them days off': [
+    '游泳馆开放时间\n周一 闭馆\n周二至周五 12:00-21:00\n周六、周日 9:00-21:00\n1月1日 闭馆一天\n最后入场时间为闭馆前一小时。',
+    '# 游泳馆开放时间\n\n周一 闭馆\n周二至周五 12:00-21:00\n周六、周日 9:00-21:00\n1月1日 闭馆一天\n\n最后入场时间为闭馆前一小时。',
+  ],
+  'shops with their hours': [
+    '体验店地址\n\n上海\n静安区南京西路1266号3楼\n周一至周日 10:00-22:00\n\n成都\n锦江区中纱帽街8号\n周一至周日 10:00-22:00',
+    '# 体验店地址\n\n## 上海\n\n静安区南京西路1266号3楼\n周一至周日 10:00-22:00\n\n## 成都\n\n锦江区中纱帽街8号\n周一至周日 10:00-22:00',
+  ],
+  'an address with a country in it': ['Hotel Lindenhof\nLindenstrasse 12\n8001 Zurich\nSwitzerland\nTel. +41 44 000 00 00\nCheck-in from 15:00', 'Hotel Lindenhof\nLindenstrasse 12\n8001 Zurich\nSwitzerland\nTel. +41 44 000 00 00\nCheck-in from 15:00'],
+  'a song with a line in brackets under its name': [
+    "THE FERRYMAN'S DAUGHTER\n(Traditional, arr. J. Holt)\n\nThe ferryman's daughter had hair like the sun,\nAnd she rowed the river till daylight was done.",
+    "# THE FERRYMAN'S DAUGHTER\n\n(Traditional, arr. J. Holt)\n\nThe ferryman's daughter had hair like the sun,\nAnd she rowed the river till daylight was done.",
+  ],
   'commands': ['Git 常用命令\ngit status 查看状态\ngit add . 添加改动\ngit push 推送', '# Git 常用命令\n\ngit status 查看状态\ngit add . 添加改动\ngit push 推送'],
   'a song with its writer': ["Lantern Street\nWords and music: May Lin\n\nThere's a light on Lantern Street\nWhere we used to meet", "# Lantern Street\n\nWords and music: May Lin\n\nThere's a light on Lantern Street\nWhere we used to meet"],
   'one sentence in three languages': ['中文：请勿触摸展品。\nEnglish: Please do not touch.\n日本語：展示品に触れないでください。', '中文：请勿触摸展品。\n\nEnglish: Please do not touch.\n\n日本語：展示品に触れないでください。'],
