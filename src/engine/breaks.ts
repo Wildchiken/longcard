@@ -1,5 +1,5 @@
 import type { Token, Tokens } from 'marked'
-import { markdown } from './markdown'
+import { markdown, source } from './markdown'
 
 // Card breaks, set from the preview. Every block a break can go in front of
 // has an address: "4" is the fourth thing in the text, "4.2" the third item of
@@ -13,7 +13,7 @@ const PAGEBREAK_HTML = '<!--longcard:pagebreak-->'
 export const isBreak = (t: Token) => t.type === 'html' && (t as Tokens.HTML).text.includes('longcard:pagebreak')
 
 export function lexDocument(src: string): { text: string; tokens: Token[] } {
-  const text = src.replace(/\r\n?/g, '\n').replace(PAGEBREAK_RE, `\n${PAGEBREAK_HTML}\n`)
+  const text = source(src).replace(PAGEBREAK_RE, `\n${PAGEBREAK_HTML}\n`)
   // blank lines are tokens too, but come and go with the title's "# "
   return { text, tokens: markdown.lexer(text).filter((t) => t.type !== 'space') }
 }
