@@ -1,121 +1,251 @@
 import { zipSync } from 'fflate'
+import { cutPage } from './cuts'
 import { paintPage } from './paint'
 import { makePdf, type PdfPage } from './pdf'
 import { encodePng } from './png'
 import { complete, type Composition } from './render'
+import { MAX_CANVAS_AREA, type ExportFormat } from './share'
 import type { Page } from './types'
 
-import type { ExportFormat } from './share'
-export type { ExportFormat }
+/** Pixels worked on at a time: the tallest card at 2×. A canvas of this size is
+ *  there on any phone, and packing it takes less than a tenth of a second. */
+const PIECE = 2160 * 3840
 
-/** Largest canvas iOS Safari will reliably allocate (4096 × 4096). */
-export { MAX_CANVAS_AREA } from './share'
-import { MAX_CANVAS_AREA } from './share'
+// ── what a canvas can hold ──
 
-function rowsCanvas(c: Composition, page: Page, scale: number, py0: number, rows: number) {
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(page.width * scale)
-  canvas.height = rows
-  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true })!
-  paintPage(ctx, page, c.theme, { scale, y0: py0 / scale, y1: (py0 + rows) / scale, info: c.info })
-  return canvas
+interface Room {
+  /** rows */
+  side: number
+  /** pixels */
+  area: number
 }
 
-function toBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
+/** Try it: a canvas that is too large does not complain, it stays empty. */
+function holds(w: number, h: number) {
+  const canvas = document.createElement('canvas')
+  try {
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+    ctx.fillRect(w - 1, h - 1, 1, 1)
+    return ctx.getImageData(w - 1, h - 1, 1, 1).data[3] > 0
+  } catch {
+    return false
+  } finally {
+    canvas.width = canvas.height = 0
+  }
+}
+
+let known: Room | null = null
+
+/** The largest canvas to be had here. iPhones stop at 16 million pixels, newer
+ *  ones at 67; Firefox stops at 32,767 rows. A phone that promises more has no
+ *  memory for it: every million takes 4 MB. */
+function canvasRoom(): Room {
+  if (!known) {
+    const areas = matchMedia('(pointer: coarse)').matches ? [64e6, 32e6] : [142e6, 64e6, 32e6]
+    const square = (area: number) => Math.floor(Math.sqrt(area))
+    known = {
+      side: [65_500, 32_700].find((rows) => holds(1, rows)) ?? 16_380,
+      area: areas.find((a) => holds(square(a), square(a))) ?? MAX_CANVAS_AREA,
+    }
+  }
+  return known
+}
+
+// ── what will come out ──
+
+/** How a page becomes files, or pages of a PDF: where each begins, and the end of the last. */
+export interface Plan {
+  scale: number
+  cuts: number[]
+}
+
+/** `room` says what one canvas can hold; it is asked only when a page needs a large one. */
+export function planPage(page: Page, format: ExportFormat, scale: number, room: () => Room = canvasRoom): Plan {
+  const whole = [0, page.height]
+  if (format === 'png') return { scale, cuts: whole } // written strip by strip, so it can be of any length
+  if (format === 'pdf') return { scale, cuts: cutPage(page, 19_000) } // a page has at most 200 inches: 19,200
+  const { width, height } = page
+  const rows = format === 'webp' ? 16_380 : 65_500 // what the format allows
+  if (width * height * scale ** 2 <= MAX_CANVAS_AREA && height * scale <= Math.min(rows, 16_380)) return { scale, cuts: whole }
+  const { side, area } = room()
+  const most = Math.min(side, rows)
+  /** the largest scale at which one file holds this much of the page. In eighths:
+   *  they make whole pixels of a page 1080 wide, and strips that meet without a seam (see `paint`) */
+  const fit = (h: number) => Math.floor(8 * Math.min(scale, most / h, Math.sqrt(area / (width * h)))) / 8
+  // Shrink a little to keep it in one piece, but a page less than 1080 pixels
+  // across cannot be read on a phone any more: from there on it is cut.
+  const least = Math.min(1, scale)
+  if (fit(height) >= least) return { scale: fit(height), cuts: whole }
+  const cuts = cutPage(page, Math.min(most / least, area / (width * least ** 2)))
+  return { scale: fit(Math.max(...cuts.slice(1).map((y, i) => y - cuts[i]))), cuts }
+}
+
+/** What the files will be, known before they are made. */
+export function planExport(c: Composition, format: ExportFormat, scale: number) {
+  const pages = c.pages.map((p) => planPage(p, format, scale))
+  return {
+    pages,
+    /** how many files */
+    files: format === 'pdf' ? 1 : pages.reduce((n, p) => n + p.cuts.length - 1, 0),
+    /** lower than asked for if a very long page has to fit a canvas */
+    scale: Math.min(...pages.map((p) => p.scale)),
+  }
+}
+
+// ── making them ──
+
+/** Let the browser draw and answer taps. (A timer would take 4 ms every time.) */
+const pause = () =>
+  new Promise<void>((done) => {
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = () => {
+      port1.close()
+      done()
+    }
+    port2.postMessage(0)
+  })
+
+function toBlob(canvas: HTMLCanvasElement, format: ExportFormat): Promise<Blob> {
   return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('encode failed'))), type, quality),
+    canvas.toBlob(
+      (b) => {
+        if (b) return resolve(b)
+        // less memory than it seemed: when it is tried again, be content with what every phone can do
+        known = { side: 16_380, area: MAX_CANVAS_AREA }
+        reject(new Error('encode failed'))
+      },
+      `image/${format}`,
+      format === 'png' ? undefined : 0.92,
+    ),
   )
 }
 
-export interface ExportResult {
-  files: File[]
-  /** the scale actually used (may be lower than asked for very long JPEGs) */
-  scale: number
-  /** some letters are in the system's font: theirs could not be fetched */
-  fallback: boolean
+const newCanvas = () => {
+  const canvas = document.createElement('canvas')
+  return { canvas, ctx: canvas.getContext('2d', { alpha: false, willReadFrequently: true })! }
 }
 
-function pixelSize(page: Page, scale: number) {
-  return { w: Math.round(page.width * scale), h: Math.round(page.height * scale) }
-}
+/** Paints pages and packs them. Rows are counted in pixels of the picture; `step`
+ *  hears after every strip how far down the page it is. */
+function press(c: Composition, step: (y: number) => Promise<void>) {
+  // a small canvas paints strips, a larger one collects them for the browser to pack
+  const strip = newCanvas()
+  const sheet = newCanvas()
 
-async function pageImage(
-  c: Composition,
-  page: Page,
-  format: 'png' | 'jpeg' | 'webp',
-  scale: number,
-  onProgress: (p: number) => void,
-): Promise<{ blob: Blob; scale: number }> {
-  let { w, h } = pixelSize(page, scale)
-  if (format === 'png' && w * h > MAX_CANVAS_AREA) {
-    // too big for one canvas: paint strips and stream them into a PNG
-    const strip = Math.max(64, Math.floor(4_000_000 / w))
-    const blob = await encodePng(
-      w,
-      h,
-      strip,
-      (y, rows) => rowsCanvas(c, page, scale, y, rows).getContext('2d')!.getImageData(0, 0, w, rows).data,
-      onProgress,
-    )
-    return { blob, scale }
+  /** Paint some rows of a page; returns where on the strip they begin. A letter
+   *  that only just reaches into a canvas can lose its edge, so there is more
+   *  around them. It starts at a multiple of 8 units: from a crooked number, Safari
+   *  may round the same line up on one strip and down on the next. */
+  const paint = (page: Page, scale: number, from: number, rows: number) => {
+    const { canvas, ctx } = strip
+    const w = Math.round(page.width * scale)
+    const unit = Math.ceil(8 * scale)
+    const top = (Math.floor(from / unit) - 1) * unit
+    const h = from - top + rows + unit
+    if (canvas.width !== w) canvas.width = w
+    if (canvas.height !== h) canvas.height = h
+    paintPage(ctx, page, c.theme, { scale, y0: top / scale, y1: (top + h) / scale, info: c.info })
+    return from - top
   }
-  if (w * h > MAX_CANVAS_AREA) {
-    // JPEG/WebP need one canvas: shrink until it fits
-    scale = Math.sqrt(MAX_CANVAS_AREA / (page.width * page.height)) * 0.98
-    ;({ w, h } = pixelSize(page, scale))
+
+  const picture = async (page: Page, format: ExportFormat, scale: number, from: number, to: number): Promise<Blob> => {
+    const w = Math.round(page.width * scale)
+    if (format === 'png' && w * (to - from) > PIECE)
+      return encodePng(
+        w,
+        to - from,
+        (y, rows) => strip.ctx.getImageData(0, paint(page, scale, from + y, rows), w, rows).data,
+        (done) => step((from + done * (to - from)) / scale),
+      )
+    sheet.canvas.width = w
+    sheet.canvas.height = to - from
+    const share = Math.floor(PIECE / 2 / w)
+    for (let y = from; y < to; y += share) {
+      const rows = Math.min(share, to - y)
+      sheet.ctx.drawImage(strip.canvas, 0, paint(page, scale, y, rows), w, rows, 0, y - from, w, rows)
+      await step((y + rows) / scale)
+    }
+    return toBlob(sheet.canvas, format)
   }
-  const canvas = rowsCanvas(c, page, scale, 0, h)
-  const blob = await toBlob(canvas, `image/${format}`, format === 'png' ? undefined : 0.92)
-  canvas.width = canvas.height = 0
-  onProgress(1)
-  return { blob, scale }
+
+  return {
+    picture,
+
+    /** One page of a PDF: as many pictures as it takes, one below the other. */
+    async pdfPage(page: Page, scale: number, from: number, to: number): Promise<PdfPage> {
+      const w = Math.round(page.width * scale)
+      const share = Math.floor(PIECE / w)
+      const images: PdfPage['images'] = []
+      for (let y = from; y < to; y += share) {
+        // each reaches a little under the next: no hairline shows between them
+        const end = Math.min(to, y + share + 8)
+        const jpeg = new Uint8Array(await (await picture(page, 'jpeg', scale, y, end)).arrayBuffer())
+        images.push({ y: (y - from) / scale, h: (end - y) / scale, jpeg, pw: w, ph: end - y })
+      }
+      return { w: page.width, h: (to - from) / scale, images }
+    },
+
+    /** Safari keeps the memory of a canvas until it is made small. */
+    clear() {
+      for (const { canvas } of [strip, sheet]) canvas.width = canvas.height = 0
+    },
+  }
 }
 
 function safeName(s: string) {
   return (s || 'longcard').replace(/[\\/:*?"<>|\s]+/g, '-').slice(0, 40) || 'longcard'
 }
 
+export interface ExportResult {
+  files: File[]
+  /** the scale actually used */
+  scale: number
+  /** some letters are in the system's font: theirs could not be fetched */
+  fallback: boolean
+}
+
+/** Turn a composition into files. Throws as soon as `signal` calls it off. */
 export async function exportComposition(
   c: Composition,
-  opts: { format: ExportFormat; scale: number; title: string },
+  opts: { format: ExportFormat; scale: number; title: string; signal?: AbortSignal },
   onProgress: (p: number) => void = () => {},
 ): Promise<ExportResult> {
+  const { format, signal } = opts
   const base = safeName(opts.title)
-  const pages = c.pages
-  const n = pages.length
+  const plan = planExport(c, format, opts.scale)
   const fallback = !(await complete(c, 0, 15000))
+  signal?.throwIfAborted()
 
-  if (opts.format === 'pdf') {
-    const out: PdfPage[] = []
-    for (let i = 0; i < n; i++) {
-      const page = pages[i]
-      // a PDF page is at most 200 inches (19200 px) long: slice very long pages
-      const sliceH = 19000
-      for (let y = 0; y < page.height; y += sliceH) {
-        const hUnits = Math.min(sliceH, page.height - y)
-        const s = Math.min(opts.scale, Math.sqrt(MAX_CANVAS_AREA / (page.width * hUnits)))
-        const rows = Math.round(hUnits * s)
-        const canvas = rowsCanvas(c, page, s, Math.round(y * s), rows)
-        const jpeg = new Uint8Array(await (await toBlob(canvas, 'image/jpeg', 0.92)).arrayBuffer())
-        out.push({ w: page.width, h: hUnits, jpeg, pw: canvas.width, ph: canvas.height })
-        canvas.width = canvas.height = 0
-        await new Promise((r) => setTimeout(r, 0))
+  const total = c.pages.reduce((h, p) => h + p.height, 0)
+  let above = 0
+  const step = async (y: number) => {
+    onProgress(Math.min(1, (above + y) / total))
+    await pause()
+    signal?.throwIfAborted()
+  }
+  const { picture, pdfPage, clear } = press(c, step)
+  const blobs: Blob[] = []
+  const sheets: PdfPage[] = []
+  try {
+    for (const [i, page] of c.pages.entries()) {
+      const { scale, cuts } = plan.pages[i]
+      for (let k = 1; k < cuts.length; k++) {
+        const from = Math.round(cuts[k - 1] * scale)
+        const to = Math.round(cuts[k] * scale)
+        if (format === 'pdf') sheets.push(await pdfPage(page, scale, from, to))
+        else blobs.push(await picture(page, format, scale, from, to))
       }
-      onProgress((i + 1) / n)
+      above += page.height
     }
-    return { files: [new File([makePdf(out, opts.title || base)], `${base}.pdf`, { type: 'application/pdf' })], scale: opts.scale, fallback }
+  } finally {
+    clear()
   }
-
-  const files: File[] = []
-  let used = opts.scale
-  for (let i = 0; i < n; i++) {
-    const r = await pageImage(c, pages[i], opts.format, opts.scale, (p) => onProgress((i + p) / n))
-    used = Math.min(used, r.scale)
-    const ext = opts.format === 'jpeg' ? 'jpg' : opts.format
-    const name = n > 1 ? `${base}-${String(i + 1).padStart(2, '0')}.${ext}` : `${base}.${ext}`
-    files.push(new File([r.blob], name, { type: r.blob.type }))
-  }
-  return { files, scale: used, fallback }
+  if (format === 'pdf') blobs.push(makePdf(sheets, opts.title || base))
+  const ext = format === 'jpeg' ? 'jpg' : format
+  const files = blobs.map((b, i) => new File([b], `${base}${blobs.length > 1 ? `-${String(i + 1).padStart(2, '0')}` : ''}.${ext}`, { type: b.type }))
+  return { files, scale: plan.scale, fallback }
 }
 
 export async function zipFiles(files: File[], name: string): Promise<File> {
@@ -124,4 +254,3 @@ export async function zipFiles(files: File[], name: string): Promise<File> {
   const data = zipSync(entries)
   return new File([data as BlobPart], `${safeName(name)}.zip`, { type: 'application/zip' })
 }
-
