@@ -63,6 +63,8 @@ export interface DocSettings {
   /** preset id, `tpl:<id>` for a saved template, or '' once edited from scratch */
   styleId: string
   style: StyleSpec
+  /** other styles this text has been tried in, as they were left (see store/choose.ts) */
+  tuned?: Record<string, StyleSpec>
   mode: Mode
   ratio: Ratio
   fontScale: number

@@ -1,0 +1,59 @@
+import { DETAIL_OPTIONS, type StyleSpec } from './spec'
+
+// Not every setting does something on every kind of page: a conversation has no
+// headings to dress, vertical columns have no divider. What would do nothing is
+// not offered (the test beside this paints them all and compares).
+
+type Layout = StyleSpec['detail']['layout']
+type Kind = keyof typeof DETAIL_OPTIONS
+export type Setting = keyof StyleSpec['detail'] | `size.${keyof StyleSpec['size']}` | `colors.${keyof StyleSpec['colors']}`
+
+const IDLE: Record<Layout, Setting[]> = {
+  article: [],
+  cover: ['titleAlign', 'cover', 'meta', 'size.titleGap', 'colors.muted'],
+  quote: ['endMark', 'cover', 'dropCap', 'meta', 'lead', 'size.title', 'size.titleGap'],
+  rail: ['cover', 'footer', 'size.titleGap'],
+  steps: ['cover', 'footer', 'number'],
+  vertical: ['titleAlign', 'endMark', 'hr', 'indent', 'justify', 'dropCap', 'meta', 'lead', 'size.para', 'size.titleGap'],
+  talk: ['titleDeco', 'h2', 'quote', 'cover', 'indent', 'justify', 'dropCap', 'lead', 'size.h2', 'size.titleGap'],
+  list: ['h2', 'hr', 'list', 'cover', 'lead', 'size.para', 'size.titleGap'],
+  collage: ['titleAlign', 'titleDeco', 'endMark', 'h2', 'hr', 'cover', 'dropCap', 'lead', 'size.titleGap'],
+}
+
+/** Options that look the same on a kind of page, joined with "=": the first stands for all. */
+const SAME: Partial<Record<Layout, Partial<Record<Kind, string>>>> = {
+  article: { cover: 'center=bottom=top poster' },
+  cover: { titleDeco: 'none=rule=underline=bar=box=tape=stamp=ornament=hero sunk' },
+  quote: { titleDeco: 'none=rule=underline=bar=box=tape=ornament stamp=hero sunk', h2: 'plain=accent center bar rule label number underline squiggle', footer: 'split center=stack' },
+  rail: { h2: 'plain=accent=bar center rule=number label underline=squiggle' },
+  steps: { h2: 'plain=bar=rule=number=underline=squiggle center accent label' },
+  vertical: {
+    titleDeco: 'none=rule=underline=bar=box=tape=ornament=sunk stamp=hero',
+    h2: 'plain=center=bar=rule=number=underline=squiggle accent label',
+    quote: 'bar=block=corner=frame marks=plain=note',
+    list: 'dot=dash number circle=square=cn',
+    frame: 'none=border=inset double',
+    cover: 'center=bottom=top poster',
+    footer: 'split center=stack',
+  },
+  talk: { list: 'dot=dash number circle square cn', footer: 'split center=stack' },
+  list: { titleDeco: 'none=rule=underline=bar=box=tape=ornament=sunk stamp=hero', quote: 'bar=block=corner=plain=frame marks=note' },
+  collage: { footer: 'split center=stack' },
+}
+
+/** Does this setting change anything on such a page? */
+export function isLive({ detail }: StyleSpec, k: Setting) {
+  if (IDLE[detail.layout].includes(k)) return false
+  // a running head or a band has the name, the date and the number already
+  if (k === 'footer' || k === 'number') return detail.masthead === 'none' || detail.masthead === 'line'
+  if (k === 'meta') return detail.masthead !== 'line' && detail.masthead !== 'band'
+  return true
+}
+
+const groups = (layout: Layout, k: Kind) => SAME[layout]?.[k]?.split(' ').map((g) => g.split('=')) ?? DETAIL_OPTIONS[k].map((o) => [o])
+
+/** The options of a setting that differ from each other on such a page. */
+export const optionsOf = ({ detail }: StyleSpec, k: Kind): string[] => groups(detail.layout, k).map((g) => g[0])
+
+/** Which of these a style is set to. */
+export const chosenOf = ({ detail }: StyleSpec, k: Kind): string => groups(detail.layout, k).find((g) => g.includes(detail[k]))![0]
