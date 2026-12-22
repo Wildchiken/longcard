@@ -60,18 +60,31 @@ async function tab() {
   return useDocs.getState
 }
 
-const leave = () => window.dispatchEvent(new Event('pagehide'))
+const unsaved = () => Object.keys(localStorage).filter((k) => k.startsWith('lc.unsaved'))
 const words = () => [...db.texts.values()].filter((d) => !d.deletedAt).map((d) => d.content)
 const long = '这是很长的一篇。'.repeat(30)
 
+// the tabs of one test must not go on listening in the next
+const heard: (() => void)[] = []
 beforeEach(() => {
+  for (const at of [window, document] as EventTarget[]) {
+    const add = at.addEventListener.bind(at)
+    vi.spyOn(at, 'addEventListener').mockImplementation((type, f) => {
+      add(type, f)
+      heard.push(() => at.removeEventListener(type, f))
+    })
+  }
   vi.useFakeTimers({ now: new Date('2026-12-22T10:00:00') })
   Object.assign(db, { refuse: '', reads: true, tabs: [], delay: 0 })
   db.texts.clear()
   localStorage.clear()
   localStorage.setItem('lc.lang', 'zh')
 })
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  heard.splice(0).forEach((f) => f())
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
 
 describe('saving', () => {
   it('waits for a pause', async () => {
@@ -110,31 +123,35 @@ describe('saving', () => {
     expect(s().dirty).toBe(false)
   })
 
-  it('leaves what is not stored to the next page', async () => {
+  it('leaves what is not stored to the next page, even if this one is closed without a word', async () => {
     const s = await tab()
     await s().create('一')
     db.reads = false
     s().setContent('一二三')
-    leave()
-    await wait()
     db.reads = true
     db.tabs = []
     const next = await tab()
     expect(next().doc!.content).toBe('一二三')
+    await wait(600)
     expect(words()).toContain('一二三')
     expect(words()).not.toContain('一')
-    expect(Object.keys(localStorage).filter((k) => k.startsWith('lc.unsaved'))).toEqual([])
+    expect(unsaved()).toEqual([])
   })
 
-  it('takes the words along that come while the page is being hidden', async () => {
+  it('does not bring back what was stored after all', async () => {
     const s = await tab()
     await s().create('一')
-    db.reads = false
-    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
-    document.dispatchEvent(new Event('visibilitychange'))
     s().setContent('一二')
-    vi.restoreAllMocks()
-    expect(Object.entries(localStorage).find(([k]) => k.startsWith('lc.unsaved'))?.[1]).toContain('一二')
+    const [key] = unsaved()
+    const left = localStorage.getItem(key)!
+    await wait(600)
+    s().setContent('一二三')
+    await wait(600)
+    expect(unsaved()).toEqual([])
+    localStorage.setItem('lc.unsaved.gone', left.replace('一二', '一二三').replace(/"updatedAt":\d+/, `"updatedAt":${s().doc!.updatedAt}`))
+    const next = await tab()
+    expect([next().doc!.content, next().dirty, next().docs.length]).toEqual(['一二三', false, 2])
+    expect(unsaved()).toEqual([])
   })
 })
 
@@ -275,6 +292,43 @@ describe('two tabs', () => {
     await wait(600)
     expect(b().doc!.content).toBe('一，还在写')
     expect(words()).toContain('一，还在写')
+  })
+
+  it('take over what a page has left behind, but nothing from one that is still there', async () => {
+    const s = await tab()
+    await s().create('一')
+    const doc = { ...s().doc!, content: '一，还有这个', updatedAt: s().doc!.updatedAt + 1 }
+    const put = (gone: boolean) => {
+      const newValue = JSON.stringify({ gone, list: [{ doc, base: s().doc, tried: [] }] })
+      localStorage.setItem('lc.unsaved.other', newValue)
+      window.dispatchEvent(new StorageEvent('storage', { key: 'lc.unsaved.other', newValue }))
+    }
+    put(false)
+    await wait()
+    await s().reload()
+    expect(s().doc!.content).toBe('一')
+    put(true)
+    await wait()
+    expect(s().doc!.content).toBe('一，还有这个')
+    await wait(600)
+    expect(words()).toContain('一，还有这个')
+    expect(unsaved()).toEqual([])
+  })
+
+  it('do not hand each other their words to and fro while the database is away', async () => {
+    const [a, b] = await two()
+    db.reads = false
+    for (let i = 0; i < 5; i++) {
+      a().setContent(a().doc!.content + '甲')
+      b().setSettings({ watermark: String(i) })
+      await wait(11_000)
+    }
+    expect([a().docs.length, b().docs.length]).toEqual([2, 2])
+    db.reads = true
+    await wait(11_000)
+    await wait(11_000)
+    expect(words()).toHaveLength(2)
+    expect(a().doc).toMatchObject({ content: '一甲甲甲甲甲', settings: { watermark: '4' } })
   })
 
   it('put everything back when the database was cleared', async () => {

@@ -10,7 +10,7 @@ import { knows, merge, type Draft } from './merge'
 import { goodSettings } from './read'
 import { SAMPLE_EN, SAMPLE_ZH, sampleFor } from './sample'
 import { defaultStyle, useStyles } from './styles'
-import { leftBehind, putUnsaved } from './unsaved'
+import { leftBehind, onLeft, putUnsaved } from './unsaved'
 
 const LAST_KEY = 'lc.lastDoc'
 const DEFAULTS_KEY = 'lc.defaults'
@@ -99,6 +99,7 @@ export const useDocs = create<State>((_, get) => ({
     document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? leave() : void get().reload()))
     window.addEventListener('beforeunload', (e) => !rescue() && e.preventDefault())
     onOtherTab(() => document.visibilityState === 'visible' && void get().reload())
+    onLeft(() => void get().reload())
     await get().flush()
     if (read) local.set(LAST_KEY, get().doc!.id)
     setTimeout(tidyUp, 5000)
@@ -218,10 +219,10 @@ function show(id = useDocs.getState().doc?.id) {
 function change(doc: Doc) {
   if (!drafts.has(doc.id)) drafts.set(doc.id, { base: texts.get(doc.id), tried: [] })
   texts.set(doc.id, doc)
+  // before anything is drawn: a page that is closed while it is busy hears nothing of it
+  rescue()
   show()
   keepStorage()
-  // nobody may be there any more when the timer goes off
-  if (document.visibilityState === 'hidden') rescue()
   saveSoon()
 }
 
@@ -232,8 +233,8 @@ function forget(doc: Doc) {
   show()
 }
 
-/** Later than before, even if the clock was wrong then, and not the same in two tabs. */
-const stamp = ({ updatedAt }: Doc) => (Date.now() > updatedAt ? Date.now() : updatedAt + 1 + Math.floor(Math.random() * 1000))
+/** Later than before, even if the clock was wrong then; and two tabs never have the same, or one would take the other's words for its own. */
+const stamp = ({ updatedAt }: Doc) => Math.max(Date.now(), updatedAt + 1) + Math.random()
 
 function write(doc: Doc, content: string) {
   if (doc.content === content) return
@@ -307,7 +308,7 @@ async function save(): Promise<boolean> {
       if (why !== 'full') break
     }
   }
-  if (why || rescued) rescue()
+  rescue()
   if (why) {
     clearTimeout(timer)
     timer = setTimeout(useDocs.getState().flush, 10_000)
@@ -378,20 +379,18 @@ async function follow() {
 
 // ── pages that go away ──
 
-let rescued = false
-/** Put the drafts where a page can leave them at any moment. False when there is no room for them. */
-function rescue(): boolean {
-  const list = [...drafts].flatMap(([id, { base, tried }]) => {
-    const doc = texts.get(id)
-    return doc ? { doc, base, tried: [...tried, doc.updatedAt] } : []
-  })
-  rescued = list.length > 0
-  return putUnsaved(list)
-}
+/** Put the drafts where the next page finds them, however this one ends. False when there is no room for them. */
+const rescue = (): boolean =>
+  putUnsaved(
+    [...drafts].flatMap(([id, { base, tried }]) => {
+      const doc = texts.get(id)
+      return doc ? { doc, base, tried: [...tried, doc.updatedAt] } : []
+    }),
+  )
 
-/** Take over what pages that are gone have left behind. */
+/** Take over what other pages have left behind. Later on, those that are still there look after it themselves. */
 function adopt() {
-  const found = leftBehind()
+  const found = leftBehind().filter((x) => x.gone || !useDocs.getState().ready)
   for (const { doc, base, tried } of found.flatMap((x) => x.list)) {
     const now = texts.get(doc.id)
     if (sameVersion(now, doc)) continue
