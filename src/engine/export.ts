@@ -1,8 +1,8 @@
 import { zipSync } from 'fflate'
-import { jsPDF } from 'jspdf'
 import { paintPage } from './paint'
+import { makePdf, type PdfPage } from './pdf'
 import { encodePng } from './png'
-import type { Composition } from './render'
+import { complete, type Composition } from './render'
 import type { Page } from './types'
 
 import type { ExportFormat } from './share'
@@ -31,6 +31,8 @@ export interface ExportResult {
   files: File[]
   /** the scale actually used (may be lower than asked for very long JPEGs) */
   scale: number
+  /** some letters are in the system's font: theirs could not be fetched */
+  fallback: boolean
 }
 
 function pixelSize(page: Page, scale: number) {
@@ -81,30 +83,27 @@ export async function exportComposition(
   const base = safeName(opts.title)
   const pages = c.pages
   const n = pages.length
+  const fallback = !(await complete(c, 0, 15000))
 
   if (opts.format === 'pdf') {
-    const pdf = new jsPDF({ unit: 'px', hotfixes: ['px_scaling'], compress: true, format: [pages[0].width, Math.min(pages[0].height, 19000)] })
-    let first = true
+    const out: PdfPage[] = []
     for (let i = 0; i < n; i++) {
       const page = pages[i]
-      // jsPDF pages top out around 19200px: slice very long pages
+      // a PDF page is at most 200 inches (19200 px) long: slice very long pages
       const sliceH = 19000
       for (let y = 0; y < page.height; y += sliceH) {
         const hUnits = Math.min(sliceH, page.height - y)
         const s = Math.min(opts.scale, Math.sqrt(MAX_CANVAS_AREA / (page.width * hUnits)))
         const rows = Math.round(hUnits * s)
         const canvas = rowsCanvas(c, page, s, Math.round(y * s), rows)
-        const data = canvas.toDataURL('image/jpeg', 0.92)
-        if (!first) pdf.addPage([page.width, hUnits], hUnits > page.width ? 'portrait' : 'landscape')
-        first = false
-        pdf.addImage(data, 'JPEG', 0, 0, page.width, hUnits)
+        const jpeg = new Uint8Array(await (await toBlob(canvas, 'image/jpeg', 0.92)).arrayBuffer())
+        out.push({ w: page.width, h: hUnits, jpeg, pw: canvas.width, ph: canvas.height })
         canvas.width = canvas.height = 0
         await new Promise((r) => setTimeout(r, 0))
       }
       onProgress((i + 1) / n)
     }
-    const blob = pdf.output('blob')
-    return { files: [new File([blob], `${base}.pdf`, { type: 'application/pdf' })], scale: opts.scale }
+    return { files: [new File([makePdf(out, opts.title || base)], `${base}.pdf`, { type: 'application/pdf' })], scale: opts.scale, fallback }
   }
 
   const files: File[] = []
@@ -116,7 +115,7 @@ export async function exportComposition(
     const name = n > 1 ? `${base}-${String(i + 1).padStart(2, '0')}.${ext}` : `${base}.${ext}`
     files.push(new File([r.blob], name, { type: r.blob.type }))
   }
-  return { files, scale: used }
+  return { files, scale: used, fallback }
 }
 
 export async function zipFiles(files: File[], name: string): Promise<File> {

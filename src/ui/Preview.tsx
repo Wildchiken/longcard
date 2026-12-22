@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { paintPage } from '../engine/paint'
-import type { Composition } from '../engine/render'
+import { waitFor, type Composition } from '../engine/render'
 import { RATIO_HEIGHT, type DocSettings, type Page } from '../engine/types'
 import { addBreak, removeBreak } from '../engine/breaks'
 import { useT } from '../i18n'
@@ -40,17 +40,24 @@ export function PageCanvas({
   useLayoutEffect(() => {
     const c = ref.current
     if (!c || !visible || width <= 0) return
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.5)
-    const scale = (width / page.width) * dpr
-    const w = Math.round(page.width * scale)
-    const h = Math.max(1, Math.round((y1 - y0) * scale))
-    if (c.width !== w) c.width = w
-    if (c.height !== h) c.height = h
-    const ctx = c.getContext('2d', { alpha: false })!
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
-    paintPage(ctx, page, comp.theme, { scale, y0, y1, info: comp.info })
+    const paint = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2.5)
+      const scale = (width / page.width) * dpr
+      const w = Math.round(page.width * scale)
+      const h = Math.max(1, Math.round((y1 - y0) * scale))
+      if (c.width !== w) c.width = w
+      if (c.height !== h) c.height = h
+      const ctx = c.getContext('2d', { alpha: false })!
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      paintPage(ctx, page, comp.theme, { scale, y0, y1, info: comp.info })
+    }
+    const fonts = waitFor(comp, page, y0, y1)
+    if (!fonts) return paint()
+    let live = true
+    void fonts.then(() => live && paint())
+    return () => void (live = false)
   }, [comp, page, y0, y1, width, visible])
-  return <canvas ref={ref} className={className} style={{ aspectRatio: `${page.width} / ${y1 - y0}` }} />
+  return <canvas ref={ref} className={className} style={{ aspectRatio: `${page.width} / ${y1 - y0}`, background: comp.theme.swatch[0] }} />
 }
 
 /** The page before its fonts are here: the right paper, with lines where the words will be. */

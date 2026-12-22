@@ -1,21 +1,23 @@
 import { compileStyle } from '../style/compile'
 import type { PageInfo, Theme } from '../themes/types'
-import { ensureFonts } from './fonts'
+import { getPieces, loadLetters, measured, missing, widthsVersion, type Rank } from './fonts'
 import { imageInfo, loadImages, type BlobResolver } from './images'
 import { layout } from './layout'
+import { lettersOf, type Letters } from './letters'
 import { canvasMeasurer } from './measure'
 import { paintPage } from './paint'
-import { docTitle, parseMarkdown, plainText } from './parse'
+import { docTitle, parseMarkdown } from './parse'
 import { autoHeadings } from './structure'
 import { tidyBlocks } from './tidy'
 import type { Block, DocSettings, Measurer, Page } from './types'
 
 let measurer: Measurer | null = null
+let version = -1
 function getMeasurer() {
-  if (!measurer) {
+  // a font that has come since changes widths measured without it: start over
+  if (!measurer || version !== widthsVersion()) {
     measurer = canvasMeasurer()
-    // a font that finished late changes every width: start over
-    document.fonts?.addEventListener('loadingdone', () => (measurer = canvasMeasurer()))
+    version = widthsVersion()
   }
   return measurer
 }
@@ -28,6 +30,35 @@ export interface Composition {
   blocks: Block[]
   settings: DocSettings
   info: Omit<PageInfo, 'page' | 'scale'>
+  /** every letter of it can be drawn */
+  ready: boolean
+  /** how long to wait for a font before the system's stands in, in ms */
+  patience: number
+}
+
+/** The letters of a composition, from the top down to `upTo`. */
+export function lettersIn(c: Composition, upTo = Infinity): Letters {
+  const notes: Letters = new Map()
+  const { width } = getMeasurer()
+  for (const page of c.pages) {
+    if (upTo <= 0) break
+    lettersOf(c, page, width, 0, Math.min(page.height, upTo), notes)
+    upTo -= page.height
+  }
+  return notes
+}
+
+/** Fetch what a part of a page needs; null if it can be painted right away. */
+export function waitFor(c: Composition, page: Page, y0: number, y1: number): Promise<boolean> | null {
+  if (c.ready) return null
+  const need = missing(lettersOf(c, page, getMeasurer().width, y0, y1))
+  return need.length ? getPieces(need, 0, c.patience) : null
+}
+
+/** Fetch every letter of a composition. False if some did not come. */
+export async function complete(c: Composition, rank: Rank, patience = c.patience) {
+  if (!c.ready) c.ready = await loadLetters(lettersIn(c), rank, patience)
+  return c.ready
 }
 
 /**
@@ -53,25 +84,30 @@ export function imageSrcs(blocks: Block[]) {
   return blocks.filter((b) => b.type === 'image').map((b) => (b as { src: string }).src)
 }
 
-/** Markdown + settings → laid out pages, with fonts and images ready. */
-export async function compose(
-  content: string,
-  settings: DocSettings,
-  opts: { date: number; seed: number; resolveBlob: BlobResolver },
-): Promise<Composition> {
+export interface ComposeOptions {
+  date: number
+  seed: number
+  resolveBlob: BlobResolver
+  /** have the letters ready this far down; the rest can follow (`complete`) */
+  upTo?: number
+  rank?: Rank
+  patience?: number
+}
+
+/** Markdown + settings → laid out pages, with images and fonts ready. */
+export async function compose(content: string, settings: DocSettings, opts: ComposeOptions): Promise<Composition> {
+  const { upTo = Infinity, rank = 0, patience = 8000 } = opts
   const blocks = autoHeadings(tidyBlocks(parseMarkdown(autoTitle(content), true)))
   const theme = compileStyle(settings.style, settings.styleId)
-  await Promise.all([
-    ensureFonts(theme, plainText(blocks), settings.signature + settings.watermark),
-    loadImages(imageSrcs(blocks), opts.resolveBlob),
-  ])
-  const pages = layout({ blocks, theme, settings, measure: getMeasurer(), image: imageInfo, date: formatDate(opts.date) })
-  return {
+  await loadImages(imageSrcs(blocks), opts.resolveBlob)
+  const c: Composition = {
     content,
-    pages,
+    pages: [],
     theme,
     blocks,
     settings,
+    ready: false,
+    patience,
     info: {
       mode: settings.mode,
       seed: opts.seed,
@@ -83,6 +119,24 @@ export async function compose(
       watermark: settings.watermark,
     },
   }
+  // A Chinese character is as wide as it is high in every font, so lines can
+  // be broken before its font is here. Letters and figures have to be measured:
+  // set the pages once to learn which are used, fetch those, and set them again.
+  for (let round = 0; ; round++) {
+    c.pages = layout({ blocks, theme, settings, measure: getMeasurer(), image: imageInfo, date: formatDate(opts.date) })
+    const need = missing(lettersIn(c))
+    const narrow = need.filter(measured)
+    if (!need.length) c.ready = true
+    if (!narrow.length || round === 2) break
+    // what is on screen will hardly change: ask for it in the same breath
+    if (!round) void loadLetters(lettersIn(c, upTo), rank, patience)
+    if (!(await getPieces(narrow, rank, patience))) break
+  }
+  if (!c.ready) {
+    const seen = await loadLetters(lettersIn(c, upTo), rank, patience)
+    if (upTo === Infinity) c.ready = seen
+  }
+  return c
 }
 
 /** Paint a page, or a strip of it, onto a new canvas. */

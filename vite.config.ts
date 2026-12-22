@@ -1,23 +1,12 @@
 import react from '@vitejs/plugin-react'
-import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 import { VitePWA } from 'vite-plugin-pwa'
-
-// Font packages list a .woff fallback next to every .woff2 slice. Every browser
-// that can run this app reads woff2, so drop the fallbacks and halve the build.
-const woff2Only: Plugin = {
-  name: 'longcard:woff2-only',
-  enforce: 'pre',
-  transform(code, id) {
-    if (!/\.css($|\?)/.test(id) || !/(@fontsource|lxgw-wenkai-webfont)/.test(id)) return
-    return code.replace(/,\s*url\([^)]*\.woff\)\s*format\(['"]woff['"]\)/g, '')
-  },
-}
+import { fonts } from './scripts/fonts'
 
 export default defineConfig({
   base: process.env.BASE_PATH || '/',
   plugins: [
-    woff2Only,
+    fonts(),
     react(),
     VitePWA({
       // a new version takes over by itself; src/ui/App.tsx decides when to reload
@@ -38,7 +27,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // the app shell is precached; font slices are cached the first time they are used
+        // the app shell is precached; font files are cached the first time they are used
         globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [
@@ -47,7 +36,7 @@ export default defineConfig({
             handler: 'CacheFirst',
             options: {
               cacheName: 'longcard-fonts',
-              expiration: { maxEntries: 3000, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              expiration: { maxEntries: 5000, maxAgeSeconds: 60 * 60 * 24 * 365 },
             },
           },
         ],

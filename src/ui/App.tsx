@@ -3,6 +3,7 @@ import { useRegisterSW } from 'virtual:pwa-register/react'
 import { useLang, useT } from '../i18n'
 import { useDocs } from '../store/docs'
 import { useStyles } from '../store/styles'
+import { loadLetters, quiet } from '../engine/fonts'
 import { AdjustPanel } from './AdjustPanel'
 import { DocMenu } from './DocMenu'
 import { charCount, Editor } from './Editor'
@@ -159,10 +160,7 @@ function Workspace() {
         </header>
       ) : (
         <header className="top">
-          <div className="brand">
-            <span className="seal" />
-            <span>Longcard</span>
-          </div>
+          <Brand />
           <DocMenu />
           <span className="spacer" />
           <button className="btn ghost icon" onClick={() => history('undo')} aria-label={t('undo')} title={t('undo')}>
@@ -216,6 +214,17 @@ function Workspace() {
   )
 }
 
+/** The wordmark waits its turn: the picture gets its fonts first. */
+function Brand() {
+  useEffect(() => void loadLetters(new Map([['900 21px "Fraunces"', new Set('Longcard')]]), 2), [])
+  return (
+    <div className="brand">
+      <span className="seal" />
+      <span>Longcard</span>
+    </div>
+  )
+}
+
 export function App() {
   const ready = useDocs((s) => s.ready)
   const doc = useDocs((s) => s.doc)
@@ -223,6 +232,10 @@ export function App() {
   const loadFonts = useStyles((s) => s.loadFonts)
   const fontsReady = useStyles((s) => s.fontsReady)
   const lang = useLang((s) => s.lang)
+  // On a first visit there is no service worker yet, and installing it means
+  // downloading the app once more: let the first picture come before it.
+  const [calm, setCalm] = useState(() => !!navigator.serviceWorker?.controller)
+  useEffect(() => void quiet.then(() => setCalm(true)), [])
   useApplyScheme()
   useVisibleHeight()
   useEffect(() => {
@@ -236,7 +249,7 @@ export function App() {
     <>
       {ready && fontsReady && doc ? <Workspace /> : null}
       <ToastView />
-      <Pwa />
+      {calm && <Pwa />}
     </>
   )
 }

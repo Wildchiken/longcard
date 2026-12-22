@@ -3,7 +3,7 @@ import { autoTitle, compose, type Composition } from '../engine/render'
 import { parseMarkdown } from '../engine/parse'
 import { autoHeadings } from '../engine/structure'
 import { suggestStyle, type Suggestion } from '../engine/suggest'
-import { DEFAULT_SETTINGS, type Ratio } from '../engine/types'
+import { DEFAULT_SETTINGS, PAGE_WIDTH, type Ratio } from '../engine/types'
 import { useLang, useT } from '../i18n'
 import { getImageBlob } from '../store/db'
 import { useDocs } from '../store/docs'
@@ -39,7 +39,7 @@ export function Thumb({ id, spec, content, go }: { id: string; spec: StyleSpec; 
       void compose(
         content,
         { ...DEFAULT_SETTINGS, styleId: id, style: spec, mode: 'long', showSignature: false, watermark: '' },
-        { date: Date.now(), seed: 1, resolveBlob: getImageBlob },
+        { date: Date.now(), seed: 1, resolveBlob: getImageBlob, upTo: PAGE_WIDTH * 1.3, rank: 2, patience: 30000 },
       ).then((c) => live && setComp(c))
     }, 300)
     return () => {

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
-import { compose, type Composition } from '../engine/render'
-import type { DocSettings } from '../engine/types'
+import { onLateFonts, stock } from '../engine/fonts'
+import { complete, compose, lettersIn, type Composition } from '../engine/render'
+import { PAGE_WIDTH, RATIO_HEIGHT, type DocSettings } from '../engine/types'
 import { getImageBlob } from '../store/db'
 
 export function hashString(s: string) {
@@ -17,20 +18,43 @@ export function hashString(s: string) {
 export function useComposition(content: string, settings: DocSettings, docId: string, date: number, delay = 140) {
   const [comp, setComp] = useState<Composition | null>(null)
   const [busy, setBusy] = useState(false)
+  // a font that a picture went without has come after all: set it again
+  const [late, setLate] = useState(0)
+  useEffect(() => onLateFonts(() => setLate((n) => n + 1)), [])
   const seq = useRef(0)
+  const shown = useRef(false)
+  const later = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => {
     const id = ++seq.current
     setBusy(true)
-    const t = setTimeout(async () => {
-      try {
-        const c = await compose(content, settings, { date, seed: hashString(docId), resolveBlob: getImageBlob })
-        if (id === seq.current) setComp(c)
-      } finally {
-        if (id === seq.current) setBusy(false)
-      }
-    }, delay)
+    const first = !shown.current
+    const t = setTimeout(
+      async () => {
+        try {
+          const c = await compose(content, settings, {
+            date,
+            seed: hashString(docId),
+            resolveBlob: getImageBlob,
+            // the first picture need not be complete, only as far as a screen shows it
+            upTo: first ? (settings.mode === 'cards' ? RATIO_HEIGHT[settings.ratio] * 3 : PAGE_WIDTH * 2.4) : Infinity,
+            patience: first ? 8000 : 3000,
+          })
+          if (id !== seq.current) return
+          shown.current = true
+          setComp(c)
+          // then the rest of it, and then what other texts will need
+          void complete(c, 1).then(() => {
+            clearTimeout(later.current)
+            later.current = setTimeout(() => id === seq.current && void stock(lettersIn(c)), 12000)
+          })
+        } finally {
+          if (id === seq.current) setBusy(false)
+        }
+      },
+      first ? 0 : delay,
+    )
     return () => clearTimeout(t)
-  }, [content, settings, docId, date, delay])
+  }, [content, settings, docId, date, delay, late])
   return { comp, busy }
 }
 

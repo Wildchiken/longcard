@@ -46,6 +46,7 @@ export function ExportPanel({ comp, title, onClose }: { comp: Composition; title
         const r = await exportComposition(comp, { format, scale, title: doc.title }, (p) => live && setProgress(p))
         if (!live) return
         if (r.scale < scale) toast(t('imageTooBig', { s: r.scale.toFixed(1) }))
+        else if (r.fallback) toast(t('fontsMissing'))
         setFiles(r.files)
       } catch (e) {
         if (live) toast(t('failed', { msg: (e as Error).message }))

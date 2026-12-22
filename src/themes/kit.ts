@@ -37,6 +37,7 @@ function fillTile(
   unit: number,
   draw: (c: CanvasRenderingContext2D, px: number) => void,
 ) {
+  if (!ctx.canvas.width) return
   // grain finer than ~2 device px is invisible but makes PNGs huge
   const px = Math.max(32, Math.round(unit * Math.min(scale, 1.6)))
   const c = tile(key, px, draw)
