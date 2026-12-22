@@ -120,6 +120,8 @@ export interface Page {
   marks?: { at: string; pos: number }[]
   /** the break in the text that started this card */
   manual?: string
+  /** where each block of the text begins: how far down, and on a vertical sheet how far across */
+  starts: { at: string; y: number; x?: number }[]
   vertical?: boolean
   /** shows its place in the set some other way than with a number */
   bare?: boolean

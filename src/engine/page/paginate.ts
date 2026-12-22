@@ -19,6 +19,7 @@ interface Sheet {
   /** its last bubble or cell goes on overleaf */
   torn: boolean
   marks: { at: string; pos: number }[]
+  starts: Page['starts']
   manual?: string
 }
 
@@ -60,7 +61,7 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): Paged {
   const sheets = cut.cards.map((card): Sheet => {
     const above = tornAt(boxes, card.from)
     const torn = tornAt(boxes, card.to)
-    const p: Sheet = { set: [], ground: [], floor: [], under: [], ops: [], bottom: top, torn, marks: [] }
+    const p: Sheet = { set: [], ground: [], floor: [], under: [], ops: [], bottom: top, torn, marks: [], starts: [] }
     const before = boxes[card.from - 1]
     if (before?.brk) p.manual = before.at
     const stack = stackOf(T, above ? -(boxes[card.from].panel!.lead ?? 0) : 0)
@@ -68,6 +69,7 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): Paged {
     set.forEach((box, i) => {
       const at = stack.add(box)
       const y = top + at.y
+      if (box.at) p.starts.push({ at: box.at, y })
       // a card can start here, but not between a heading and its text
       if (cards && box.at && i && !set[i - 1].keep) p.marks.push({ at: box.at, pos: y - at.gap / 2 })
       if (box.topRule && i) p.under.push(...shift(box.topRule, y))
@@ -102,6 +104,7 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): Paged {
   const lower = (p: Sheet, dy: number) => {
     for (const k of ['ground', 'floor', 'under', 'ops'] as const) p[k] = shift(p[k], dy)
     p.marks = p.marks.map((m) => ({ ...m, pos: m.pos + dy }))
+    p.starts = p.starts.map((m) => ({ ...m, y: m.y + dy }))
     p.bottom += dy
   }
   if (!cards && T.minAspect && height < PAGE_WIDTH * T.minAspect) {
@@ -155,6 +158,7 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): Paged {
       contentBottom: cards ? foot : p.bottom,
       cover: false,
       marks: p.marks,
+      starts: p.starts,
       manual: p.manual,
       num: i + 1,
       bare,

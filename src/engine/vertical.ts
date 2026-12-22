@@ -372,7 +372,7 @@ function build(input: LayoutInput, rows: number, extra = 0, poem = 0): Built {
       // beside the slip, down to its foot: there it never meets the title
       ops.push(...columnOps(l, r, slip.x + slip.w + small.size * 1.3, Math.max(slip.y, slip.y + slip.h - l.width), small, f, small.color, false))
     }
-    return { index: 0, total: 0, width: PAGE_WIDTH, height: PH, ops, contentTop: 0, contentBottom: PH, cover: true, num: 0, numTotal: 0 }
+    return { index: 0, total: 0, width: PAGE_WIDTH, height: PH, ops, contentTop: 0, contentBottom: PH, cover: true, num: 0, numTotal: 0, starts: [{ at: input.blocks[0].at ?? '0', y: 0 }] }
   }
 
   // ── blocks → columns ──
@@ -626,13 +626,15 @@ function build(input: LayoutInput, rows: number, extra = 0, poem = 0): Built {
     open: Set<number>
     used: number
     marks: { at: string; pos: number }[]
+    starts: { at: string; x: number }[]
     manual?: string
   }
   const leaves: Leaf[] = []
-  let cur: Leaf = { ops: [], open: new Set(), used: 0, marks: [] }
+  const blank = (): Leaf => ({ ops: [], open: new Set(), used: 0, marks: [], starts: [] })
+  let cur = blank()
   const next = () => {
     leaves.push(cur)
-    cur = { ops: [], open: new Set(), used: 0, marks: [] }
+    cur = blank()
   }
   const cut = planColumns(boxes, N, H, cards)
   for (const c of cut.leaves) {
@@ -654,6 +656,7 @@ function build(input: LayoutInput, rows: number, extra = 0, poem = 0): Built {
       const from = cur.used + gap
       const r = right - from * P
       const { at } = boxes[i]
+      if (at) cur.starts.push({ at, x: r })
       if (at && cur.used && !boxes[i - 1].keep) cur.marks.push({ at, pos: r + (gap * P) / 2 })
       cur.ops.push((top) => b.draw(r, top + textTop))
       if (b.open) for (let k = 1; k < b.n; k++) cur.open.add(from + k)
@@ -684,18 +687,17 @@ function build(input: LayoutInput, rows: number, extra = 0, poem = 0): Built {
           index: 0, total: 0, width: PAGE_WIDTH, height: PH,
           ops: [rules(pad.top, l.open), ...l.ops.flatMap((f) => f(pad.top))],
           contentTop: pad.top, contentBottom: PH - pad.bottom, cover: false, num: i + 1, numTotal: leaves.length,
-          marks: l.marks, manual: l.manual, vertical: true,
+          marks: l.marks, manual: l.manual, vertical: true, starts: l.starts.map((s) => ({ ...s, y: pad.top })),
         }),
       )
     } else {
       const between = em * 1.4
       const h = Math.round(pad.top + leaves.length * frameH + (leaves.length - 1) * between + pad.bottom)
+      const topOf = (i: number) => pad.top + i * (frameH + between)
       pages.push({
         index: 0, total: 0, width: PAGE_WIDTH, height: h,
-        ops: leaves.flatMap((l, i) => {
-          const top = pad.top + i * (frameH + between)
-          return [rules(top, l.open), ...l.ops.flatMap((f) => f(top))]
-        }),
+        ops: leaves.flatMap((l, i) => [rules(topOf(i), l.open), ...l.ops.flatMap((f) => f(topOf(i)))]),
+        starts: leaves.flatMap((l, i) => l.starts.map((s) => ({ ...s, y: topOf(i) }))),
         contentTop: pad.top, contentBottom: h - pad.bottom, cover: false, num: 1, numTotal: 1,
       })
     }

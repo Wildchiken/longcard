@@ -195,7 +195,7 @@ export function coverPage(kit: Kit, title: Run[], sub: Run[] | null, photo: Phot
   const top = T.cardPadding.top
   const bottom = H - T.cardPadding.bottom
   const page = (ops: Op[]): Page => ({
-    index: 0, total: 0, width: PAGE_WIDTH, height: H, ops, contentTop: 0, contentBottom: H, cover: true, num: 0, numTotal: 0,
+    index: 0, total: 0, width: PAGE_WIDTH, height: H, ops, contentTop: 0, contentBottom: H, cover: true, num: 0, numTotal: 0, starts: [],
   })
   if (T.hero) return page(poster(kit, title, sub, H, undefined, photo).ops)
   if (T.talk) return page(talkCover(kit, title, sub, top, bottom))

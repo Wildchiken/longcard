@@ -204,7 +204,9 @@ function compose(input: LayoutInput, { scale = 1, said = 'first', cover: wanted 
       words = first.runs
       blocks = blocks.slice(1)
     }
-    cover = () => coverPage(front, title.runs, words, photo)
+    // what the cover says begins there: the title at its top, the rest somewhere below
+    const there = input.blocks.filter((b) => !blocks.includes(b)).flatMap((b, i) => (b.at ? [{ at: b.at, y: i ? kit.pageH * 0.5 : 0 }] : []))
+    cover = () => ({ ...coverPage(front, title.runs, words, photo), starts: there })
   }
   const set = paginate(kit, flow(kit, blocks, !!cover), !!cover)
   let pages: Page[] | null = null
