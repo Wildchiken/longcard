@@ -31,6 +31,21 @@ describe('autoHeadings', () => {
     ])
   })
 
+  it('does not cut a time or an address in two', () => {
+    expect(shape('一、本周五9:00至17:00停水，请储水。\n\n二、停水期间请关好水龙头。')).toEqual(['p:一、本周五9', 'p:二、停水期间'])
+    expect(shape('一、时间：周五9:00\n\n二、报名：https://example.com 填表，截止周四。')).toEqual(['h2:一、时间：周五9:00', 'h2:二、报名：', 'p:https:'])
+  })
+
+  it('does not take the parts of a sentence for headings', () => {
+    expect(shape('一、请携带身份证；\n\n二、集合时间：早上七点；\n\n三、山上冷，请带外套。')).toEqual(['p:一、请携带身', 'p:二、集合时间', 'p:三、山上冷，'])
+  })
+
+  it('leaves the clauses of a law whole', () => {
+    expect(shape('第一章 总则\n\n第一条 为了保护劳动者的合法权益，制定本法。\n\n第二条 甲方应当按时付款。乙方应当开具发票。')).toEqual(['p:第一章 总则', 'p:第一条 为了', 'p:第二条 甲方'])
+    // but its name is a heading
+    expect(shape('第一条 合同期限。本合同自2027年起生效。\n\n第二条 工作内容。乙方担任工程师。')).toEqual(['h2:第一条 合同期限。', 'p:本合同自20', 'h2:第二条 工作内容。', 'p:乙方担任工程'])
+  })
+
   it('takes a heading line followed by the body on the next line', () => {
     expect(shape('一、身体\n站在海边吹风。\n\n二、欲望\n保留无聊的时间。')).toEqual(['h2:一、身体', 'p:站在海边吹风', 'h2:二、欲望', 'p:保留无聊的时'])
   })
@@ -85,7 +100,8 @@ describe('autoHeadings', () => {
     const ten = Array.from({ length: 10 }, (_, i) => `${String(i + 1).padStart(2, '0')} 第${'甲乙丙丁戊己庚辛壬癸'[i]}`)
     expect(shape(ten.join('\n\n')).at(-1)).toBe('10 第癸')
     expect(shape('1.1 甲\n\n正文\n\n1.2 乙\n\n正文\n\n2.1 丙\n\n正文').filter((x) => x[0] === 'h')).toEqual(['h2:1.1 甲', 'h2:1.2 乙', 'h2:2.1 丙'])
-    expect(['•甲', '· 乙', '- 丙', '-丁', '■ 戊'].map((s) => markOf(s)?.n)).toEqual([0, 0, 0, 0, 0])
+    expect(['•甲', '· 乙', '- 丙', '-丁', '■ 戊', 'o\tE'].map((s) => markOf(s)?.n)).toEqual([0, 0, 0, 0, 0, 0])
+    expect(['步骤1：甲', '方法二 乙', '§ 3 C', '议题四', '问题三个', 'over'].map((s) => markOf(s)?.n)).toEqual([1, 2, 3, 4, undefined, undefined])
   })
 
   it('evens out the levels that were typed', () => {

@@ -21,17 +21,19 @@ const chinese = new RegExp(`[${HAN}${OPEN}${WIDE}]`)
 const han = new RegExp(`[${HAN}]`)
 const quotes = /(?<!\d)"([^"\n]+)"/g
 const parens = re(`\\(([^()\\n]*[${HAN}][^()\\n]*)\\)`)
-const dot = re(`(?<=[${HAN}])\\.(?=[${HAN}${OPEN}${CLOSE}“‘”’]|\\s|$)`)
+// but not the one of a number: 一. 按摩仪
+const dot = re(`(?<=[${HAN}])(?<!(?:^|\\n)[一二三四五六七八九十]{1,3})\\.(?=[${HAN}${OPEN}${CLOSE}“‘”’]|\\s|$)`)
 // after Chinese, unless it is a face :) or an address; or before Chinese, behind
 // a letter, a figure, a mark or a space
 const marks = re(`${AFTER}[,:;?!]+(?![()/-]|[DPpo](?![a-z]))|(?<![^\\s${HAN}${WIDE}A-Za-z0-9%)"”’])[,:;?!]${BEFORE}`)
 const dots = re(`(?:${AFTER}|(?<=[！？]))(?:\\.{3,}|。{3,})`)
-const GAP = '[ \\t\\u00a0]+'
+// more than two are a gap that was meant: 甲方：      乙方：
+const GAP = '(?<![ \\t\\u00a0])[ \\t\\u00a0]{1,2}(?![ \\t\\u00a0])'
 const spaces = re(
   // （ ） is a blank to fill in
   `(?<=[${WIDE}])${GAP}(?=\\S)|(?<![${OPEN}\\s])${GAP}(?=[${WIDE}])|(?<=[${HAN}])${GAP}(?=[${OPEN}“‘])|` +
-    // “less.” The team — all of it: only where Chinese is on the other side
-    `(?<=[”’…—])${GAP}${BEFORE}|(?<=[${HAN}])${GAP}(?=[”’…—])`,
+    // “less.” The team — all of it: only where Chinese is on the other side, of a dash on both
+    `(?<=[”’…])${GAP}${BEFORE}|(?<=[${HAN}])${GAP}(?=[”’…])|(?<=(?:^|\\n|[${HAN}${WIDE}”’…]) {0,2}—+)${GAP}${BEFORE}|(?<=[${HAN}])${GAP}(?=—+ {0,2}(?:$|\\n|[${HAN}${OPEN}“‘]))`,
 )
 
 /** Marks for marks: the text stays as long as it is. */

@@ -37,6 +37,11 @@ describe('a table in the editor', () => {
     expect(trip(md)).toBe(md)
   })
 
+  it('shows no marks after a line break in a cell', () => {
+    const el = box('<table><tr><td>a</td><td>1<br><b>#话题#<i>①</i></b><i>#话题#</i></td></tr></table>')
+    expect(cells(domToMd(el))[0][0]).toEqual(['a', '1\n#话题#①#话题#'])
+  })
+
   it('gives every empty cell a place for the caret', () => {
     const el = box(mdToHtml('| a |  |\n|---|---|\n|  | b |'))
     expect(Array.from(el.querySelectorAll('th,td'), (c) => c.innerHTML)).toEqual(['a', '<br>', '<br>', 'b'])

@@ -8,7 +8,7 @@ const titled = (line: string, rest = LONG) => autoTitle(`${line}\n\n${rest}`).st
 describe('the first line as the title', () => {
   it.each(['2026 年终总结', '30岁之后，我才明白的10个道理', '为什么我劝你不要轻易裸辞？', '12月22日 冬至 晴', '3.5 元一斤的橘子', '第三章 雨夜', '读书笔记：《置身事内》', '**我的一天**'])('takes %s', (s) => expect(titled(s)).toBe(true))
 
-  it.each(['亲爱的妈妈：', '各位同事：', '我想说：', '“少即是多”', '大家好！', '各位好', 'Hi team,', '月份　收入　支出', '下雨了。', '1. 早睡', '小林 12:03', '时间：周六下午', 'https://a.com/x', '#话题', '- 列表'])('does not take %s', (s) => expect(titled(s)).toBe(false))
+  it.each(['亲爱的妈妈：', '各位同事：', '我想说：', '“少即是多”', '大家好！', '各位好', 'Hi team,', '月份　收入　支出', '下雨了。', '1. 早睡', '小林 12:03', '2026-12-22 12:03 小林', '[22/12/2026, 12:03:05] Anna: Are you coming?', '时间：周六下午', 'https://a.com/x', '#话题', '- 列表'])('does not take %s', (s) => expect(titled(s)).toBe(false))
 
   it('leaves the first half of a short quote alone', () => {
     for (const s of ['生活不是等暴风雨过去\n\n而是学会在雨中跳舞\n\n——《雨中曲》', '愿你\n\n被这个世界温柔相待', '下雨了\n\n雨停了']) expect(autoTitle(s)).toBe(s)
