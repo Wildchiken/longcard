@@ -1986,9 +1986,12 @@ select.input {
       display: none;
     }
   }
+  .tool-panes .strip-row {
+    gap: clamp(5px, 0.6vw, 8px);
+  }
   .tool-panes .style-card {
     flex: 0 1 84px;
-    min-width: 52px;
+    min-width: 47px;
   }
   .tool-panes .thumb {
     width: 100%;
@@ -2396,7 +2399,7 @@ select.input {
   .tool-panes .strip-row {
     flex: 1;
     margin: 0;
-    /* six styles fit a 393 px phone; narrower ones show part of the last */
+    /* the row runs past the edge of a phone and shows part of the next style */
     padding: 7px 8px 2px;
     justify-content: safe center;
     gap: 7px;

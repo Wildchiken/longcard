@@ -1,9 +1,12 @@
+import { speakers } from './page/talk'
 import type { Block } from './types'
 
-export type Suggestion = 'steps' | 'rail' | 'vertical' | 'quote' | 'book'
+export type Suggestion = 'steps' | 'rail' | 'vertical' | 'quote' | 'book' | 'talk' | 'list'
 
 const HOW_TO = /教程|步骤|怎么|如何|指南|攻略|手把手|流程|做法|入门|how to|guide|tutorial|step/i
 const STEP_HEAD = /^\s*(第?\s*[一二三四五六七八九十\d]+\s*步|step\s*\d+|\d{1,2}\s*[.、．)）])/i
+
+const TO_DO = /清单|待办|要带|必备|购物|采购|准备什么|打包|checklist|to-?do|packing|shopping/i
 
 const words = (b: Block) => ('runs' in b ? b.runs.map((r) => r.text).join('') : '')
 
@@ -24,8 +27,18 @@ export function suggestStyle(blocks: Block[]): Suggestion | null {
   const heads = rest.filter((b) => b.type === 'heading' && b.level === 2)
   const code = rest.some((b) => b.type === 'code')
 
-  // verse: nearly everything is short lines, broken by hand
   const lines = paras.flatMap((b) => words(b).split('\n')).filter((l) => l.trim())
+
+  // people talking: at least two of them, one more than once
+  const who = speakers(rest)
+  if (who.length > 1 && !heads.length && lines.length >= 3) return 'talk'
+
+  // things to tick off
+  const short = items.filter((b) => Array.from(words(b)).length <= 30).length
+  const tasks = items.filter((b) => b.type === 'listItem' && b.task !== null).length
+  if (!code && items.length >= 3 && short * 4 >= items.length * 3 && paras.length * 2 <= items.length && (tasks * 2 > items.length || TO_DO.test(title) || (items.length >= 5 && heads.length < 3))) return 'list'
+
+  // verse: nearly everything is short lines, broken by hand
   const broken = paras.filter((b) => words(b).includes('\n')).length
   if (chinese && !items.length && !code && lines.length >= 4 && size <= 600 && broken * 2 > paras.length && lines.every((l) => Array.from(l.trim()).length <= 18)) return 'vertical'
 

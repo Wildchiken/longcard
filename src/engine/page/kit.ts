@@ -44,6 +44,9 @@ export interface Box {
   band?: number
   /** ends the sections: below the rail, and on plain paper again */
   clear?: boolean
+  /** drawn behind the boxes that share it, as one shape: a speech bubble, a form.
+   *  Cut inside a turn or a cell, it reaches `bleed` past the text on either side. */
+  panel?: { id: number; inside: boolean; x: number; w: number; bleed: number; paint: (ctx: CanvasRenderingContext2D, h: number, cutAbove: boolean, cutBelow: boolean) => void }
   /** a divider: a card break already divides, so it is dropped at the top of a card */
   divider?: boolean
 }

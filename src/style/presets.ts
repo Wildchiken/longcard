@@ -29,7 +29,7 @@ const c = (zh: string, en: string, bg: string, text: string, heading: string, ac
   colors: { bg, text, heading, accent, muted },
 })
 
-// Six kinds of page. Each is modelled on something printed and keeps its own
+// Eight kinds of page. Each is modelled on something printed and keeps its own
 // structure on every page, headings or not; colours live inside a style as palettes.
 export const PRESETS: Preset[] = [
   // A bound book: the fold and the page edges, a running head with the folio in
@@ -159,6 +159,50 @@ export const PRESETS: Preset[] = [
       c('朱砂', 'Cinnabar', '#FAF5EA', '#2C2622', '#1C1612', '#A63A2B', '#978B7C'),
       c('松烟', 'Soot', '#F3F1EB', '#262624', '#121211', '#3B3B38', '#8B8983'),
       c('夜', 'Night', '#17191C', '#CBC5B8', '#EDE7DA', '#8E9BB0', '#7B786F'),
+    ],
+  ),
+  // A conversation in speech bubbles, on a flat colour. “老板：” starts a turn;
+  // without names, headings ask and the text under them answers.
+  p(
+    'talk',
+    '对话',
+    'Talk',
+    {
+      fonts: { heading: 'sans', body: 'sans' },
+      size: { title: 34, h2: 16, body: 16, line: 1.7, para: 12, padX: 20, padY: 36, titleGap: 18 },
+      detail: {
+        layout: 'talk', titleAlign: 'left', titleDeco: 'none', h2: 'center', quote: 'bar', hr: 'dots', list: 'dot',
+        mark: 'band', meta: true, justify: false, footer: 'split', number: 'slash',
+      },
+    },
+    [
+      // accent is the bubble of the one who asks
+      c('蜜桃', 'Peach', '#F3BFAE', '#1D1B33', '#1D1B33', '#1D1B33', '#7C4F45'),
+      c('薄荷', 'Mint', '#BFE0D0', '#12352C', '#0E2E26', '#0F4A3C', '#4A7365'),
+      c('天蓝', 'Sky', '#C3D3F3', '#1B2348', '#151C3E', '#2438A0', '#55659A'),
+      c('夜', 'Night', '#17181D', '#E4E0DA', '#F4F0EA', '#F0B59F', '#85838A'),
+    ],
+  ),
+  // A checklist printed in one ink: a frame, a line and a box for every item,
+  // groups as solid bars, and ticks by hand in a second colour.
+  p(
+    'list',
+    '清单',
+    'List',
+    {
+      fonts: { heading: 'sans', body: 'sans' },
+      size: { title: 29, h2: 14, body: 16, line: 1.7, para: 8, padX: 20, padY: 26, titleGap: 16 },
+      detail: {
+        layout: 'list', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'plain', hr: 'line', list: 'dot',
+        mark: 'band', justify: false, footer: 'split', number: 'slash',
+      },
+    },
+    [
+      // heading is the ink of the form, accent the pen
+      c('蓝印', 'Blue', '#F1F3F6', '#1B3FA8', '#1B3FA8', '#D8402A', '#5D76BE'),
+      c('墨黑', 'Black', '#F8F6F1', '#1B1A18', '#1B1A18', '#D8402A', '#807C74'),
+      c('墨绿', 'Green', '#EDF3EA', '#145A40', '#145A40', '#E2571E', '#5E8A76'),
+      c('夜', 'Night', '#15181F', '#D5DCF0', '#A9BBF0', '#FF7A5C', '#7580A3'),
     ],
   ),
 ]

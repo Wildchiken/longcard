@@ -141,6 +141,10 @@ export interface Theme {
     tint?: string
     pad: number
   }
+  /** a conversation: speech bubbles, the first speaker on the left */
+  talk?: { left: { fill: string; ink: string }; right: { fill: string; ink: string }; name: string }
+  /** a printed form: everything in one frame, a box to tick before each item */
+  form?: { font: FontSpec; line: string; paper: string; done: string; tick: string }
   /** columns that run down and from right to left, on a ruled grid */
   vertical?: {
     /** column rules and frame */

@@ -14,10 +14,10 @@ interface Sheet {
 const sheet = (bottom: number): Sheet => ({ floor: [], under: [], ops: [], bottom, marks: [] })
 
 /** A stack of boxes → one long page, or as many cards as it takes. */
-export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): { pages: Page[]; fill: number; loose: boolean } {
+export function paginate(kit: Kit, boxes: Box[], hasCover: boolean, trim = 0): { pages: Page[]; fill: number; loose: boolean } {
   const { T, cards, pad, X, W, pageH } = kit
   const top = pad.top
-  const limit = cards ? pageH - pad.bottom : Infinity
+  const limit = cards ? pageH - pad.bottom - trim : Infinity
   const bandPad = T.section?.kind === 'bands' ? T.section.pad : 0
   const bands = boxes.filter((b) => b.band).length
   // a manual gives every step a card of its own, unless there are too many
@@ -33,7 +33,17 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): { pages: Pa
   let spans: { start: number; end: number; x: number; w: number }[] = []
   let band = 0
   let bandFrom = 0
+  let bleed = 0
+  let panel: { of: NonNullable<Box['panel']>; from: number; to: number; cut: number } | null = null
 
+  const closePanel = (cut: number, torn: boolean) => {
+    if (!panel) return
+    const { of, from, to, cut: above } = panel
+    const start = from - above
+    const h = to + cut - start
+    cur.floor.push({ k: 'fn', x: of.x, y: start, h, fn: (ctx) => of.paint(ctx, h, above > 0, torn) })
+    panel = null
+  }
   const closeQuotes = (from: number) => {
     for (let d = spans.length; d > from; d--) {
       const q = spans[d - 1]
@@ -54,8 +64,11 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): { pages: Pa
     if (band && band % 2) cur.floor.push({ k: 'rect', x: 0, y: bandFrom, w: PAGE_WIDTH, h: to - bandFrom, color: T.section!.tint! })
     if (band && stepPerCard) cur.under.push(...progress(band, bands))
   }
-  const newPage = () => {
+  const newPage = (next?: Box) => {
     closeQuotes(0)
+    const torn = !!panel && !!next?.panel?.inside && next.panel.id === panel.of.id
+    bleed = torn ? next!.panel!.bleed : 0
+    closePanel(bleed, torn)
     y = Math.max(y, railEnd)
     if (cards) closeBand(pageH)
     bandFrom = 0
@@ -95,12 +108,12 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): { pages: Pa
         }
         need = Math.max(need, gap + (box.reach ?? 0))
         if (y + need > limit && need <= limit - top) {
-          newPage()
+          newPage(box)
           gap = 0
         }
       }
       if (!empty && y + gap + box.h > limit) {
-        newPage()
+        newPage(box)
         gap = 0
       }
       if (box.h > limit - top && box.fit) box = box.fit(limit - top)
@@ -127,6 +140,12 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): { pages: Pa
     }
     // a card can start here, but not between a heading and its text
     if (cards && given.at && !empty && !prev?.keep) cur.marks.push({ at: given.at, pos: y - gap / 2 })
+    if (panel && panel.of.id !== box.panel?.id) closePanel(0, false)
+    if (box.panel) {
+      if (panel) panel.to = y + box.h
+      else panel = { of: box.panel, from: y, to: y + box.h, cut: bleed }
+      bleed = 0
+    }
     cur.ops.push(...shift(box.ops, y))
     y += box.h
     prevMb = box.clear ? 0 : box.mb
@@ -134,6 +153,7 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): { pages: Pa
   })
 
   closeQuotes(0)
+  closePanel(0, false)
   y = Math.max(y, railEnd)
   cur.bottom = y
   let height = cards ? pageH : Math.max(Math.ceil(y + pad.bottom), 600)
@@ -172,7 +192,7 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): { pages: Pa
       height,
       ops: [...p.floor, ...p.under, ...p.ops],
       contentTop: top,
-      contentBottom: cards ? limit : p.bottom,
+      contentBottom: cards ? limit + trim : p.bottom,
       cover: false,
       marks: p.marks,
       manual: p.manual,

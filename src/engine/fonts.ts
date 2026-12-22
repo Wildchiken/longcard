@@ -30,6 +30,7 @@ export function themeFonts(t: Theme): FontSpec[] {
   if (t.section) list.push(t.section.number.font)
   if (t.section?.meta) list.push(t.section.meta.font)
   if (t.hero) list.push(t.hero.meta.font)
+  if (t.form) list.push({ ...t.form.font, weight: 700 }, { ...t.form.font, weight: 900 })
   if (t.quoteCard) list.push(t.quoteCard.source.font)
   const seen = new Set<string>()
   // load every family of a list on its own: Latin face and Chinese fallback

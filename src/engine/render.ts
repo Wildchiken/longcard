@@ -37,6 +37,9 @@ export interface Composition {
 export function autoTitle(src: string) {
   const m = /^\s*([^\n#>\-*+\d`!\[|][^\n]{0,39})\n\s*\n/.exec(src)
   if (!m || /[。！？.!?，,]$/.test(m[1].trim())) return src
+  // "老板：早" opens a conversation, it does not name one
+  const who = /^\s*([^\s：:]{1,12})\s*[：:]/.exec(m[1])
+  if (who && src.split('\n').filter((l) => l.trim().startsWith(who[1]) && /^\s*[：:]/.test(l.trim().slice(who[1].length))).length > 1) return src
   return src.replace(m[1], '# ' + m[1].trim())
 }
 

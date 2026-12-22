@@ -78,7 +78,8 @@ function findHit(text: string): Omit<Hit, 'i'> | null {
   return null
 }
 
-function splitRuns(runs: Run[], at: number, drop: number): [Run[], Run[]] {
+/** Cut runs in two after `at` characters, dropping `drop` in between. */
+export function splitRuns(runs: Run[], at: number, drop: number): [Run[], Run[]] {
   const head: Run[] = []
   const tail: Run[] = []
   let pos = 0

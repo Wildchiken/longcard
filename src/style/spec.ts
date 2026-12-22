@@ -19,8 +19,9 @@ export const FONT_CHOICES: { key: FontKey; zh: string; en: string; family: strin
 
 export const DETAIL_OPTIONS = {
   /** the kind of page: an article, a poster on top, a quote between
-   *  brackets, text beside a rail, sections as numbered bands, or vertical columns */
-  layout: ['article', 'cover', 'quote', 'rail', 'steps', 'vertical'],
+   *  brackets, text beside a rail, sections as numbered bands, vertical columns,
+   *  speech bubbles, or a checklist */
+  layout: ['article', 'cover', 'quote', 'rail', 'steps', 'vertical', 'talk', 'list'],
   titleAlign: ['left', 'center'],
   titleDeco: ['none', 'rule', 'underline', 'bar', 'box', 'tape', 'stamp', 'ornament', 'hero', 'sunk'],
   masthead: ['none', 'line', 'band', 'running'],

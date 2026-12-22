@@ -61,6 +61,8 @@ function build(S: StyleSpec, id: string): Theme {
   // three kinds of page set their title and headings by their own rules
   const isRail = D.layout === 'rail'
   const isBands = D.layout === 'steps'
+  const isTalk = D.layout === 'talk'
+  const isForm = D.layout === 'list'
   const h1: HeadingStyle = {
     font: { ...hf, weight: D.headingBold ? 900 : 400 },
     size: z.title * U,
@@ -181,7 +183,7 @@ function build(S: StyleSpec, id: string): Theme {
     font: hf,
     size: (z.body + 1.5) * U,
     lineHeight: 1.6,
-    color: C.accent,
+    color: isForm ? C.heading : C.accent,
     before: Math.max(z.para * 1.4, 18) * U,
     after: Math.max(z.para * 0.4, 4) * U,
   }
@@ -468,7 +470,7 @@ function build(S: StyleSpec, id: string): Theme {
     title: {
       font: { ...hf, weight: D.headingBold ? 900 : 400 },
       // on a grid or over a contents list the title grows to fill the width
-      size: Math.min(z.title * (isRail || isBands ? 2.6 : poster ? 1.75 : 1.3), isRail || isBands ? 96 : 62) * U,
+      size: Math.min(z.title * (isRail || isBands ? 2.6 : isTalk || isForm ? 2 : poster ? 1.75 : 1.3), isRail || isBands ? 96 : 62) * U,
       lineHeight: 1.25,
       color: C.heading,
       align: D.titleAlign,
@@ -476,7 +478,7 @@ function build(S: StyleSpec, id: string): Theme {
     sub: { font: bf, size: (z.body + 0.5) * U, lineHeight: 1.75, color: C.muted, align: D.titleAlign },
     valign: D.cover === 'bottom' ? 'bottom' : D.cover === 'top' || poster ? 'top' : 'center',
     paint(ctx, w, h, info) {
-      if (D.layout === 'cover' || running || isRail || isBands || (D.layout === 'vertical' && info.page.ops[0]?.k === 'rect')) return
+      if (D.layout === 'cover' || running || isRail || isBands || isTalk || isForm || (D.layout === 'vertical' && info.page.ops[0]?.k === 'rect')) return
       const x = cardPadding.x
       ctx.fillStyle = C.muted
       ctx.font = fontString(bf, 11 * U)
@@ -538,6 +540,14 @@ function build(S: StyleSpec, id: string): Theme {
         }
       : undefined
 
+  const right = dark ? mix(C.bg, C.text, 0.13) : '#FFFFFF'
+  const talk: Theme['talk'] = isTalk
+    ? { left: { fill: C.accent, ink: isDark(C.accent) ? '#FFFFFF' : isDark(C.bg) ? C.bg : C.heading }, right: { fill: right, ink: C.text }, name: C.heading }
+    : undefined
+  const form: Theme['form'] = isForm
+    ? { font: { ...bf, family: familyOf(S.fonts.heading) }, line: C.heading, paper: C.bg, done: hexA(C.text, 0.5), tick: C.accent }
+    : undefined
+
   const isVertical = D.layout === 'vertical'
   const vertical: Theme['vertical'] = isVertical
     ? {
@@ -556,6 +566,8 @@ function build(S: StyleSpec, id: string): Theme {
     id,
     section,
     vertical,
+    talk,
+    form,
     hero: heroBlock,
     quoteCard,
     minAspect: isQuote ? 4 / 3 : undefined,
@@ -580,7 +592,7 @@ function build(S: StyleSpec, id: string): Theme {
     quote,
     list,
     hr,
-    image: { radius: 3 * U },
+    image: { radius: (isTalk ? 14 : 3) * U },
     dropCap: D.dropCap && !isQuote ? { font: { ...hf, weight: 900 }, color: C.accent, lines: 2 } : undefined,
     meta: D.meta && !isCover && !isQuote && !isRail
       ? { font: bf, size: 11.5 * U, lineHeight: 1.6, color: C.muted, align: D.titleAlign, after: z.titleGap * U + (hero ? 6 * U : 0), timeOnly: D.masthead !== 'none' && !running }

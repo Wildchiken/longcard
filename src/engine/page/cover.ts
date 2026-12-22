@@ -2,6 +2,8 @@ import type { TextStyle } from '../../themes/types'
 import { fontString } from '../fonts'
 import { titleInLines, type Line } from '../linebreak'
 import { PAGE_WIDTH, type Op, type Page, type Run } from '../types'
+import { formCover } from './form'
+import { talkCover } from './talk'
 import { HAN, U, isSection, readingTime, scaled, stripSectionNumber, textOf, type Kit } from './kit'
 
 // The first card. Each kind of page opens its own way: a book has a title
@@ -89,6 +91,9 @@ export function coverPage(kit: Kit, title: Run[], sub: Run[] | null): Page {
   const small = T.cover.small
   const top = T.cardPadding.top
   const bottom = H - T.cardPadding.bottom
+
+  if (T.talk) return page(talkCover(kit, title, sub, top, bottom))
+  if (T.form) return page(formCover(kit, title, sub, top, bottom))
 
   if (T.cover.kind === 'titlepage') {
     // a book opens on its title and author, high on an empty page

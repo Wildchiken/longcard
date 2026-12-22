@@ -248,7 +248,7 @@ export function Editor() {
       const id = d && styleFor(d.content, d.settings.styleId)
       const p = id && presetById(id)
       if (!p) return
-      const why = t(({ steps: 'whySteps', rail: 'whyRail', vertical: 'whyVertical', quote: 'whyQuote', book: 'whyBook' } as const)[id])
+      const why = t(({ steps: 'whySteps', rail: 'whyRail', vertical: 'whyVertical', quote: 'whyQuote', book: 'whyBook', talk: 'whyTalk', list: 'whyList' } as const)[id])
       toast(t('tryStyle', { why, name: p[useLang.getState().lang] }), { label: t('useIt'), run: () => pickStyle(p.id, p.spec) })
     }, 200)
 
