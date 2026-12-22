@@ -106,6 +106,8 @@ export const useDocs = create<State>((_, get) => ({
     window.addEventListener('pagehide', leave)
     window.addEventListener('blur', () => void get().flush())
     window.addEventListener('pageshow', (e) => e.persisted && void get().reload())
+    // a page that was killed in the window beside this one could not say so
+    window.addEventListener('focus', () => void get().reload())
     document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? leave() : void get().reload()))
     window.addEventListener('beforeunload', (e) => !rescue() && e.preventDefault())
     onOtherTab(() => document.visibilityState === 'visible' && void get().reload())

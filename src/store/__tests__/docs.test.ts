@@ -406,6 +406,16 @@ describe('two tabs', () => {
     expect(unsaved()).toEqual([])
   })
 
+  it('look for what a killed page has left behind when somebody turns to them', async () => {
+    const [a, b] = await two()
+    a().setContent('一二')
+    db.tabs = []
+    open.delete(unsaved()[0])
+    window.dispatchEvent(new Event('focus'))
+    await wait()
+    expect(b().doc!.content).toBe('一二')
+  })
+
   it('wait with what a page has left behind while they are writing in the same text', async () => {
     const [a, b] = await two()
     a().setContent('甲写的')
