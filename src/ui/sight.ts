@@ -80,6 +80,14 @@ export const quietly = (f: () => void) => {
   f()
 }
 
+let resting = false
+/** A whole text has just come in: show how it begins, until the caret is moved. */
+export function fromTheTop() {
+  hush = performance.now() + 400
+  resting = true
+  openAt(null)
+}
+
 /**
  * Keep the picture in `box` at its place. `beside`: the text is on screen as
  * well. `shown`: the picture is on screen.
@@ -130,7 +138,7 @@ export function useSight(box: RefObject<HTMLElement | null>, comp: Composition |
     const soon = () => {
       clearTimeout(timer)
       timer = setTimeout(() => {
-        const spot = !free && caretSpot()
+        const spot = !free && !resting && caretSpot()
         if (spot) mine.current!.show(spot, 0.38)
       }, 220)
     }
@@ -140,7 +148,7 @@ export function useSight(box: RefObject<HTMLElement | null>, comp: Composition |
       last = sel.focusNode
       at = sel.focusOffset
       if (performance.now() < hush) return
-      free = false
+      free = resting = false
       soon()
     }
     const onHand = () => {

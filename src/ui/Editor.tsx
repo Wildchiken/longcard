@@ -17,6 +17,7 @@ import { charCount } from './count'
 import { DeskBar, PhoneBar, type Doing } from './FormatBar'
 import { sayDone, useToast } from './hooks'
 import { PictureTools } from './PictureTools'
+import { fromTheTop } from './sight'
 import { hasMouse, useScreen } from './screen'
 import { useDrops } from './useDrops'
 
@@ -310,6 +311,13 @@ export function Editor({ before, after }: { before?: ReactNode; after?: ReactNod
       toast(t('tryStyle', { why, name: p[useLang.getState().lang] }), { label: t('useIt'), run: () => pickStyle(p.id, p.spec) })
     }, 200)
 
+  /** A text that fills an empty page is looked at from its beginning; the caret stays at its end. */
+  const arrived = (whole = true) => {
+    fromTheTop()
+    ref.current!.closest('.rich-scroll')!.scrollTop = 0
+    if (whole) offerStyle()
+  }
+
   /** With no caret anywhere, at the end. */
   const caretSomewhere = (el: HTMLElement) => {
     if (selectionIn(el)) return
@@ -348,8 +356,8 @@ export function Editor({ before, after }: { before?: ReactNode; after?: ReactNod
       }
       insert(html)
       if (ref.current) void hydrate(ref.current)
+      if (fresh && ref.current) arrived(!lost)
       if (lost) toast(t('pasteLost', { n: lost }))
-      else if (fresh) offerStyle()
       return
     }
     // Word and Excel add a picture of the text: take it only when there is no text
@@ -364,7 +372,7 @@ export function Editor({ before, after }: { before?: ReactNode; after?: ReactNod
         document.execCommand('insertText', false, line)
       })
     else insert(cell ? line.split(/\s*[\r\n]+\s*/).map(escapeHtml).join('<br>') : mdToHtml(pastedText(text, fresh)))
-    if (fresh) offerStyle()
+    if (fresh) arrived()
   }
 
   /** A page of one's own instead of the sample, which can always be had again. */
