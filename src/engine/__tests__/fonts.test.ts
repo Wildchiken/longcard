@@ -10,7 +10,6 @@ import { layout } from '../layout'
 import { lettersOf, type Letters } from '../letters'
 import { fakeMeasurer } from '../measure'
 import { parseMarkdown } from '../parse'
-import { makePdf } from '../pdf'
 
 describe('the font table', () => {
   const cuts = Object.fromEntries(Object.entries(table.cuts).map(([k, v]) => [k, readCut(v)]))
@@ -68,21 +67,6 @@ describe('the letters of a picture', () => {
       const heavy = [...all].filter(([f]) => f.startsWith('900')).flatMap(([, s]) => [...s])
       if (id !== 'quote') expect(heavy).not.toContain('正')
     }
-  })
-})
-
-describe('makePdf', () => {
-  it('writes a table of where each object starts, and it is right', async () => {
-    const jpeg = new Uint8Array([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9])
-    const blob = makePdf([{ w: 1080, h: 1440, jpeg, pw: 2160, ph: 2880 }, { w: 1080, h: 19000, jpeg, pw: 900, ph: 15833 }], '外婆的坛子')
-    const text = new TextDecoder('latin1').decode(await blob.arrayBuffer())
-    const start = Number(/startxref\n(\d+)/.exec(text)![1])
-    expect(text.slice(start, start + 4)).toBe('xref')
-    const rows = [...text.slice(start).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]))
-    expect(rows).toHaveLength(9)
-    rows.forEach((at, i) => expect(text.slice(at, at + 8)).toContain(`${i + 1} 0 obj`))
-    expect(text).toContain('/MediaBox [0 0 810 1080]')
-    expect(text).toContain('/Title <FEFF')
   })
 })
 

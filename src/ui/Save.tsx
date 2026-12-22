@@ -1,9 +1,10 @@
 import { useState, type ComponentType } from 'react'
 import type { Composition } from '../engine/render'
-import { canShareFiles, canWriteWebp, downloadFile, shareFiles, type ExportFormat } from '../engine/share'
+import { canShareFiles, canWriteWebp, downloadFile, mustHold, shareFiles, type ExportFormat } from '../engine/share'
 import { PAGE_WIDTH } from '../engine/types'
 import { useT } from '../i18n'
 import { useDocs } from '../store/docs'
+import { local } from '../store/local'
 import { useToast } from './hooks'
 import { Icon } from './icons'
 import { Choices, Row, Switch } from './parts'
@@ -36,10 +37,10 @@ export function Save({ comp, shell: Shell, leaving }: { comp: Composition; shell
   const small = useScreen() === 'phone'
   const [webp] = useState(canWriteWebp)
   const [format, setFormat] = useState<ExportFormat>(() => {
-    const was = localStorage.getItem('lc.format') as ExportFormat | null
+    const was = local.get('lc.format') as ExportFormat | null
     return !was || (was === 'webp' && !webp) ? 'png' : was
   })
-  const [scale, setScale] = useState(() => Number(localStorage.getItem('lc.scale')) || 2)
+  const [scale, setScale] = useState(() => Number(local.get('lc.scale')) || 2)
   const out = useExport(comp, title, format, scale)
   const [done, setDone] = useState(false)
 
@@ -54,7 +55,7 @@ export function Save({ comp, shell: Shell, leaving }: { comp: Composition; shell
   const busy = state !== 'ready'
 
   const said = format === 'pdf' ? t('outPdf') : cards ? t('outCards', { n: comp.pages.length }) : t('outLong')
-  const oops = (e: unknown) => toast(t('failed', { msg: (e as Error).message }))
+  const oops = () => toast(t('failed'))
 
   const share = async () => {
     try {
@@ -65,8 +66,8 @@ export function Save({ comp, shell: Shell, leaving }: { comp: Composition; shell
         closeSheet()
         toast(said)
       }, 900)
-    } catch (e) {
-      oops(e)
+    } catch {
+      oops()
     }
   }
   const download = async (each: boolean) => {
@@ -82,8 +83,8 @@ export function Save({ comp, shell: Shell, leaving }: { comp: Composition; shell
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': files![0] })])
       toast(t('copied'))
-    } catch (e) {
-      oops(e)
+    } catch {
+      oops()
     }
   }
 
@@ -145,12 +146,14 @@ export function Save({ comp, shell: Shell, leaving }: { comp: Composition; shell
     </>
   )
 
-  const w = page.width * scale
+  const real = out.notes.find((x) => x.kind === 'scale')?.scale ?? scale
+  const pixels = { w: Math.round(page.width * real), h: Math.round(page.height * real) }
   const hint = [
-    cards ? t('sizeCards', { w, h: Math.round(page.height * scale), n: comp.pages.length }) : t('sizeHint', { w, h: Math.round(page.height * scale) }),
-    ...out.notes.map((x) => (x.kind === 'scale' ? t('noteScale', { w: Math.round(PAGE_WIDTH * x.scale) }) : x.kind === 'parts' ? t('noteParts', { n: x.n }) : t('fontsMissing'))),
-    ...(format === 'png' && files && files.some((f) => f.size > 10 * 1024 * 1024) ? [t('pngLarge')] : []),
-    ...(format === 'pdf' ? [t('pdfHint')] : []),
+    t(cards ? 'sizeCards' : 'sizeHint', pixels),
+    ...out.notes.map((x) => (x.kind === 'scale' ? t('noteScale') : x.kind === 'parts' ? t('noteParts', { n: x.n }) : t('fontsMissing'))),
+    // only photographs make a PNG larger than a JPEG
+    ...(format === 'png' && files?.some((f) => f.size > 8 * 1024 * 1024) && comp.blocks.some((b) => b.type === 'image') ? [t('pngLarge')] : []),
+    ...(format === 'pdf' && cards ? [t('pdfHint')] : []),
   ]
 
   return (
@@ -184,28 +187,32 @@ export function Save({ comp, shell: Shell, leaving }: { comp: Composition; shell
       <Row label={t('watermark')}>
         <input className="input" aria-label={t('watermark')} value={watermark} placeholder={t('watermarkPh')} enterKeyHint="done" autoComplete="off" onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} onChange={(e) => set({ watermark: e.target.value })} />
       </Row>
-      <Row label={t('format')}>
-        <Choices
-          label={t('format')}
-          value={format}
-          options={FORMATS.filter((f) => webp || f !== 'webp').map((f) => ({ id: f, name: f.toUpperCase() }))}
-          onPick={(f) => {
-            localStorage.setItem('lc.format', f)
-            setFormat(f)
-          }}
-        />
-      </Row>
-      <Row label={t('resolution')}>
-        <Choices
-          label={t('resolution')}
-          value={String(scale)}
-          options={SCALES.map((k) => ({ id: String(k), name: String(PAGE_WIDTH * k) }))}
-          onPick={(k) => {
-            localStorage.setItem('lc.scale', k)
-            setScale(Number(k))
-          }}
-        />
-      </Row>
+      {!mustHold() && (
+        <>
+          <Row label={t('format')}>
+            <Choices
+              label={t('format')}
+              value={format}
+              options={FORMATS.filter((f) => webp || f !== 'webp').map((f) => ({ id: f, name: f.toUpperCase() }))}
+              onPick={(f) => {
+                local.set('lc.format', f)
+                setFormat(f)
+              }}
+            />
+          </Row>
+          <Row label={t('resolution')}>
+            <Choices
+              label={t('resolution')}
+              value={String(scale)}
+              options={SCALES.map((k) => ({ id: String(k), name: String(PAGE_WIDTH * k) }))}
+              onPick={(k) => {
+                local.set('lc.scale', k)
+                setScale(Number(k))
+              }}
+            />
+          </Row>
+        </>
+      )}
       <p className="hint">{state === 'failed' ? t('exportFailed') : hint.join(' · ')}</p>
     </Shell>
   )
@@ -219,11 +226,11 @@ export function CardTools({ comp, index }: { comp: Composition; index: number })
   const make = async () => {
     const { exportComposition } = await import('../engine/export')
     const page = comp.pages[index]
-    const scale = Number(localStorage.getItem('lc.scale')) || 2
+    const scale = Number(local.get('lc.scale')) || 2
     const { files } = await exportComposition({ ...comp, pages: [page] }, { format: 'png', scale, title: `${title || 'longcard'}-${String(index + 1).padStart(2, '0')}` })
     return files[0]
   }
-  const oops = (e: unknown) => toast(t('failed', { msg: (e as Error).message }))
+  const oops = () => toast(t('failed'))
   return (
     <div className="card-tools">
       {typeof ClipboardItem !== 'undefined' && (
