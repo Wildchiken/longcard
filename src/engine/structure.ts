@@ -225,20 +225,23 @@ export function nest(lines: Line[]) {
 
 const major = (kind: string) => kind[0] === '第' || kind === '一、'
 
-/** Which headings stand above the others: 第一章, then 一、, then what came first. */
-export function rankOf(kinds: string[]): (2 | 3)[] {
+/**
+ * Which headings stand above the others: 第一章, then 一、, then what came
+ * first. `bare`: those with another heading right above them.
+ */
+export function rankOf(kinds: string[], bare: boolean[]): (2 | 3)[] {
   const weight = (k: string) => (k[0] === '第' ? 0 : major(k) ? 1 : 2)
   const top = [...new Set(kinds)].sort((a, b) => weight(a) - weight(b))[0]
   const [first, last] = [kinds.indexOf(top), kinds.lastIndexOf(top)]
   // an appendix after the last chapter is not a part of it
-  const under = (k: string) => kinds.some((x, i) => x === k && i > first && i < last) || kinds.slice(last).filter((x) => x === k).length > 1
+  const under = (k: string) => kinds.some((x, i) => x === k && i > first && i < last) || (kinds.slice(last).filter((x) => x === k).length > 1 && (weight(top) < 2 || bare[last + 1]))
   return kinds.map((k, i) => (k === top || i < first || !under(k) ? 2 : 3))
 }
 
 /** The same next to headings that were typed: 一、 are sections, 1、 go under those. */
-export function depthsOf(kinds: string[], typed: { level: number; kind?: string }[]): number[] {
+export function depthsOf(kinds: string[], bare: boolean[], typed: { level: number; kind?: string }[]): number[] {
   const base = !typed.length || (kinds.some(major) && !typed.some((t) => t.kind && major(t.kind))) ? 0 : Math.min(...typed.map((t) => t.level)) - 1
-  return rankOf(kinds).map((r) => r + base)
+  return rankOf(kinds, bare).map((r) => r + base)
 }
 
 // ── titles ─────────────────────────────────────────────────────
@@ -338,7 +341,8 @@ export function autoHeadings(blocks: Block[]): Block[] {
   const title = titleOf(blocks)
   const typed = blocks.filter((b): b is Heading => isHeading(b) && b !== title)
   if (!typed.length && !lines.some((l) => l.as)) return blocks
-  const depths = depthsOf(lines.flatMap((l) => (l.as === 'head' ? [l.mark!.kind] : [])), typed.map((b) => ({ level: b.level, kind: kindOf(b) })))
+  const heads = lines.filter((l) => l.as === 'head')
+  const depths = depthsOf(heads.map((l) => l.mark!.kind), heads.map((l) => lines[lines.indexOf(l) - 1]?.as === 'head'), typed.map((b) => ({ level: b.level, kind: kindOf(b) })))
   const depth = new Map<Block, number>(typed.map((b) => [b, b.level]))
 
   const out: Block[] = []

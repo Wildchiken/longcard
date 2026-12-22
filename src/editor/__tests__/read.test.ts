@@ -118,12 +118,26 @@ const READ: Record<string, [string, string]> = {
   ],
   'verses are no such parts': ['雨停了\n我还在等你的消息\n\n天亮了\n街上没有人\n\n风起了\n你也没有来', '雨停了\n我还在等你的消息\n\n天亮了\n街上没有人\n\n风起了\n你也没有来'],
   'a week': ['一周健身计划\n周一 胸\n周二 背\n周三 休息', '# 一周健身计划\n\n周一 胸\n周二 背\n周三 休息'],
+  'steps after what is needed': [
+    'How to descale a kettle\n\nYou will need\n- vinegar\n- water\n\nStep 1: Mix\nFill the kettle halfway.\n\nStep 2: Boil\nLet it sit for a while.',
+    '# How to descale a kettle\n\n## You will need\n\n- vinegar\n- water\n\n## Step 1: Mix\n\nFill the kettle halfway.\n\n## Step 2: Boil\n\nLet it sit for a while.',
+  ],
+  'steps under a heading of their own': ['手冲咖啡\n做法\n1. 磨豆\n像白砂糖那么粗。\n2. 注水\n绕圈慢慢倒。', '# 手冲咖啡\n\n## 做法\n\n### 1. 磨豆\n\n像白砂糖那么粗。\n\n### 2. 注水\n\n绕圈慢慢倒。'],
+  'a song with its parts in brackets': [
+    '小城夜雨\n作词：阿南\n作曲：阿南\n\n[主歌]\n石板路上的灯亮了又灭\n\n[副歌]\n雨下在小城的夜',
+    '# 小城夜雨\n\n作词：阿南\n作曲：阿南\n\n## \\[主歌\\]\n\n石板路上的灯亮了又灭\n\n## \\[副歌\\]\n\n雨下在小城的夜',
+  ],
+  'a sign in two languages': [
+    '安全提示 Safety\n请勿靠近电梯门 Keep clear of the doors\n儿童须由成人陪同 Children must be accompanied\n火警时请走楼梯 Use the stairs in case of fire',
+    '# 安全提示 Safety\n\n请勿靠近电梯门 Keep clear of the doors\n儿童须由成人陪同 Children must be accompanied\n火警时请走楼梯 Use the stairs in case of fire',
+  ],
+  'facts with pictures in front': ['周日读书会第12期\n📖 书目：《我与地坛》\n📍 地点：河边书店二楼\n这一次我们聊聊“地坛”对你意味着什么。', '# 周日读书会第12期\n\n📖 书目：《我与地坛》\n📍 地点：河边书店二楼\n\n这一次我们聊聊“地坛”对你意味着什么。'],
   'commands': ['Git 常用命令\ngit status 查看状态\ngit add . 添加改动\ngit push 推送', '# Git 常用命令\n\ngit status 查看状态\ngit add . 添加改动\ngit push 推送'],
   'a song with its writer': ["Lantern Street\nWords and music: May Lin\n\nThere's a light on Lantern Street\nWhere we used to meet", "# Lantern Street\n\nWords and music: May Lin\n\nThere's a light on Lantern Street\nWhere we used to meet"],
   'one sentence in three languages': ['中文：请勿触摸展品。\nEnglish: Please do not touch.\n日本語：展示品に触れないでください。', '中文：请勿触摸展品。\n\nEnglish: Please do not touch.\n\n日本語：展示品に触れないでください。'],
   'a poem with long lines': [
-    '如梦令\n李清照（宋）\n昨夜雨疏风骤，浓睡不消残酒。\n试问卷帘人，却道海棠依旧。',
-    '# 如梦令\n\n李清照（宋）\n\n昨夜雨疏风骤，浓睡不消残酒。\n试问卷帘人，却道海棠依旧。',
+    '如梦令\n宋代：李清照\n昨夜雨疏风骤，浓睡不消残酒。\n试问卷帘人，却道海棠依旧。',
+    '# 如梦令\n\n宋代：李清照\n\n昨夜雨疏风骤，浓睡不消残酒。\n试问卷帘人，却道海棠依旧。',
   ],
   'the parts of a song': [
     '海边的信\n词曲：小林\n\n主歌\n潮水退去的时候\n副歌\n我把信折成一只船\n主歌\n灯塔亮起的时候\n副歌\n我把信折成一只船',

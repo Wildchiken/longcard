@@ -134,9 +134,10 @@ export function linesOf(root: Element): Line[] {
 
 // ── headings without a mark ────────────────────────────────────
 
+const EMOJI = /^(?!\d)\p{Extended_Pictographic}/u
 const BOOK = /^《[^》]+》[^，。！？；：:,]{0,12}$/
-/** What the lines of a column have in common: 7:30 起床, 地点：3楼, 番茄 2个, 《晴天》周杰伦, [新增] 横排, Summer / 久石让, apple 苹果 */
-const KINDS = [/^[\d½¼¾⅓⅔]/, SAYS, /\d\s*\S{0,3}$/, BOOK, /^(?:\[[^\]]+\]|【[^】]+】)./, /\S (?:[/|–—-]|\.{3,}) ?\S/, /^[a-z][a-z.' -]* [\u4e00-\u9fff]|^[\u4e00-\u9fff]+ [a-z]/i]
+/** What the lines of a column have in common: 7:30 起床, 地点：3楼, 番茄 2个, 《晴天》周杰伦, [新增] 横排, Summer / 久石让, apple 苹果, 📍 河边 */
+const KINDS = [/^[\d½¼¾⅓⅔]/, SAYS, /\d\s*\S{0,3}$/, BOOK, /^(?:\[[^\]]+\]|【[^】]+】)./, /\S (?:[/|–—-]|\.{3,}) ?\S/, /^[a-z][a-z.' -]* [\u4e00-\u9fff]|^[\u4e00-\u9fff]+ [a-z]/i, EMOJI]
 /** which of these a line shows, bit by bit; a sentence is none of them */
 const rowOf = (s: string) => (/[。；;]$/.test(s) || (/[a-z]\.$/i.test(s) && !SAYS.test(s)) ? 0 : KINDS.reduce((bits, kind, i) => bits | (kind.test(s) ? 1 << i : 0), 0))
 const isFact = (s: string) => FACT.test(SAYS.exec(s)?.[1] ?? '')
@@ -152,7 +153,6 @@ const isLabel = (l: Line, s = l.text) =>
   !SAYS.test(s) &&
   !STAMP.test(s)
 const isBold = (l: Line) => !!l.text && Array.from(l.el.querySelectorAll('strong')).map((b) => b.textContent).join('').trim() === l.text
-const EMOJI = /^(?!\d)\p{Extended_Pictographic}/u
 const BRACKETS = /^(?:【[^】]+】[^，。！？；]{0,14}|\[[^\]]+\]|([—=~·☆★])\1*\s*\S.*\S\s*\1+)$/
 /** the parts of a song */
 const PART = /^[（([]?(?:重复)?(?:前奏|主歌|副歌|间奏|桥段|尾奏|verse|pre-?chorus|chorus|bridge|intro|outro|hook)[^。，]{0,6}$/i
@@ -272,8 +272,9 @@ function hasTitle(lines: Line[]): boolean {
   const bars = (s: string) => s.split(/[|｜]/).length
   if (oneOfMany(first.text, texts) || (bars(first.text) > 1 && bars(first.text) === bars(next.text))) return false
   if (first.as) {
-    // 用料 with 做法 further down is a heading like that one
-    const alike = rest.filter((l) => l.as === 'head' && !l.mark === !first.mark && !(l.mark && l.mark.kind !== first.mark!.kind))
+    // 用料 with 做法 further down is a heading like that one, but not with [做法]
+    const formOf = (s: string) => [EMOJI, BRACKETS, /[：:]$/].findIndex((form) => form.test(s))
+    const alike = rest.filter((l) => l.as === 'head' && l.mark?.kind === first.mark?.kind && formOf(l.text) === formOf(first.text))
     const below = (l: Line) => lines[lines.indexOf(l) + 1]
     const same = alike.some((l) => shapeOf(l.text) === shapeOf(first.text) || (below(l)?.as === next.as && isFixed(below(l)) === isFixed(next) && !(ems(first.text) > 8 && ems(first.text) > ems(l.text) * 1.5)))
     return !same || (NAMED.test(first.text) && !alike.some((l) => NAMED.test(l.text)))
@@ -307,12 +308,14 @@ function hasTitle(lines: Line[]): boolean {
     }
     return poem || (third?.gap && size >= 40) || group.slice(1, 3).some(long)
   }
+  // a short line above long ones
+  if (group.length > 2 && group.every((l) => ems(l.text) * 0.6 >= ems(first.text))) return true
   const inTwoTongues = isLatin(first.text) !== isLatin(next.text) && blank(1) - 1 !== 2
   return group.length === 1 && !!third && !said(next) && ems(next.text) <= 20 && (!!third.as || long(third) || inTwoTongues || (isLabel(third) && said(rest[2])))
 }
 
 const AGE = '(?:先秦|两?汉|魏晋|南北朝|隋|唐|五代|宋|元|明|清|近代|现代|当代)代?'
-const BYLINE = new RegExp(`^(?:作者|文|撰文|来源|译|[作填]?词曲?|作?曲|演唱|原唱|by|words|music|lyrics|written|translated)(?:[\\s：:/｜|]|$)|^[[【（(〔]?${AGE}[\\]】）)〕·・\\s]|[[【（(〔]${AGE}[\\]】）)〕]$|^(?:19|20)\\d\\d[-./年]\\s?\\d{1,2}[-./月]`, 'i')
+const BYLINE = new RegExp(`^(?:作者|文|撰文|来源|译|[作填]?词曲?|作?曲|演唱|原唱|by|words|music|lyrics|written|translated)(?:[\\s：:/｜|]|$)|^[[【（(〔]?${AGE}[\\]】）)〕·・：:\\s]|[[【（(〔]${AGE}[\\]】）)〕]$|^(?:19|20)\\d\\d[-./年]\\s?\\d{1,2}[-./月]`, 'i')
 const byline = (s: string) => (ems(s) <= 4 && !/[\d，。！？]/.test(s)) || BYLINE.test(s)
 
 // ── building ───────────────────────────────────────────────────
@@ -344,7 +347,7 @@ function build(lines: Line[], split: boolean): HTMLElement {
   const out = make('div')
   const heads = lines.filter((l) => l.as === 'head')
   const typed = lines.filter((l) => isHead(l) && l.el.tagName !== 'H1').map((l) => ({ level: Number(l.el.tagName[1]) }))
-  const depths = depthsOf(heads.map((l) => l.mark?.kind ?? l.kind ?? 'label'), typed)
+  const depths = depthsOf(heads.map((l) => l.mark?.kind ?? l.kind ?? 'label'), heads.map((l) => lines[lines.indexOf(l) - 1]?.as === 'head'), typed)
   const pars = split && linesArePars(lines)
   let lists: { el: HTMLElement; mark: Mark }[] = []
   let group: Line[] = []
