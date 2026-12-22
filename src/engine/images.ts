@@ -41,8 +41,14 @@ export function openImages(content: string) {
   sweep()
 }
 
-/** Could one of its photographs not be read, though it may be there? */
-export const unreadImages = (content: string) => [...unread].some((src) => content.includes(src))
+/** Those of its photographs that could not be read, though they may be there. */
+export const unreadImages = (content: string) => [...unread].filter((src) => content.includes(src))
+
+/** Try to read them again. True when one has come after all. */
+export async function readAgain(srcs: string[], resolveBlob: BlobResolver) {
+  await loadImages(srcs, resolveBlob)
+  return srcs.some((src) => decoded.has(src) && !unread.has(src))
+}
 
 /** Try again what could not be decoded, or fetched. */
 export function retryFailedImages() {

@@ -34,9 +34,34 @@ it('takes along what is here, saved or not, and says what is missing', async () 
   expect([...db.pictures.keys()]).toEqual(['p1'])
 })
 
+it('takes along the versions that an earlier backup has put beside a text', async () => {
+  const all = () => [...db.texts.values()].map((d) => d.content).sort()
+  const again = async () => {
+    useDocs.setState({ docs: [...db.texts.values()] })
+    return (await makeBackup()).file
+  }
+  db.texts.set('a'.repeat(36), doc('a'.repeat(36), '1', { updatedAt: 1_798_000_000_000.25 }))
+  // every version is changed after its backup, and comes back beside the new one
+  for (let i = 1; i < 6; i++) {
+    const file = await again()
+    const [id, d] = [...db.texts].at(-1)!
+    db.texts.set(id, { ...d, content: String(i + 1), updatedAt: d.updatedAt + 1000 })
+    expect(await restoreBackup(file)).toMatchObject({ added: 1 })
+    expect(await restoreBackup(file)).toMatchObject({ added: 0 })
+  }
+  expect(all()).toHaveLength(6)
+  for (const id of db.texts.keys()) expect(id).toMatch(/^[\w-]+$/)
+  const before = all()
+  const file = await again()
+  db.texts.clear()
+  await restoreBackup(file)
+  expect(all()).toEqual(before)
+})
+
 it('does not let a wrong value in', async () => {
-  const docs = [doc('a', '一', { settings: { ...DEFAULT_SETTINGS, watermark: 5, signature: null } }), { id: 'a b', content: 'x' }, { id: 'c' }, null]
+  const docs = [doc('a', '一', { settings: { ...DEFAULT_SETTINGS, watermark: 5, signature: null } }), { id: 'a.b', content: 'x' }, { id: 'c' }, null]
   const file = new Blob([zipSync({ 'longcard.json': strToU8(JSON.stringify({ kind: 'longcard-backup', docs })) }) as BlobPart])
-  expect(await restoreBackup(file)).toMatchObject({ added: 1 })
+  expect(await restoreBackup(file)).toMatchObject({ added: 2 })
+  expect(db.texts.get('a.b')!.content).toBe('x') // an odd id is no reason to lose words
   expect(db.texts.get('a')!.settings).toEqual(DEFAULT_SETTINGS)
 })

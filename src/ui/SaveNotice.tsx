@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { downloadFile } from '../engine/share'
 import { useT, type Key } from '../i18n'
+import { StoreError } from '../store/db'
 import { useDocs } from '../store/docs'
 import { local } from '../store/local'
 import { useToast } from './hooks'
@@ -20,6 +21,9 @@ async function copy(text: string) {
     return done
   }
 }
+
+/** What to say when a file could not be taken in: what `file` says of it, unless it was fine and could not be stored. */
+export const blame = (e: unknown, file: Key): Key => (e instanceof StoreError ? (e.why === 'full' ? 'noRoomFile' : 'notStored') : file)
 
 /** Ways to take the words along, whatever happens to the page: the open text, or a file with everything. */
 export function TakeAlong() {

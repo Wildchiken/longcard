@@ -10,7 +10,7 @@ import { knows, merge, type Draft } from './merge'
 import { goodSettings } from './read'
 import { SAMPLE_EN, SAMPLE_ZH, sampleFor } from './sample'
 import { defaultStyle, useStyles } from './styles'
-import { leftBehind, putUnsaved } from './unsaved'
+import { allUnsaved, alone, keepLeft, leftBehind, onLeft, putUnsaved } from './unsaved'
 
 const LAST_KEY = 'lc.lastDoc'
 const DEFAULTS_KEY = 'lc.defaults'
@@ -18,6 +18,13 @@ const DAY = 86_400_000
 
 /** Deleted texts stay in the bin this long. */
 export const BIN_DAYS = 30
+
+let readEditor = () => {}
+/**
+ * The editor reads itself only a moment after a key. It is asked for the last
+ * words here before the page closes, or another text takes their place.
+ */
+export const onHandOver = (f: () => void) => void (readEditor = f)
 
 type Carry = Pick<DocSettings, 'mode' | 'ratio' | 'signature' | 'showSignature' | 'pageNumbers' | 'cover' | 'showDate' | 'watermark'>
 
@@ -50,6 +57,8 @@ function makeDoc(content: string): Doc {
 interface State {
   ready: boolean
   doc: Doc | null
+  /** goes up when another text is opened, but not when the open one goes on under a new id: somebody is writing in it */
+  opened: number
   docs: Doc[]
   /** deleted texts, newest first */
   bin: Doc[]
@@ -81,6 +90,7 @@ interface State {
 export const useDocs = create<State>((_, get) => ({
   ready: false,
   doc: null,
+  opened: 0,
   docs: [],
   bin: [],
   dirty: false,
@@ -91,21 +101,25 @@ export const useDocs = create<State>((_, get) => ({
     if (started) return
     started = true
     const leave = () => {
-      rescue()
       void get().flush()
+      rescue()
     }
     window.addEventListener('pagehide', leave)
     window.addEventListener('blur', () => void get().flush())
     window.addEventListener('pageshow', (e) => e.persisted && void get().reload())
+    // a page that was killed in the window beside this one could not say so
+    window.addEventListener('focus', () => void get().reload())
     document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? leave() : void get().reload()))
     window.addEventListener('beforeunload', (e) => !rescue() && e.preventDefault())
     onOtherTab(() => document.visibilityState === 'visible' && void get().reload())
+    onLeft(() => void get().reload())
     await get().flush()
     if (read) local.set(LAST_KEY, get().doc!.id)
     setTimeout(tidyUp, 5000)
   },
 
   async open(id) {
+    readEditor()
     if (!get().docs.some((d) => d.id === id)) return
     local.set(LAST_KEY, id)
     show(id)
@@ -128,6 +142,7 @@ export const useDocs = create<State>((_, get) => ({
   },
 
   async remove(id) {
+    readEditor()
     const gone = texts.get(id)
     if (!gone) return false
     const keep = !!gone.content.trim()
@@ -140,7 +155,8 @@ export const useDocs = create<State>((_, get) => ({
   async restore(id) {
     const d = texts.get(id)
     if (!d) return
-    change({ ...d, deletedAt: undefined })
+    // a version of its own: a tab that still shows it in the bin cannot erase it now
+    change({ ...d, deletedAt: undefined, updatedAt: d.updatedAt + 1 })
     await get().open(id)
   },
 
@@ -169,11 +185,13 @@ export const useDocs = create<State>((_, get) => ({
   },
 
   append(id, pictures) {
+    readEditor()
     const doc = texts.get(id)
     if (doc) write(doc, [doc.content.trimEnd(), ...pictures.map((p) => `![](lc:${p})`)].filter(Boolean).join('\n\n') + '\n')
   },
 
   flush() {
+    readEditor()
     clearTimeout(timer)
     since = 0
     return (saving ??= inTurn(() => {
@@ -199,8 +217,8 @@ let started = false
 /** the database has been read: `texts` are all there are */
 let read = false
 
-/** Show what there is, and one text to write in: this one, the last one, the newest, or a new one. */
-function show(id = useDocs.getState().doc?.id) {
+/** Show what there is, and one text to write in: this one, the last one, the newest, or a new one. `same`: the open one, under a new id. */
+function show(id = useDocs.getState().doc?.id, same = false) {
   const all = [...texts.values()]
   const bin = all.filter((d) => d.deletedAt).sort((a, b) => b.deletedAt! - a.deletedAt!)
   const docs = all.filter((d) => !d.deletedAt).sort((a, b) => b.updatedAt - a.updatedAt)
@@ -209,32 +227,34 @@ function show(id = useDocs.getState().doc?.id) {
     const d = makeDoc(all.length || last ? '' : sampleFor(useLang.getState().lang))
     texts.set(d.id, d)
     // as long as the database has not been read, it may turn out not to be needed
-    if (read) drafts.set(d.id, { tried: [] })
+    if (read) drafts.set(d.id, draftOf())
     docs.push(d)
   }
   const doc = docs.find((d) => d.id === id) ?? docs.find((d) => d.id === last) ?? docs[0]
-  useDocs.setState({ ready: true, doc, docs, bin, dirty: drafts.size > 0 })
+  useDocs.setState((was) => ({ ready: true, doc, opened: was.opened + Number(!same && doc.id !== was.doc?.id), docs, bin, dirty: drafts.size > 0 }))
 }
 
+const draftOf = (base?: Doc, tried: number[] = []): Draft => ({ base, tried, other: uid() })
+
 function change(doc: Doc) {
-  if (!drafts.has(doc.id)) drafts.set(doc.id, { base: texts.get(doc.id), tried: [] })
+  if (!drafts.has(doc.id)) drafts.set(doc.id, draftOf(texts.get(doc.id)))
   texts.set(doc.id, doc)
+  // before anything is drawn: a page that is closed while it is busy hears nothing of it
+  rescue()
   show()
   keepStorage()
-  // nobody may be there any more when the timer goes off
-  if (document.visibilityState === 'hidden') rescue()
   saveSoon()
 }
 
 function forget(doc: Doc) {
   const was = drafts.get(doc.id)
-  drafts.set(doc.id, { base: doc, tried: [...(was?.tried ?? []), was?.base?.updatedAt ?? 0] })
+  drafts.set(doc.id, draftOf(doc, [...(was?.tried ?? []), was?.base?.updatedAt ?? 0]))
   texts.delete(doc.id)
   show()
 }
 
-/** Later than before, even if the clock was wrong then, and not the same in two tabs. */
-const stamp = ({ updatedAt }: Doc) => (Date.now() > updatedAt ? Date.now() : updatedAt + 1 + Math.floor(Math.random() * 1000))
+/** Later than before, even if the clock was wrong then; and two tabs never have the same, or one would take the other's words for its own. */
+const stamp = ({ updatedAt }: Doc) => Math.max(Date.now(), updatedAt + 1) + Math.random()
 
 function write(doc: Doc, content: string) {
   if (doc.content === content) return
@@ -247,13 +267,12 @@ function write(doc: Doc, content: string) {
   change({ ...doc, content, title: docTitle(content), updatedAt: stamp(doc) })
 }
 
-/** ⌘Z does not outlive the page: a text that loses most of its words is kept in the bin as it was, once a day. */
+/** ⌘Z does not outlive the page: a text that loses most of its words is kept in the bin as it was, unless all of them are there already. */
 function keepBefore(doc: Doc) {
-  const d = new Date()
-  const id = [doc.id, d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-')
-  if (texts.has(id) || doc.content === SAMPLE_ZH || doc.content === SAMPLE_EN) return
+  const words = doc.content.trim()
+  if ([SAMPLE_ZH, SAMPLE_EN].includes(doc.content) || [...texts.values()].some((d) => d.deletedAt && d.content.includes(words))) return
   const { lang } = useLang.getState()
-  change({ ...doc, id, title: translate(lang, 'beforeChange', { title: doc.title || translate(lang, 'untitled') }), deletedAt: Date.now() })
+  change({ ...doc, id: uid(), title: translate(lang, 'beforeChange', { title: doc.title || translate(lang, 'untitled') }), deletedAt: Date.now() })
 }
 
 let askedToKeep = false
@@ -271,11 +290,15 @@ let timer: ReturnType<typeof setTimeout> | undefined
 let since = 0
 let saving: Promise<boolean> | null = null
 
+function saveIn(ms: number) {
+  clearTimeout(timer)
+  timer = setTimeout(useDocs.getState().flush, ms)
+}
+
 /** When the typing pauses; but it does not wait long for that. */
 function saveSoon() {
   since ||= Date.now()
-  clearTimeout(timer)
-  timer = setTimeout(useDocs.getState().flush, Math.max(0, Math.min(600, since + 2000 - Date.now())))
+  saveIn(Math.max(0, Math.min(600, since + 2000 - Date.now())))
 }
 
 let last: Promise<unknown> = Promise.resolve()
@@ -308,38 +331,40 @@ async function save(): Promise<boolean> {
       if (why !== 'full') break
     }
   }
-  if (why || rescued) rescue()
+  rescue()
   if (why) {
-    clearTimeout(timer)
-    timer = setTimeout(useDocs.getState().flush, 10_000)
+    since = 0
+    saveIn(10_000)
   }
   useDocs.setState({ saveFailed: why, dirty: drafts.size > 0 })
+  // what had to wait for this
+  if (!why && (await leftBehind()).length) void useDocs.getState().reload()
   return !why
 }
 
 async function store(id: string) {
   const draft = drafts.get(id)!
   const mine = texts.get(id)!
-  const other = uid()
   draft.tried.push(mine.updatedAt)
-  const { now, next } = await updateDoc(id, (now) => merge(mine, draft, now, other))
+  const { now, next } = await updateDoc(id, (now) => merge(mine, draft, now))
+  readEditor()
   const left = texts.get(id)
   if (!left || drafts.get(id) !== draft) return // deleted for good meanwhile
   drafts.delete(id)
   if (now) texts.set(id, now)
   texts.set(next.id, next)
   // typing may have gone on while this was being written
-  const here = left === mine ? next : merge(left, draft, now, other)
+  const here = left === mine ? next : merge(left, draft, now)
   if (here !== next) {
-    drafts.set(here.id, { base: texts.get(here.id), tried: [] })
+    drafts.set(here.id, draftOf(texts.get(here.id)))
     texts.set(here.id, here)
   }
   const open = useDocs.getState().doc?.id === id
-  if (texts.has(other)) {
+  if (texts.has(draft.other)) {
     sayBothKept()
     if (open) local.set(LAST_KEY, here.id)
   }
-  show(open ? here.id : undefined)
+  show(open ? here.id : undefined, open)
 }
 
 async function drop(id: string) {
@@ -356,72 +381,80 @@ const sayBothKept = () => useDocs.setState((s) => ({ bothKept: s.bothKept + 1 })
 
 /** Take over what is stored, except where something newer is here. */
 async function follow() {
+  let stored: Doc[] | undefined
   try {
-    const stored = await listDocs()
-    // nobody can delete everything: the database has been cleared, and what is here goes back
-    if (!stored.length) for (const [id, base] of texts) if (!drafts.has(id)) drafts.set(id, { base, tried: [] })
-    const all = new Map<string, Doc>()
-    for (const id of drafts.keys()) if (texts.has(id)) all.set(id, texts.get(id)!)
-    for (const d of stored) {
-      const here = texts.get(d.id)
-      if (!drafts.has(d.id)) all.set(d.id, sameVersion(here, d) ? here! : d)
-    }
-    texts = all
-    // the page started without the database, so without its fonts
-    if (!read && useDocs.getState().ready) void useStyles.getState().loadFonts()
-    read = true
+    stored = await listDocs()
   } finally {
-    adopt()
+    const left = await leftBehind()
+    // nothing waits from here on: a word typed in between would seem to be based on what has not been shown yet
+    readEditor()
+    if (stored) replace(stored)
+    adopt(left)
     show()
-    if (drafts.size || useDocs.getState().saveFailed) saveSoon()
+    if (!since && (drafts.size || useDocs.getState().saveFailed)) saveSoon()
   }
+}
+
+function replace(stored: Doc[]) {
+  // nobody can delete everything: the database has been cleared, and what is here goes back
+  if (!stored.length) for (const [id, base] of texts) if (!drafts.has(id)) drafts.set(id, draftOf(base))
+  const all = new Map<string, Doc>()
+  for (const id of drafts.keys()) if (texts.has(id)) all.set(id, texts.get(id)!)
+  for (const d of stored) {
+    const here = texts.get(d.id)
+    if (!drafts.has(d.id)) all.set(d.id, sameVersion(here, d) ? here! : d)
+  }
+  texts = all
+  // the page started without the database, so without its fonts
+  if (!read && useDocs.getState().ready) void useStyles.getState().loadFonts()
+  read = true
 }
 
 // ── pages that go away ──
 
-let rescued = false
-/** Put the drafts where a page can leave them at any moment. False when there is no room for them. */
-function rescue(): boolean {
-  const list = [...drafts].flatMap(([id, { base, tried }]) => {
-    const doc = texts.get(id)
-    return doc ? { doc, base, tried: [...tried, doc.updatedAt] } : []
-  })
-  rescued = list.length > 0
-  return putUnsaved(list)
+/** Put the drafts where the next page finds them, however this one ends. False when there is no room for them. */
+const rescue = (): boolean =>
+  putUnsaved(
+    [...drafts].flatMap(([id, draft]) => {
+      const doc = texts.get(id)
+      return doc ? { ...draft, doc, tried: [...draft.tried, doc.updatedAt] } : []
+    }),
+  )
+
+/** Take over what pages that are gone have left behind; of a text that is not stored here either, once it is. */
+function adopt(found: Awaited<ReturnType<typeof leftBehind>>) {
+  for (const { key, list } of found) {
+    keepLeft(
+      key,
+      list.filter(({ doc, ...draft }) => drafts.has(doc.id) || drafts.has(draft.other) || take(doc, draft)),
+    )
+  }
+  if (found.length) rescue()
 }
 
-/** Take over what pages that are gone have left behind. */
-function adopt() {
-  const found = leftBehind()
-  for (const { doc, base, tried } of found.flatMap((x) => x.list)) {
-    const now = texts.get(doc.id)
-    if (sameVersion(now, doc)) continue
-    const next = merge(doc, { base, tried }, now ?? null, uid())
-    if (next.id !== doc.id) sayBothKept()
-    if (!drafts.has(next.id)) drafts.set(next.id, next.id === doc.id ? { base: now ?? base, tried } : { tried: [] })
-    texts.set(next.id, next)
-  }
-  for (const { key } of found) local.remove(key)
-  if (found.length) rescue()
+function take(doc: Doc, draft: Draft): void {
+  // it may have become a text of its own just when its page was closed
+  if (texts.has(draft.other)) [doc.id, draft.other] = [draft.other, uid()]
+  const now = texts.get(doc.id)
+  if (sameVersion(now, doc)) return
+  const next = merge(doc, draft, now ?? null)
+  if (next.id !== doc.id) sayBothKept()
+  drafts.set(next.id, next.id === doc.id ? { ...draft, base: now ?? draft.base } : draftOf())
+  texts.set(next.id, next)
 }
 
 // ── housekeeping ──
 
 /** Everything that may name a picture and is not in the database yet. */
-const mentioned = () => JSON.stringify([[...texts.values()], leftBehind()])
+const mentioned = () => JSON.stringify([...texts.values()]) + allUnsaved()
 
 /** Texts that have been in the bin for long, and pictures no text uses. */
 async function tidyUp() {
   const { bin, flush } = useDocs.getState()
   for (const d of bin) if (d.deletedAt! < Date.now() - BIN_DAYS * DAY) forget(d)
   await flush()
-  try {
-    // in another tab ⌘Z can still bring a picture back: only a tab alone clears up
-    await navigator.locks.request('longcard', { ifAvailable: true }, (alone) => alone && inTurn(() => dropImages(mentioned(), Date.now() - DAY)))
-    await navigator.locks.request('longcard', { mode: 'shared' }, () => new Promise(() => undefined))
-  } catch {
-    /* at the next start, then */
-  }
+  // in another tab ⌘Z can still bring a picture back
+  if (await alone()) await inTurn(() => dropImages(mentioned(), Date.now() - DAY)).catch(() => undefined)
 }
 
 /** How many texts and templates are set in this uploaded font. */

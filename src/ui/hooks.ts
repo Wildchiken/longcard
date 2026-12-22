@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { onLateFonts, stock } from '../engine/fonts'
-import { openImages, retryFailedImages, unreadImages } from '../engine/images'
+import { openImages, readAgain, retryFailedImages, unreadImages } from '../engine/images'
 import { complete, compose, lettersIn, type Composition } from '../engine/render'
 import { PAGE_WIDTH, RATIO_HEIGHT, type DocSettings } from '../engine/types'
 import { getImageBlob } from '../store/db'
@@ -46,7 +46,6 @@ export function useComposition(content: string, settings: DocSettings, docId: st
     setBusy(true)
     openImages(content)
     const first = !once.current
-    let again: ReturnType<typeof setTimeout>
     // While someone types, a slow page must not hold up the keys. On a phone the
     // picture is not even on screen then; it is made when the typing pauses, or
     // when it is asked for.
@@ -70,7 +69,6 @@ export function useComposition(content: string, settings: DocSettings, docId: st
           made.current = { content, settings, late, fonts }
           setComp(c)
           setFailed(false)
-          if (unreadImages(content)) again = setTimeout(() => setLate((n) => n + 1), 5000)
           // then the rest of it, and then what other texts will need
           void complete(c, 1).then(() => {
             clearTimeout(later.current)
@@ -88,11 +86,29 @@ export function useComposition(content: string, settings: DocSettings, docId: st
       },
       wait,
     )
-    return () => {
-      clearTimeout(t)
-      clearTimeout(again)
-    }
+    return () => clearTimeout(t)
   }, [content, settings, docId, date, late, fonts, shown])
+  // Only a photograph that has come is worth another picture: each new one makes
+  // the files to save anew. One that is lost for good is asked for less and less.
+  useEffect(() => {
+    const unread = unreadImages(comp?.content ?? '')
+    if (!unread.length) return
+    let t: ReturnType<typeof setTimeout>
+    let over = false
+    const look = (wait: number) => {
+      t = setTimeout(async () => {
+        const come = await readAgain(unread, getImageBlob)
+        if (over) return
+        if (come) setLate((n) => n + 1)
+        else look(wait * 2)
+      }, wait)
+    }
+    look(5000)
+    return () => {
+      over = true
+      clearTimeout(t)
+    }
+  }, [comp])
   return { comp, busy, failed }
 }
 
