@@ -69,7 +69,8 @@ interface State {
   erase: (id: string) => Promise<void>
   /** Read everything from the store again, after a backup or another tab put something there. */
   reload: () => Promise<void>
-  setContent: (content: string) => void
+  /** Without an id, of the text that is open. */
+  setContent: (content: string, id?: string) => void
   setSettings: (patch: Partial<DocSettings>) => void
   /** Put stored pictures at the end of a text, open or not. */
   append: (id: string, pictures: string[]) => void
@@ -154,8 +155,8 @@ export const useDocs = create<State>((_, get) => ({
     await inTurn(follow).catch(() => undefined)
   },
 
-  setContent(content) {
-    const doc = get().doc
+  setContent(content, id) {
+    const doc = id ? texts.get(id) : get().doc
     if (doc) write(doc, content)
   },
 

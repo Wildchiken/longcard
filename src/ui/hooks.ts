@@ -6,6 +6,8 @@ import { complete, compose, lettersIn, type Composition } from '../engine/render
 import { PAGE_WIDTH, RATIO_HEIGHT, type DocSettings } from '../engine/types'
 import { getImageBlob } from '../store/db'
 import { local } from '../store/local'
+import { useDocs } from '../store/docs'
+import { step } from '../store/history'
 import { useStyles } from '../store/styles'
 
 export function hashString(s: string) {
@@ -129,17 +131,30 @@ interface Toast {
 export const useToast = create<{ toast: Toast | null; show: (text: string, action?: Toast['action']) => void; hide: () => void }>(
   (set) => {
     let timer: ReturnType<typeof setTimeout> | undefined
+    let id = 0
     return {
       toast: null,
       show(text, action) {
         clearTimeout(timer)
-        set({ toast: { id: Date.now(), text, action } })
+        set({ toast: { id: ++id, text, action } })
         timer = setTimeout(() => set({ toast: null }), action ? 8000 : Math.max(2600, text.length * 150))
       },
       hide: () => set({ toast: null }),
     }
   },
 )
+
+/** Say what was done to the text, with a way back for as long as nothing else has been done to it. */
+export function sayDone(text: string, undo: string) {
+  const { doc } = useDocs.getState()
+  useToast.getState().show(text, { label: undo, run: () => step('undo') })
+  const { toast } = useToast.getState()
+  const off = useDocs.subscribe((s) => {
+    if (s.doc?.id === doc?.id && s.doc?.content === doc?.content && s.doc?.settings === doc?.settings) return
+    off()
+    if (useToast.getState().toast === toast) useToast.getState().hide()
+  })
+}
 
 // ── light / dark for the app itself ──
 export type Scheme = 'system' | 'light' | 'dark'

@@ -13,10 +13,8 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 8px 10px;
+  padding: 8px;
   border-bottom: 1px solid var(--line);
-  overflow: auto hidden;
-  scrollbar-width: none;
 }
 
 .tool {
@@ -26,7 +24,7 @@
   justify-content: center;
   height: 32px;
   min-width: 32px;
-  padding: 0 8px;
+  padding: 0 7px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -45,16 +43,65 @@
   color: var(--ink);
 }
 
+/* one button for three kinds of list */
+.list-pop .tool svg:last-child {
+  width: 13px;
+  height: 13px;
+  margin: 0 -3px 0 2px;
+  opacity: 0.6;
+}
+
+.list-pop .pop-box {
+  left: -8px;
+  width: 200px;
+  padding: 6px;
+  border-radius: 14px;
+}
+
+.list-pop .pop-box button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 14px;
+  text-align: left;
+}
+
+.list-pop .pop-box svg {
+  width: 18px;
+  height: 18px;
+}
+
+.list-pop kbd {
+  margin-left: auto;
+  color: var(--muted);
+  font: 12px/1 var(--ui);
+}
+
+.list-pop .pop-box button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+.tool[aria-disabled='true'] {
+  opacity: 0.35;
+}
+
 .tool-sep {
   flex: none;
   width: 1px;
   height: 18px;
-  margin: 0 5px;
+  margin: 0 4px;
   background: var(--line);
 }
 
 @media (hover: hover) {
-  .tool:hover {
+  .tool:hover,
+  .list-pop .pop-box button:hover {
     background: var(--tint);
     color: var(--ink);
   }
@@ -94,6 +141,12 @@
   color: var(--muted);
   text-wrap: balance;
   pointer-events: none;
+}
+
+/* the first letters of a word that is being composed are not in the text yet */
+.rich[data-composing]::before,
+.rich[data-composing] ~ .start {
+  visibility: hidden;
 }
 
 .rich > * {
@@ -146,12 +199,44 @@
   margin: 0.25em 0;
 }
 
-.rich li[data-task]::marker {
-  content: '☐ ';
+/* a box to tick, in the margin */
+.rich li[data-task] {
+  position: relative;
+  list-style: none;
 }
 
-.rich li[data-task='x']::marker {
-  content: '☑ ';
+.rich li[data-task]::before {
+  content: '';
+  position: absolute;
+  top: 0.42em;
+  left: -1.42em;
+  width: 1.02em;
+  height: 1.02em;
+  border: 1.5px solid var(--muted);
+  border-radius: 0.28em;
+  cursor: pointer;
+}
+
+.rich li[data-task='x'] {
+  color: var(--muted);
+}
+
+.rich li[data-task='x']::before {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+.rich li[data-task='x']::after {
+  content: '';
+  position: absolute;
+  top: 0.58em;
+  left: -1.07em;
+  width: 0.32em;
+  height: 0.56em;
+  border: solid var(--bg);
+  border-width: 0 2px 2px 0;
+  rotate: 42deg;
+  pointer-events: none;
 }
 
 .rich mark {
@@ -276,7 +361,78 @@
   min-width: 0;
 }
 
-/* ── an empty page: the two ways to begin, under the first line ── */
+/* ── where something that is dragged will go ── */
+
+.drop-line {
+  position: absolute;
+  z-index: 4;
+  right: max(18px, calc(50% - 300px));
+  left: max(18px, calc(50% - 300px));
+  height: 3px;
+  margin-top: -1px;
+  border-radius: 3px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.drop-hint {
+  position: absolute;
+  z-index: 6;
+  bottom: 56px;
+  left: 50%;
+  translate: -50% 0;
+  margin: 0;
+  padding: 11px 18px;
+  border-radius: 13px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ── the sample says that it is one ── */
+
+.sample-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 52px;
+  margin: 0 10px 8px;
+  padding: 0 7px 0 16px;
+  border-radius: 16px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 14px;
+}
+
+.sample-strip span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sample-strip button {
+  flex: none;
+  height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sample-strip button:last-child {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+/* ── an empty page: the ways to begin, under the first line ── */
 
 .start {
   position: absolute;
@@ -458,6 +614,10 @@
 
 :root[data-kb][data-screen='phone'] .ptools {
   padding-bottom: 6px;
+}
+
+:root[data-kb] .sample-strip {
+  display: none;
 }
 
 @media (max-width: 360px) {

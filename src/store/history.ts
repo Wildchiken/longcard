@@ -69,7 +69,8 @@ export function step(way: 'undo' | 'redo') {
   stepping = true
   setContent(to.content)
   const { signature, showSignature, watermark } = doc.settings
-  setSettings({ ...to.settings, signature, showSignature, watermark })
+  // what was not set then is not set now, either
+  setSettings({ tuned: undefined, notTitle: undefined, ...to.settings, signature, showSignature, watermark })
   stepping = false
   tell(doc.id)
 }

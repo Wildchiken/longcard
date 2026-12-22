@@ -97,12 +97,13 @@ export function goTo(at: string) {
 /** Movement for those who like it. */
 export const calm = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth')
 
-/** Put the caret where the first `end` characters of the stored text end. */
-export function caretTo(root: HTMLElement, content: string, end: number) {
+/** The point where the first `end` characters of the stored text end. */
+export function pointAt(root: HTMLElement, content: string, end: number): [Node, number] {
   const before = document.createElement('div')
   before.innerHTML = mdToHtml(content.slice(0, end))
-  let left = before.lastChild?.textContent?.length ?? 0
-  let at: Node = root.childNodes[Math.max(0, before.childNodes.length - 1)] ?? root
+  const next = /\n\s*\n$/.test(content.slice(0, end)) && root.childNodes[before.childNodes.length]
+  let left = next ? 0 : (before.lastChild?.textContent?.length ?? 0)
+  let at: Node = next || (root.childNodes[Math.max(0, before.childNodes.length - 1)] ?? root)
   let offset = 0
   const words = document.createTreeWalker(at, NodeFilter.SHOW_TEXT)
   for (let n = words.nextNode() as Text | null; n; n = words.nextNode() as Text | null) {
@@ -111,5 +112,5 @@ export function caretTo(root: HTMLElement, content: string, end: number) {
     if (left <= n.data.length) break
     left -= n.data.length
   }
-  getSelection()?.collapse(at, offset)
+  return [at, offset]
 }

@@ -66,24 +66,24 @@ type Kind = DocSettings['style']['detail']['layout']
 /**
  * Text without any marks: a short first line followed by a blank one, or by a
  * list, is the title. Not on a quote card, where it is the first half of the
- * quote.
+ * quote; nor when somebody has said so (`not`).
  */
-export function autoTitle(src: string, kind?: Kind) {
+export function autoTitle(src: string, kind?: Kind, not?: string) {
   const m = kind === 'quote' ? null : /^\s*([^\s#>|`<+-][^\n]*)\n(?:\s*\n|(?=[-*+] |1[.)] |#{1,6} |```))([\s\S]*)$/.exec(src)
-  if (!m || /^(?:\* |!\[|\d+[.)] )/.test(m[1])) return src
+  if (!m || m[1].trim() === not || /^(?:\* |!\[|\d+[.)] )/.test(m[1])) return src
   const line = m[1].trim().replace(/^\*\*([^*]+)\*\*$/, '$1').replace(/\\([!-/:-@[-`{-~])/g, '$1')
   return isTitle(line, m[2]) ? src.replace(m[1], () => '# ' + m[1].trim()) : src
 }
 
 /** The blocks to set. One line alone is the title of the page, or, on a quote card, the quote. */
-export function toBlocks(content: string, kind?: Kind): Block[] {
-  const blocks = autoHeadings(tidyBlocks(parseMarkdown(autoTitle(content, kind), true)))
+export function toBlocks(content: string, kind?: Kind, not?: string): Block[] {
+  const blocks = autoHeadings(tidyBlocks(parseMarkdown(autoTitle(content, kind, not), true)))
   const only = blocks[0]
   if (blocks.length !== 1 || !('runs' in only) || only.quote) return blocks
   const { runs, at } = only
   const words = runs.map((r) => r.text).join('')
   if (kind === 'quote') return only.type === 'heading' ? [{ type: 'paragraph', runs, quote: 0, at }] : blocks
-  if (only.type !== 'paragraph' || kind === 'vertical' || words.includes('\n') || Array.from(words).length > 40) return blocks
+  if (only.type !== 'paragraph' || kind === 'vertical' || content.trim() === not || words.includes('\n') || Array.from(words).length > 40) return blocks
   return [{ type: 'heading', level: 1, runs, quote: 0, at }]
 }
 
@@ -110,7 +110,7 @@ export interface ComposeOptions {
 /** Markdown + settings → laid out pages, with images and fonts ready. */
 export async function compose(content: string, settings: DocSettings, opts: ComposeOptions): Promise<Composition> {
   const { upTo = Infinity, rank = 0, patience = 8000 } = opts
-  const blocks = toBlocks(content, settings.style.detail.layout)
+  const blocks = toBlocks(content, settings.style.detail.layout, settings.notTitle)
   const theme = compileStyle(settings.style, settings.styleId)
   await loadImages(imageSrcs(blocks), opts.resolveBlob)
   const c: Composition = {

@@ -74,6 +74,8 @@ export interface DocSettings {
   cover: boolean
   watermark: string
   showDate: boolean
+  /** the first line of the text, when it is not to be the title that it looks like */
+  notTitle?: string
 }
 
 export const DEFAULT_SETTINGS: DocSettings = {

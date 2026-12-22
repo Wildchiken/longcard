@@ -53,8 +53,8 @@ function goodStyles(raw: unknown): Pick<DocSettings, 'tuned'> {
 }
 
 export function readSettings(raw: unknown): DocSettings {
-  const s = Object(raw) as { style?: unknown; themeId?: unknown; tuned?: unknown }
-  const rest = { ...DEFAULT_SETTINGS, ...goodSettings(raw), ...goodStyles(s.tuned), fontScale: 1 }
+  const s = Object(raw) as { style?: unknown; themeId?: unknown; tuned?: unknown; notTitle?: unknown }
+  const rest = { ...DEFAULT_SETTINGS, ...goodSettings(raw), ...goodStyles(s.tuned), ...(typeof s.notTitle === 'string' && { notTitle: s.notTitle }), fontScale: 1 }
   const spec = sanitizeSpec(s.style)
   if (!spec) {
     const p = presetById(find(OLD_THEMES, s.themeId) ?? DEFAULT_SETTINGS.styleId)!
