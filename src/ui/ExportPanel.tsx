@@ -3,6 +3,7 @@ import { canShareFiles, canWriteWebp, downloadFile, MAX_CANVAS_AREA, shareFiles,
 import type { Composition } from '../engine/render'
 import { useT } from '../i18n'
 import { useDocs } from '../store/docs'
+import { local } from '../store/local'
 import { useToast } from './hooks'
 import { Icon } from './icons'
 import { Panel } from './Panel'
@@ -19,10 +20,10 @@ export function ExportPanel({ comp, title, onClose }: { comp: Composition; title
   const toast = useToast((s) => s.show)
   const [webp] = useState(canWriteWebp)
   const [format, setFormat] = useState<ExportFormat>(() => {
-    const was = localStorage.getItem('lc.format') as ExportFormat | null
+    const was = local.get('lc.format') as ExportFormat | null
     return !was || (was === 'webp' && !webp) ? 'png' : was
   })
-  const [scale, setScale] = useState(() => Number(localStorage.getItem('lc.scale')) || 2)
+  const [scale, setScale] = useState(() => Number(local.get('lc.scale')) || 2)
   const [progress, setProgress] = useState<number | null>(null)
   const [files, setFiles] = useState<File[] | null>(null)
 
@@ -38,8 +39,8 @@ export function ExportPanel({ comp, title, onClose }: { comp: Composition; title
     let live = true
     setFiles(null)
     const timer = setTimeout(async () => {
-      localStorage.setItem('lc.format', format)
-      localStorage.setItem('lc.scale', String(scale))
+      local.set('lc.format', format)
+      local.set('lc.scale', String(scale))
       setProgress(0)
       try {
         const { exportComposition } = await import('../engine/export')

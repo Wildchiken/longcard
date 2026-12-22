@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { local } from '../store/local'
 
 export type Lang = 'zh' | 'en'
 
@@ -216,6 +217,28 @@ const zh = {
   hoursAgo: '{n} 小时前',
   daysAgo: '{n} 天前',
   chars: '{n} 字',
+  // when something cannot be saved
+  noRoom: '没地方存了，先别关这一页。彻底删掉几篇旧文稿，就能腾出地方。',
+  noStore: '这个浏览器不让网站存东西，关掉这一页，文字就没了。',
+  notRead: '以前的文稿暂时打不开，新写的也没存上。正在重试，先别关这一页。',
+  notKept: '没存上，正在重试。文字还在这一页，先别关。',
+  tryAgain: '再试一次',
+  stillNotKept: '还是没存上',
+  copyText: '复制全文',
+  copyBad: '这里不让复制，请下载备份',
+  takeBackup: '下载备份',
+  backupBad: '备份没做成，先复制全文',
+  backupLost: '有 {n} 个图片或字体读不出来，没在备份里',
+  noRoomFile: '没地方存了，先备份或删掉一些文稿',
+  notStored: '没存上，请再试一次',
+  bothKept: '另一个标签页也改了这篇，两份都留着',
+  beforeChange: '{title}（改动前）',
+  fontUsed: '有 {n} 篇在用这个字体，删掉后会换回默认字体',
+  // when something cannot be shown
+  pageBroken: '这一页画不出来。文字还在，可以接着写。',
+  appBroken: '出了点问题，文字还在。',
+  reopen: '重新打开',
+  writeOther: '先写新的一篇',
 }
 
 export type Key = keyof typeof zh
@@ -432,12 +455,32 @@ const en: Record<Key, string> = {
   hoursAgo: '{n} h ago',
   daysAgo: '{n} d ago',
   chars: '{n} chars',
+  noRoom: 'No room left to save. Keep this page open, and delete a few old texts for good to make some.',
+  noStore: 'This browser does not let sites store anything. Once this page is closed, the text is gone.',
+  notRead: 'Your earlier texts cannot be opened right now, and what is new is not saved. Trying again: keep this page open.',
+  notKept: 'Not saved, trying again. Your text is still on this page: keep it open.',
+  tryAgain: 'Try again',
+  stillNotKept: 'Still not saved',
+  copyText: 'Copy text',
+  copyBad: 'Copying is not allowed here. Download a backup instead',
+  takeBackup: 'Download backup',
+  backupBad: 'The backup did not work. Copy the text instead',
+  backupLost: '{n} pictures or fonts could not be read and are not in the backup',
+  noRoomFile: 'No room left. Back up or delete some texts first',
+  notStored: 'That was not saved. Please try again',
+  bothKept: 'This text was changed in another tab too. Both versions are kept',
+  beforeChange: '{title} (before the change)',
+  fontUsed: '{n} texts use this font. They go back to the default one',
+  pageBroken: 'This page cannot be drawn. Your text is still here, and you can go on writing.',
+  appBroken: 'Something went wrong. Your text is still here.',
+  reopen: 'Open again',
+  writeOther: 'Start another text',
 }
 
 const DICTS: Record<Lang, Record<Key, string>> = { zh, en }
 
 function initialLang(): Lang {
-  const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('lc.lang') : null
+  const saved = local.get('lc.lang')
   if (saved === 'zh' || saved === 'en') return saved
   return typeof navigator !== 'undefined' && !/^zh/i.test(navigator.language) ? 'en' : 'zh'
 }
@@ -445,7 +488,7 @@ function initialLang(): Lang {
 export const useLang = create<{ lang: Lang; setLang: (l: Lang) => void }>((set) => ({
   lang: initialLang(),
   setLang: (lang) => {
-    localStorage.setItem('lc.lang', lang)
+    local.set('lc.lang', lang)
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en'
     set({ lang })
   },
@@ -453,7 +496,7 @@ export const useLang = create<{ lang: Lang; setLang: (l: Lang) => void }>((set) 
 
 export function translate(lang: Lang, key: Key, vars?: Record<string, string | number>) {
   let s = DICTS[lang][key]
-  if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v))
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, () => String(v))
   return s
 }
 
