@@ -63,13 +63,16 @@ export async function complete(c: Composition, rank: Rank, patience = c.patience
 
 type Kind = DocSettings['style']['detail']['layout']
 
+/** What somebody said is shorter than this; anything longer is an article, on a quote card too. */
+const SAYING = 240
+
 /**
  * Text without any marks: a short first line followed by a blank one, or by a
  * list, is the title. Not on a quote card, where it is the first half of the
  * quote; nor when somebody has said so (`not`).
  */
 export function autoTitle(src: string, kind?: Kind, not?: string) {
-  const m = kind === 'quote' ? null : /^\s*([^\s#>|`<+-][^\n]*)\n(?:\s*\n|(?=[-*+] |1[.)] |#{1,6} |```))([\s\S]*)$/.exec(src)
+  const m = kind === 'quote' && src.length < SAYING ? null : /^\s*([^\s#>|`<+-][^\n]*)\n(?:\s*\n|(?=[-*+] |1[.)] |#{1,6} |```))([\s\S]*)$/.exec(src)
   if (!m || m[1].trim() === not || /^(?:\* |!\[|\d+[.)] )/.test(m[1])) return src
   const line = m[1].trim().replace(/^\*\*([^*]+)\*\*$/, '$1').replace(/\\([!-/:-@[-`{-~])/g, '$1')
   return isTitle(line, m[2]) ? src.replace(m[1], () => '# ' + m[1].trim()) : src
