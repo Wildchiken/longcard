@@ -1,5 +1,6 @@
 import { speakers } from './page/talk'
 import { wordsOf } from './parse'
+import { FACT, SAYS } from './structure'
 import type { Block } from './types'
 
 export type Suggestion = 'steps' | 'rail' | 'vertical' | 'quote' | 'book' | 'talk' | 'list' | 'collage'
@@ -31,21 +32,24 @@ export function suggestStyle(blocks: Block[]): Suggestion | null {
   const code = rest.some((b) => b.type === 'code' || b.type === 'table')
 
   const lines = paras.flatMap((b) => wordsOf(b).split('\n')).filter((l) => l.trim())
+  // prices, times, things: lines to look something up in, not to recite
+  const facts = lines.length > 2 && lines.filter((l) => /\d|^\p{Extended_Pictographic}/u.test(l)).length * 3 > lines.length
 
   // people talking: at least two of them, one more than once
   const who = speakers(rest)
-  if (who.length > 1 && !heads.length && lines.length >= 3) return 'talk'
+  const turns = lines.map((l) => SAYS.exec(l)?.[1]).filter((name) => name && !FACT.test(name)).length
+  if (who.length > 1 && !heads.length && lines.length >= 3 && turns > who.length) return 'talk'
 
   // things to tick off
   const short = items.filter((b) => Array.from(wordsOf(b)).length <= 30).length
   const tasks = items.filter((b) => b.type === 'listItem' && b.task !== null).length
   if (!code && items.length >= 3 && short * 4 >= items.length * 3 && paras.length * 2 <= items.length && (tasks * 2 > items.length || TO_DO.test(title) || (items.length >= 5 && heads.length < 3))) return 'list'
 
-  // verse: nearly everything is short lines, broken by hand
+  // verse: nearly everything is short lines, broken by hand; the poet may stand alone
   const broken = paras.filter((b) => wordsOf(b).includes('\n')).length
-  if (chinese && !items.length && !code && lines.length >= 4 && size <= 600 && broken * 2 > paras.length && lines.every((l) => Array.from(l.trim()).length <= 18)) return 'vertical'
+  if (chinese && !items.length && !code && !facts && !who.length && lines.length >= 4 && size <= 600 && broken * 2 >= paras.length && lines.every((l) => Array.from(l.trim()).length <= 18)) return 'vertical'
 
-  if (!heads.length && !items.length && !code && size <= 80 && rest.length <= 3) return 'quote'
+  if (!heads.length && !items.length && !code && !facts && size <= 80 && rest.length <= 3) return 'quote'
 
   if (heads.length >= 3) {
     const numbered = heads.filter((h) => STEP_HEAD.test(wordsOf(h))).length

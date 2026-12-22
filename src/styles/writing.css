@@ -236,6 +236,46 @@
   color: var(--focus);
 }
 
+/* As wide as the page and never wider: long words break inside their cells,
+   while a price or a time has room on one line. */
+.rich table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88em;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.rich :is(th, td) {
+  min-width: 4.4em;
+  padding: 6px 9px;
+  border: 1px solid var(--line-2);
+  vertical-align: top;
+}
+
+.rich th {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  font-weight: 600;
+}
+
+.rich th:not([align]) {
+  text-align: left;
+}
+
+/* many columns: smaller, and closer together */
+.rich table:has(tr > :nth-child(5)) {
+  font-size: 0.76em;
+}
+
+.rich tr:has(> :nth-child(5)) > * {
+  min-width: 3.15em;
+  padding: 5px;
+}
+
+.rich tr:has(> :nth-child(9)) > * {
+  min-width: 0;
+}
+
 /* ── an empty page: the two ways to begin, under the first line ── */
 
 .start {

@@ -5,26 +5,27 @@ import type { Block, Run } from './types'
 
 type Style = Omit<Run, 'text'>
 
-function decode(text: string) {
-  return text
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&')
-}
+const ENTITIES: Record<string, string> = { lt: '<', gt: '>', quot: '"', amp: '&', nbsp: ' ', copy: '©', middot: '·', mdash: '—', ndash: '–', hellip: '…', times: '×' }
+const decode = (text: string) => text.replace(/&(?:#(\d{1,6})|(\w+));/g, (all, n?: string, name?: string) => (n ? String.fromCodePoint(Number(n)) : (ENTITIES[name!] ?? all)))
+
+const HTML_STYLE: Record<string, keyof Style> = { b: 'bold', strong: 'bold', i: 'italic', em: 'italic', mark: 'mark', del: 'strike', s: 'strike' }
 
 type InlineItem = Run | { image: { src: string; alt: string; size?: number; caption?: string } }
 
 function inline(tokens: Token[] | undefined, style: Style, out: InlineItem[]) {
   if (!tokens) return
+  // "snake\_case" comes in three pieces, but it is one word
+  let open: Run | null = null
   for (const t of tokens) {
+    const before: Run | null = open
+    open = null
     switch (t.type) {
       case 'text':
       case 'escape': {
         const tt = t as Tokens.Text
         if (tt.tokens && tt.tokens.length) inline(tt.tokens, style, out)
-        else if (tt.text) out.push({ ...style, text: decode(tt.text) })
+        else if (before) (open = before).text += decode(tt.text)
+        else if (tt.text) out.push((open = { ...style, text: decode(tt.text) }))
         break
       }
       case 'strong':
@@ -54,8 +55,12 @@ function inline(tokens: Token[] | undefined, style: Style, out: InlineItem[]) {
         out.push({ image: ref ? { src: 'lc:' + ref.id, alt: img.text, size: ref.size, caption: ref.caption } : { src: img.href, alt: img.text } })
         break
       }
-      case 'html':
+      case 'html': {
+        const [, end, tag] = /^<(\/?)(\w+)/.exec(t.raw.toLowerCase()) ?? []
+        if (tag === 'br') out.push({ ...style, text: '\n' })
+        else if (HTML_STYLE[tag]) style = { ...style, [HTML_STYLE[tag]]: !end }
         break
+      }
       default: {
         const raw = (t as { text?: string }).text
         if (raw) out.push({ ...style, text: decode(raw) })
@@ -68,8 +73,22 @@ function trimRuns(runs: Run[]): Run[] {
   const r = runs.filter((x) => x.text.length > 0)
   while (r.length && !r[0].text.trim() && r[0].text !== '\n') r.shift()
   while (r.length && !r[r.length - 1].text.trim()) r.pop()
+  if (r.length && /^[ \t]/.test(r[0].text)) r[0] = { ...r[0], text: r[0].text.replace(/^[ \t]+/, '') }
   return r
 }
+
+/** The words of a piece of HTML: the page cannot draw it, but it can say what it says. */
+const htmlWords = (html: string) =>
+  decode(
+    html
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<br\b[^>]*>|<\/(?:p|div|li|tr|h\d|summary)>/gi, '\n')
+      .replace(/<[^>]*>/g, ''),
+  )
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join('\n')
 
 /** Emit text blocks, splitting out images that sit inside a paragraph. */
 function emitInline(
@@ -95,13 +114,21 @@ function emitInline(
   flush()
 }
 
-function walk(tokens: Token[], quote: number, out: Block[], depth = 0) {
+/** Which of the three levels each depth of heading gets. "###" with "####" under it are 2 and 3. */
+export function levels(depths: number[]): (depth: number) => 1 | 2 | 3 {
+  const under = [...new Set(depths)].filter((d) => d > 1).sort()
+  const deep = under[under.length - 1] > 3
+  return (d) => Math.min(3, deep && under.includes(d) ? under.indexOf(d) + 2 : d) as 1 | 2 | 3
+}
+
+type LevelOf = ReturnType<typeof levels>
+
+function walk(tokens: Token[], quote: number, out: Block[], levelOf: LevelOf, depth = 0) {
   for (const t of tokens) {
     switch (t.type) {
       case 'heading': {
         const h = t as Tokens.Heading
-        const level = Math.min(3, Math.max(1, h.depth)) as 1 | 2 | 3
-        emitInline(h.tokens, (runs) => ({ type: 'heading', level, runs, quote }), quote, out)
+        emitInline(h.tokens, (runs) => ({ type: 'heading', level: levelOf(h.depth), runs, quote }), quote, out)
         break
       }
       case 'paragraph':
@@ -124,42 +151,28 @@ function walk(tokens: Token[], quote: number, out: Block[], depth = 0) {
         break
       }
       case 'blockquote':
-        walk((t as Tokens.Blockquote).tokens, quote + 1, out, depth)
+        walk((t as Tokens.Blockquote).tokens, quote + 1, out, levelOf, depth)
         break
       case 'list': {
         const list = t as Tokens.List
         const start = typeof list.start === 'number' ? list.start : 1
         list.items.forEach((item, i) => {
-          const inner: Block[] = []
-          walk(item.tokens.filter((x) => x.type !== 'list' && x.type !== 'checkbox'), quote, inner, depth)
-          let first = true
-          for (const b of inner) {
-            if (first && (b.type === 'paragraph' || b.type === 'heading')) {
-              out.push({
-                type: 'listItem',
-                ordered: list.ordered,
-                index: start + i,
-                depth,
-                task: item.task ? !!item.checked : null,
-                runs: b.runs,
-                quote,
-              })
-            } else out.push(b)
-            first = false
-          }
-          if (first) {
-            out.push({
-              type: 'listItem',
-              ordered: list.ordered,
-              index: start + i,
-              depth,
-              task: item.task ? !!item.checked : null,
-              runs: [],
-              quote,
-            })
-          }
-          const nested = item.tokens.filter((x) => x.type === 'list')
-          if (nested.length) walk(nested, quote, out, depth + 1)
+          const from = out.length
+          const own = item.tokens.filter((x) => x.type !== 'checkbox')
+          for (const x of own) walk([x], quote, out, levelOf, x.type === 'list' ? depth + 1 : depth)
+          // the first words of the item stand beside its mark
+          const b = own[0]?.type === 'list' ? undefined : out[from]
+          const words = b?.type === 'paragraph' || b?.type === 'heading'
+          if (b && !words) return
+          out.splice(from, words ? 1 : 0, {
+            type: 'listItem',
+            ordered: list.ordered,
+            index: start + i,
+            depth,
+            task: item.task ? !!item.checked : null,
+            runs: words ? b.runs : [],
+            quote,
+          })
         })
         break
       }
@@ -169,17 +182,22 @@ function walk(tokens: Token[], quote: number, out: Block[], depth = 0) {
       case 'hr':
         out.push({ type: 'hr', quote })
         break
-      case 'html':
+      case 'html': {
+        const text = htmlWords(t.raw)
         if (isBreak(t)) out.push({ type: 'pagebreak', quote })
+        else if (text) out.push({ type: 'paragraph', runs: [{ text }], quote })
         break
+      }
       case 'table': {
         const tb = t as Tokens.Table
+        const pictures: Block[] = []
         const cell = (c: Tokens.TableCell) => {
           const items: InlineItem[] = []
           inline(c.tokens, {}, items)
+          for (const it of items) if ('image' in it) pictures.push({ type: 'image', ...it.image, quote })
           return trimRuns(items.filter((it): it is Run => !('image' in it)))
         }
-        out.push({ type: 'table', head: tb.header.map(cell), rows: tb.rows.map((r) => r.map(cell)), align: tb.align, quote })
+        out.push({ type: 'table', head: tb.header.map(cell), rows: tb.rows.map((r) => r.map(cell)), align: tb.align, quote }, ...pictures)
         break
       }
       default:
@@ -192,19 +210,20 @@ function walk(tokens: Token[], quote: number, out: Block[], depth = 0) {
 export function parseMarkdown(src: string, addresses = false): Block[] {
   const { tokens } = lexDocument(src)
   const out: Block[] = []
+  const levelOf = levels(tokens.flatMap((t) => (t.type === 'heading' ? [(t as Tokens.Heading).depth] : [])))
   tokens.forEach((t, i) => {
     if (addresses && t.type === 'list') {
       const list = t as Tokens.List
       const start = typeof list.start === 'number' ? list.start : 1
       list.items.forEach((item, k) => {
         const from = out.length
-        walk([{ ...list, items: [item], start: list.ordered ? start + k : '' } as Token], 0, out)
+        walk([{ ...list, items: [item], start: list.ordered ? start + k : '' } as Token], 0, out, levelOf)
         if (out[from]) out[from].at = k ? `${i}.${k}` : String(i)
       })
       return
     }
     const from = out.length
-    walk([t], 0, out)
+    walk([t], 0, out, levelOf)
     if (addresses && out[from]) out[from].at = String(i)
   })
   return out

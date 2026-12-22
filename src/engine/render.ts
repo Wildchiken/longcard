@@ -7,7 +7,7 @@ import { lettersOf, type Letters } from './letters'
 import { canvasMeasurer } from './measure'
 import { paintPage } from './paint'
 import { docTitle, parseMarkdown } from './parse'
-import { autoHeadings } from './structure'
+import { autoHeadings, isTitle } from './structure'
 import { tidyBlocks } from './tidy'
 import type { Block, DocSettings, Measurer, Page } from './types'
 
@@ -61,17 +61,30 @@ export async function complete(c: Composition, rank: Rank, patience = c.patience
   return c.ready
 }
 
+type Kind = DocSettings['style']['detail']['layout']
+
 /**
- * Plain text pasted without any marks: a short first line followed by a blank
- * line is the title, as people expect from the original app.
+ * Text without any marks: a short first line followed by a blank one, or by a
+ * list, is the title. Not on a quote card, where it is the first half of the
+ * quote.
  */
-export function autoTitle(src: string) {
-  const m = /^\s*([^\n#>\-*+\d`!\[|][^\n]{0,39})\n\s*\n/.exec(src)
-  if (!m || /[。！？.!?，,]$/.test(m[1].trim())) return src
-  // "老板：早" opens a conversation, it does not name one
-  const who = /^\s*([^\s：:]{1,12})\s*[：:]/.exec(m[1])
-  if (who && src.split('\n').filter((l) => l.trim().startsWith(who[1]) && /^\s*[：:]/.test(l.trim().slice(who[1].length))).length > 1) return src
-  return src.replace(m[1], '# ' + m[1].trim())
+export function autoTitle(src: string, kind?: Kind) {
+  const m = kind === 'quote' ? null : /^\s*([^\s#>|`<+-][^\n]*)\n(?:\s*\n|(?=[-*+] |1[.)] |#{1,6} |```))([\s\S]*)$/.exec(src)
+  if (!m || /^(?:\* |!\[|\d+[.)] )/.test(m[1])) return src
+  const line = m[1].trim().replace(/^\*\*([^*]+)\*\*$/, '$1').replace(/\\([!-/:-@[-`{-~])/g, '$1')
+  return isTitle(line, m[2]) ? src.replace(m[1], () => '# ' + m[1].trim()) : src
+}
+
+/** The blocks to set. One line alone is the title of the page, or, on a quote card, the quote. */
+export function toBlocks(content: string, kind?: Kind): Block[] {
+  const blocks = autoHeadings(tidyBlocks(parseMarkdown(autoTitle(content, kind), true)))
+  const only = blocks[0]
+  if (blocks.length !== 1 || !('runs' in only) || only.quote) return blocks
+  const { runs, at } = only
+  const words = runs.map((r) => r.text).join('')
+  if (kind === 'quote') return only.type === 'heading' ? [{ type: 'paragraph', runs, quote: 0, at }] : blocks
+  if (only.type !== 'paragraph' || kind === 'vertical' || words.includes('\n') || Array.from(words).length > 40) return blocks
+  return [{ type: 'heading', level: 1, runs, quote: 0, at }]
 }
 
 export function formatDate(t: number) {
@@ -97,7 +110,7 @@ export interface ComposeOptions {
 /** Markdown + settings → laid out pages, with images and fonts ready. */
 export async function compose(content: string, settings: DocSettings, opts: ComposeOptions): Promise<Composition> {
   const { upTo = Infinity, rank = 0, patience = 8000 } = opts
-  const blocks = autoHeadings(tidyBlocks(parseMarkdown(autoTitle(content), true)))
+  const blocks = toBlocks(content, settings.style.detail.layout)
   const theme = compileStyle(settings.style, settings.styleId)
   await loadImages(imageSrcs(blocks), opts.resolveBlob)
   const c: Composition = {

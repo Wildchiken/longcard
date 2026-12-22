@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { parseMarkdown } from '../parse'
-import { autoHeadings } from '../structure'
+import { autoHeadings, markOf } from '../structure'
 import { tidyBlocks } from '../tidy'
 
 const shape = (md: string) =>
-  autoHeadings(tidyBlocks(parseMarkdown(md))).map((b) =>
-    b.type === 'heading' ? `h${b.level}:${b.runs.map((r) => r.text).join('')}` : b.type === 'paragraph' ? `p:${b.runs.map((r) => r.text).join('').slice(0, 6)}` : b.type,
-  )
+  autoHeadings(tidyBlocks(parseMarkdown(md))).map((b) => {
+    const text = 'runs' in b ? b.runs.map((r) => r.text).join('') : ''
+    if (b.type === 'heading') return `h${b.level}:${text}`
+    if (b.type === 'listItem') return `${'>'.repeat(b.depth)}${b.task === null ? (b.ordered ? b.index : '•') : b.task ? 'x' : 'o'} ${text}`
+    return b.type === 'paragraph' ? `p:${text.slice(0, 6)}` : b.type
+  })
 
 describe('autoHeadings', () => {
   it('turns 一、二、 on their own lines into headings', () => {
@@ -19,11 +22,11 @@ describe('autoHeadings', () => {
     ])
   })
 
-  it('splits a short first clause off the body', () => {
+  it('splits a short first clause off the body, with the mark that ends it', () => {
     expect(shape('一、拥有身体。这是最容易低估的事。\n\n二、保留欲望：这是我的担忧。')).toEqual([
-      'h2:一、拥有身体',
+      'h2:一、拥有身体。',
       'p:这是最容易低',
-      'h2:二、保留欲望',
+      'h2:二、保留欲望：',
       'p:这是我的担忧',
     ])
   })
@@ -49,9 +52,51 @@ describe('autoHeadings', () => {
     expect(shape('1、准备\n\n正文。\n\n2、出发\n\n正文。')).toEqual(['h2:1、准备', 'p:正文。', 'h2:2、出发', 'p:正文。'])
   })
 
-  it('leaves lists, single numbers and long sentences alone', () => {
-    // one after another: a list
-    expect(shape('1、鸡蛋\n\n2、牛奶\n\n3、面包')).toEqual(['p:1、鸡蛋', 'p:2、牛奶', 'p:3、面包'])
+  it('takes numbers with nothing under them for a list', () => {
+    expect(shape('1、鸡蛋\n\n2、牛奶\n\n3、面包')).toEqual(['1 鸡蛋', '2 牛奶', '3 面包'])
+    expect(shape('1、时间：周六上午九点\n\n2、地点：西湖\n\n3、费用：每人 50 元')).toEqual(['1 时间：周六上午九点', '2 地点：西湖', '3 费用：每人 50 元'])
+    // sentences are not headings, whatever number stands before them
+    const say = ['甲方应当在合同签订后 3 日内支付定金。逾期未付的，乙方有权解除合同。', '乙方应当按时交付。因乙方原因延期的，每日支付违约金。']
+    expect(shape(`（1）${say[0]}\n\n（2）${say[1]}`)).toEqual([`1 ${say[0]}`, `2 ${say[1]}`])
+    expect(shape('①面粉\n\n②鸡蛋')).toEqual(['1 面粉', '2 鸡蛋'])
+    expect(shape('•苹果\n\n•梨\n\n□身份证\n\n☑充电器')).toEqual(['• 苹果', '• 梨', 'o 身份证', 'x 充电器'])
+  })
+
+  it('puts the lists of a list inside it', () => {
+    expect(shape('1、准备\n\n（1）面粉\n\n（2）鸡蛋\n\n2、搅拌\n\n3、烤')).toEqual(['1 准备', '>1 面粉', '>2 鸡蛋', '2 搅拌', '3 烤'])
+    expect(shape('• 甲\n\n• 乙\n\n一、标题\n\n1、丙\n\n2、丁\n\n二、标题\n\n正文。')).toEqual(['• 甲', '• 乙', 'h2:一、标题', '1 丙', '2 丁', 'h2:二、标题', 'p:正文。'])
+  })
+
+  it('keeps a card break where it was when paragraphs become items', () => {
+    const at = autoHeadings(parseMarkdown('开头。\n\n1、鸡蛋\n\n2、牛奶', true)).map((b) => b.at)
+    expect(at).toEqual(['0', '1', '2'])
+  })
+
+  it('does not take a number for a mark when it counts on', () => {
+    expect(shape('一、二年级的孩子不留作业。\n\n二、三年级的孩子不超过半小时。')).toEqual(['p:一、二年级的', 'p:二、三年级的'])
+    for (const s of ['1、2号楼停水', '08:30 起床', '2026. 12. 22', '-5℃', '12.22', '1 杯水', '——外婆', '--- ']) expect([s, markOf(s)]).toEqual([s, null])
+  })
+
+  it('knows the marks people use', () => {
+    const kinds = ['第三章 雨夜', 'Day 1 抵达', 'Step 2：注水', '一、甲', '（二）乙', '(3) 丙', '4) 丁', '5.戊', '６'].map((s) => markOf(s)?.n ?? null)
+    expect(kinds).toEqual([3, 1, 2, 1, 2, 3, 4, 5, null])
+    expect(['①甲', '⑵乙', '❸丙', '4️⃣丁', '05 戊', '🔟癸', '十二、己'].map((s) => markOf(s)?.n)).toEqual([1, 2, 3, 4, 5, 10, 12])
+    // 10 goes on after 09, and 2.1 is what 1.1 and 1.2 are
+    const ten = Array.from({ length: 10 }, (_, i) => `${String(i + 1).padStart(2, '0')} 第${'甲乙丙丁戊己庚辛壬癸'[i]}`)
+    expect(shape(ten.join('\n\n')).at(-1)).toBe('10 第癸')
+    expect(shape('1.1 甲\n\n正文\n\n1.2 乙\n\n正文\n\n2.1 丙\n\n正文').filter((x) => x[0] === 'h')).toEqual(['h2:1.1 甲', 'h2:1.2 乙', 'h2:2.1 丙'])
+    expect(['•甲', '· 乙', '- 丙', '-丁', '■ 戊'].map((s) => markOf(s)?.n)).toEqual([0, 0, 0, 0, 0])
+  })
+
+  it('evens out the levels that were typed', () => {
+    expect(shape('开头。\n\n### 一\n\n正文\n\n### 二\n\n正文')).toEqual(['p:开头。', 'h2:一', 'p:正文', 'h2:二', 'p:正文'])
+    // exports use # for everything
+    expect(shape('# 复盘\n\n# 1. 背景\n\n三月。\n\n# 2. 结果\n\n六月。')).toEqual(['h1:复盘', 'h2:1. 背景', 'p:三月。', 'h2:2. 结果', 'p:六月。'])
+    expect(shape('# 一、甲\n\n正文\n\n## 小\n\n正文\n\n# 二、乙\n\n正文')).toEqual(['h2:一、甲', 'p:正文', 'h3:小', 'p:正文', 'h2:二、乙', 'p:正文'])
+    expect(shape('# 题\n\n## 做法\n\n1、磨豆\n\n要细。\n\n2、注水\n\n要慢。')).toEqual(['h1:题', 'h2:做法', 'h3:1、磨豆', 'p:要细。', 'h3:2、注水', 'p:要慢。'])
+  })
+
+  it('leaves single numbers and long sentences alone', () => {
     // only one
     expect(shape('一、只有这一条\n\n正文。')).toEqual(['p:一、只有这一', 'p:正文。'])
     // not counting up
