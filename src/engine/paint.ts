@@ -46,7 +46,8 @@ export function drawOps(ctx: CanvasRenderingContext2D, ops: Op[], y0 = -Infinity
   for (const op of ops) {
     switch (op.k) {
       case 'text': {
-        if (op.y < y0 - 300 || op.y > y1 + 300) break
+        // the letters of a poster reach a thousand units up
+        if (op.y < y0 - 300 || op.y > y1 + 1000) break
         if (op.font !== font) {
           ctx.font = op.font
           font = op.font
@@ -212,7 +213,7 @@ function paintFooter(ctx: CanvasRenderingContext2D, theme: Theme, info: PageInfo
   ctx.restore()
 }
 
-function paintWatermark(ctx: CanvasRenderingContext2D, theme: Theme, info: PageInfo) {
+function paintWatermark(ctx: CanvasRenderingContext2D, theme: Theme, info: PageInfo, y0: number, y1: number) {
   const text = info.watermark.trim()
   if (!text) return
   const { width, height } = info.page
@@ -223,12 +224,17 @@ function paintWatermark(ctx: CanvasRenderingContext2D, theme: Theme, info: PageI
   ctx.textAlign = 'center'
   const tw = ctx.measureText(text).width + 160
   const stepY = 220
+  const lean = Math.PI / 9
   ctx.translate(width / 2, 0)
-  ctx.rotate(-Math.PI / 9)
+  ctx.rotate(-lean)
   const span = width + height
   for (let y = -span * 0.2; y < span; y += stepY) {
     const odd = Math.round(y / stepY) % 2 ? tw / 2 : 0
-    for (let x = -span; x < span; x += tw) ctx.fillText(text, x + odd, y)
+    for (let x = -span; x < span; x += tw) {
+      // most of them are far above or below a strip of a long page
+      const at = y * Math.cos(lean) - (x + odd) * Math.sin(lean)
+      if (at > y0 - tw && at < y1 + tw) ctx.fillText(text, x + odd, y)
+    }
   }
   ctx.restore()
 }
@@ -273,6 +279,6 @@ export function paintPage(ctx: CanvasRenderingContext2D, page: Page, theme: Them
     ctx.restore()
   }
   paintFooter(ctx, theme, info)
-  paintWatermark(ctx, theme, info)
+  paintWatermark(ctx, theme, info, y0, y1)
   ctx.restore()
 }

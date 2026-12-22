@@ -79,8 +79,8 @@ export async function encodePng(
 
   const pack = packer((piece) => parts.push(chunk('IDAT', piece)))
   const rowLen = width * 3 + 1
-  // about 1 MB: packing it takes a few hundredths of a second at most
-  const rows = BLOCK * Math.max(1, Math.floor(1_000_000 / rowLen / BLOCK))
+  // about half a MB: Chrome packs photographs on the page's own time, a hundredth of a second for so much
+  const rows = BLOCK * Math.max(1, Math.floor(500_000 / rowLen / BLOCK))
   const out = new Uint8Array(rowLen * Math.min(rows, height))
   let above: Uint8ClampedArray = new Uint8ClampedArray(width * 4)
   for (let y = 0; y < height; y += rows) {

@@ -149,7 +149,8 @@ export function Save({ comp, shell: Shell, leaving }: { comp: Composition; shell
   const real = out.notes.find((x) => x.kind === 'scale')?.scale ?? scale
   const pixels = { w: Math.round(page.width * real), h: Math.round(page.height * real) }
   const hint = [
-    t(cards ? 'sizeCards' : 'sizeHint', pixels),
+    // the parts of a page that was cut are not all of one height
+    t(out.notes.some((x) => x.kind === 'parts') ? 'widthHint' : cards ? 'sizeCards' : 'sizeHint', pixels),
     ...out.notes.map((x) => (x.kind === 'scale' ? t('noteScale') : x.kind === 'parts' ? t('noteParts', { n: x.n }) : t('fontsMissing'))),
     // only photographs make a PNG larger than a JPEG
     ...(format === 'png' && files?.some((f) => f.size > 8 * 1024 * 1024) && comp.blocks.some((b) => b.type === 'image') ? [t('pngLarge')] : []),
@@ -224,10 +225,10 @@ export function CardTools({ comp, index }: { comp: Composition; index: number })
   const title = useDocs((s) => s.doc!.title)
   const toast = useToast((s) => s.show)
   const make = async () => {
-    const { exportComposition } = await import('../engine/export')
-    const page = comp.pages[index]
-    const scale = Number(local.get('lc.scale')) || 2
-    const { files } = await exportComposition({ ...comp, pages: [page] }, { format: 'png', scale, title: `${title || 'longcard'}-${String(index + 1).padStart(2, '0')}` })
+    const { exportComposition, planExport } = await import('../engine/export')
+    const card = { ...comp, pages: [comp.pages[index]] }
+    const plan = planExport(card, 'png', Number(local.get('lc.scale')) || 2)
+    const { files } = await exportComposition(card, { format: 'png', plan, title: `${title || 'longcard'}-${String(index + 1).padStart(2, '0')}` })
     return files[0]
   }
   const oops = () => toast(t('failed'))

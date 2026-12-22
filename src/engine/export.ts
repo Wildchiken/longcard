@@ -1,14 +1,16 @@
 import { zipSync } from 'fflate'
 import { cutPage } from './cuts'
 import { paintPage } from './paint'
+import type { Order } from './pack.worker'
+import PackWorker from './pack.worker?worker&inline'
 import { makePdf, type PdfPage } from './pdf'
 import { encodePng } from './png'
 import { complete, type Composition } from './render'
 import { MAX_CANVAS_AREA, mustHold, type ExportFormat } from './share'
 import type { Page } from './types'
 
-/** Pixels worked on at a time: the tallest card at 2×. A canvas of this size is
- *  there on any phone, and packing it takes less than a tenth of a second. */
+/** The tallest card at 2×, in pixels. A canvas of this size is there on any phone,
+ *  so up to here a page is painted whole, and the browser packs it, a PNG too. */
 const PIECE = 2160 * 3840
 
 // ── what a canvas can hold ──
@@ -39,6 +41,7 @@ function holds(w: number, h: number) {
 /** What every phone can do. A picture to press and hold stands in the page as text, and has to be smaller still. */
 const SAFE: Room = { side: 16_380, area: mustHold() ? 10e6 : MAX_CANVAS_AREA }
 let known: Room | null = mustHold() ? SAFE : null
+const fits = (room: Room, w: number, h: number) => w * h <= room.area && h <= room.side
 
 /** The largest canvas to be had here. iPhones stop at 16 million pixels, newer
  *  ones at 67; Firefox stops at 32,767 rows. A phone that promises more has no
@@ -70,7 +73,7 @@ export function planPage(page: Page, format: ExportFormat, scale: number, room: 
   if (format === 'pdf') return { scale, cuts: cutPage(page, 19_000) } // a page has at most 200 inches: 19,200
   const { width, height } = page
   const rows = format === 'webp' ? 16_380 : 65_500 // what the format allows
-  if (width * height * scale ** 2 <= SAFE.area && height * scale <= SAFE.side) return { scale, cuts: whole }
+  if (fits(SAFE, width * scale, height * scale)) return { scale, cuts: whole }
   const { side, area } = room()
   const most = Math.min(side, rows)
   /** the largest scale at which one file holds this much of the page. In eighths:
@@ -83,6 +86,8 @@ export function planPage(page: Page, format: ExportFormat, scale: number, room: 
   const cuts = cutPage(page, Math.min(most / least, area / (width * least ** 2)))
   return { scale: fit(Math.max(...cuts.slice(1).map((y, i) => y - cuts[i]))), cuts }
 }
+
+export type ExportPlan = ReturnType<typeof planExport>
 
 /** What the files will be, known before they are made. */
 export function planExport(c: Composition, format: ExportFormat, scale: number) {
@@ -109,39 +114,32 @@ const pause = () =>
     port2.postMessage(0)
   })
 
-function toBlob(canvas: HTMLCanvasElement, format: ExportFormat): Promise<Blob> {
-  return new Promise((resolve, reject) =>
-    canvas.toBlob(
-      (b) => {
-        if (b) return resolve(b)
-        // there was less memory than it seemed: when it is tried again, ask for less
-        known = SAFE
-        reject(new Error('encode failed'))
-      },
-      `image/${format}`,
-      format === 'png' ? undefined : mustHold() ? 0.85 : 0.92,
-    ),
-  )
-}
-
-const newCanvas = () => {
+/** Paints pages and has them packed. Rows are counted in pixels of the picture;
+ *  `step` hears after every strip how far down the page it is. */
+function press(c: Composition, step: (y: number) => Promise<void>, signal?: AbortSignal) {
   const canvas = document.createElement('canvas')
-  return { canvas, ctx: canvas.getContext('2d', { alpha: false, willReadFrequently: true })! }
-}
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true })!
+  let worker: Worker | null = null
+  let stop: (reason: unknown) => void = () => {}
+  signal?.addEventListener('abort', () => stop(signal.reason))
 
-/** Paints pages and packs them. Rows are counted in pixels of the picture; `step`
- *  hears after every strip how far down the page it is. */
-function press(c: Composition, step: (y: number) => Promise<void>) {
-  // a small canvas paints strips, a larger one collects them for the browser to pack
-  const strip = newCanvas()
-  const sheet = newCanvas()
+  /** Wait for each answer: strips sent all at once fill the memory, and the page stands still. */
+  const ask = (order: Order, give: Transferable[] = []) =>
+    new Promise<boolean | Blob>((resolve, reject) => {
+      stop = reject
+      // it comes inside this file: one of its own would be gone after an update,
+      // while an older page is still open
+      worker ??= new PackWorker()
+      worker.onmessage = ({ data }) => (data ? resolve(data) : reject(new Error('not packed')))
+      worker.onerror = () => reject(new Error('no worker'))
+      worker.postMessage(order, give)
+    })
 
   /** Paint some rows of a page; returns where on the strip they begin. A letter
    *  that only just reaches into a canvas can lose its edge, so there is more
    *  around them. It starts at a multiple of 8 units: from a crooked number, Safari
    *  may round the same line up on one strip and down on the next. */
   const paint = (page: Page, scale: number, from: number, rows: number) => {
-    const { canvas, ctx } = strip
     const w = Math.round(page.width * scale)
     const unit = Math.ceil(8 * scale)
     const top = (Math.floor(from / unit) - 1) * unit
@@ -154,22 +152,41 @@ function press(c: Composition, step: (y: number) => Promise<void>) {
 
   const picture = async (page: Page, format: ExportFormat, scale: number, from: number, to: number): Promise<Blob> => {
     const w = Math.round(page.width * scale)
-    if (format === 'png' && w * (to - from) > PIECE)
-      return encodePng(
-        w,
-        to - from,
-        (y, rows) => strip.ctx.getImageData(0, paint(page, scale, from + y, rows), w, rows).data,
-        (done) => step((from + done * (to - from)) / scale),
-      )
-    sheet.canvas.width = w
-    sheet.canvas.height = to - from
-    const share = Math.floor(PIECE / 2 / w)
+    const type = `image/${format}`
+    const quality = mustHold() ? 0.85 : 0.92
+    if (to - from === Math.round(page.height * scale) && w * to <= PIECE) {
+      // a card goes over in one piece
+      canvas.width = w
+      canvas.height = to
+      paintPage(ctx, page, c.theme, { scale, info: c.info })
+      const card = await createImageBitmap(canvas)
+      await step(page.height)
+      return (await ask({ card, type, quality }, [card])) as Blob
+    }
+    // a strip full of photographs takes Safari a tenth of a second
+    const photos = page.ops.some((op) => op.k === 'image')
+    const share = Math.floor(PIECE / (photos ? 8 : 4) / w)
+    if (format === 'png') {
+      // More is painted at once than packed: photographs and the watermark are drawn anew every time.
+      let there = { from, to: from, at: 0 }
+      const pixels = (y: number, rows: number) => {
+        const top = from + y
+        if (top + rows > there.to) {
+          const end = Math.min(to, top + share)
+          there = { from: top, to: end, at: paint(page, scale, top, end - top) }
+        }
+        return ctx.getImageData(0, there.at + top - there.from, w, rows).data
+      }
+      return encodePng(w, to - from, pixels, (done) => step((from + done * (to - from)) / scale))
+    }
+    await ask({ width: w, height: to - from })
     for (let y = from; y < to; y += share) {
       const rows = Math.min(share, to - y)
-      sheet.ctx.drawImage(strip.canvas, 0, paint(page, scale, y, rows), w, rows, 0, y - from, w, rows)
+      const strip = await createImageBitmap(canvas, 0, paint(page, scale, y, rows), w, rows)
+      await ask({ strip, y: y - from }, [strip])
       await step((y + rows) / scale)
     }
-    return toBlob(sheet.canvas, format)
+    return (await ask({ type, quality })) as Blob
   }
 
   return {
@@ -189,9 +206,10 @@ function press(c: Composition, step: (y: number) => Promise<void>) {
       return { w: page.width, h: (to - from) / scale, images }
     },
 
-    /** Safari keeps the memory of a canvas until it is made small. */
     clear() {
-      for (const { canvas } of [strip, sheet]) canvas.width = canvas.height = 0
+      worker?.terminate()
+      // Safari keeps the memory of a canvas until it is made small
+      canvas.width = canvas.height = 0
     },
   }
 }
@@ -211,12 +229,11 @@ export interface ExportResult {
 /** Turn a composition into files. Throws as soon as `signal` calls it off. */
 export async function exportComposition(
   c: Composition,
-  opts: { format: ExportFormat; scale: number; title: string; signal?: AbortSignal },
+  opts: { format: ExportFormat; plan: ExportPlan; title: string; signal?: AbortSignal },
   onProgress: (p: number) => void = () => {},
 ): Promise<ExportResult> {
-  const { format, signal } = opts
+  const { format, plan, signal } = opts
   const base = safeName(opts.title)
-  const plan = planExport(c, format, opts.scale)
   const fallback = !(await complete(c, 0, 15000))
   signal?.throwIfAborted()
 
@@ -227,20 +244,27 @@ export async function exportComposition(
     await pause()
     signal?.throwIfAborted()
   }
-  const { picture, pdfPage, clear } = press(c, step)
+  const { picture, pdfPage, clear } = press(c, step, signal)
   const blobs: Blob[] = []
   const sheets: PdfPage[] = []
+  let large = false
   try {
     for (const [i, page] of c.pages.entries()) {
       const { scale, cuts } = plan.pages[i]
       for (let k = 1; k < cuts.length; k++) {
         const from = Math.round(cuts[k - 1] * scale)
         const to = Math.round(cuts[k] * scale)
+        // these two need one canvas for all of it
+        large = (format === 'jpeg' || format === 'webp') && !fits(SAFE, page.width * scale, to - from)
         if (format === 'pdf') sheets.push(await pdfPage(page, scale, from, to))
         else blobs.push(await picture(page, format, scale, from, to))
       }
       above += page.height
     }
+  } catch (e) {
+    // perhaps there is less memory than it seemed: when it is tried again, ask for less
+    if (large && !signal?.aborted) known = SAFE
+    throw e
   } finally {
     clear()
   }

@@ -79,6 +79,19 @@ describe('cutting a long page', () => {
     for (const y of cuts) expect(edges).toContain(y)
   })
 
+  it('does not leave a heading behind without its text', () => {
+    const md = '# 目录\n\n' + Array.from({ length: 40 }, (_, i) => `## 第${i}节\n\n${say.repeat(3).slice(0, 20 + i)}`).join('\n\n')
+    for (const id of ['book', 'cover', 'quote', 'talk', 'list']) {
+      const page = pageOf(id, md)
+      const lines = page.ops.flatMap((o) => (o.k === 'text' && o.text.trim() ? [o] : [])).sort((a, b) => a.y - b.y)
+      expect(lines.filter((l) => l.text.includes('节')), id).toHaveLength(40)
+      const ends: string[] = []
+      for (let most = 4_000; most < 12_000; most += 100) for (const y of cutPage(page, most).slice(1, -1)) ends.push(lines.filter((l) => l.y < y).pop()!.text)
+      // where the parts only just hold the page, there is no other place
+      expect(ends.filter((x) => x.includes('节')).length / ends.length, id).toBeLessThan(0.02)
+    }
+  })
+
   it('cuts a picture only when it is taller than a whole part', () => {
     const { pages } = written(`${say}\n\n![](lc:a)\n\n${say}`, 'book', { mode: 'long' }, () => ({ width: 100, height: 2000 }))
     const [page] = pages

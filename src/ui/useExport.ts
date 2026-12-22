@@ -66,7 +66,7 @@ export function useExport(comp: Composition, title: string, format: ExportFormat
       // let the sheet open, and whoever is typing go on
       await new Promise((r) => setTimeout(r, 350))
       signal.throwIfAborted()
-      const r = await exportComposition(comp, { format, scale, title, signal }, (p) => signal.aborted || setProgress(Math.floor(p * 100) / 100))
+      const r = await exportComposition(comp, { format, plan, title, signal }, (p) => signal.aborted || setProgress(Math.floor(p * 100) / 100))
       const hold = held ? await Promise.all(r.files.map(dataUrl)) : null
       if (!signal.aborted) setMade({ ...soon, files: r.files, hold, notes: r.fallback ? [...notes, { kind: 'fonts' }] : notes })
     }

@@ -7,13 +7,15 @@ import type { Op, Page } from './types'
 interface Span {
   from: number
   to: number
+  /** words, and all of them bold: a heading */
+  bold?: boolean
 }
 
 /** The room that words take, with accents above and tails below. */
 function inkOf(op: Op): Span | null {
   if (op.k === 'text') {
     const size = Number(/([\d.]+)px/.exec(op.font)![1])
-    return { from: op.y - size, to: op.y + size * 0.3 }
+    return { from: op.y - size, to: op.y + size * 0.3, bold: /\b[6-9]00 /.test(op.font) }
   }
   if (op.k === 'glyph') {
     // a word lying on its side runs down the column
@@ -28,8 +30,10 @@ function joined(spans: Span[]): Span[] {
   const out: Span[] = []
   for (const s of [...spans].sort((a, b) => a.from - b.from)) {
     const last = out[out.length - 1]
-    if (last && s.from <= last.to) last.to = Math.max(last.to, s.to)
-    else out.push({ ...s })
+    if (last && s.from <= last.to) {
+      last.to = Math.max(last.to, s.to)
+      if (s.bold !== undefined) last.bold = s.bold && last.bold !== false
+    } else out.push({ ...s })
   }
   return out
 }
@@ -39,7 +43,7 @@ interface Place {
   cost: number
 }
 
-/** All the places for a cut, and how bad each of them is. */
+/** The places for a cut, and how bad each of them is. */
 function placesIn(page: Page, most: number): Place[] {
   const lines = joined(page.ops.flatMap((op) => inkOf(op) ?? []))
   const solid = [...lines]
@@ -56,25 +60,38 @@ function placesIn(page: Page, most: number): Place[] {
     else solid.push(op.k === 'fn' && op.h < 100 ? { ...at, from: at.from - op.h / 2 } : at)
   }
   const through = (y: number) => sheets.filter((s) => s.from < y && y < s.to).length
+  const sides = sheets.flatMap((s) => [s.from, s.to])
   const places: Place[] = []
+  let heading = false
   joined(solid).forEach((below, i, all) => {
     if (!i) return
-    const a = all[i - 1].to
+    const above = all[i - 1]
+    const a = above.to
     const b = below.from
     const inside = (y: number) => y > a && y < b
+    // a heading does not stay behind without its text, even with a line drawn under it
+    if (above.bold !== undefined || above.to - above.from > 60) heading = !!above.bold
     // wide gaps are the ones between paragraphs, and above a heading
-    const add = (y: number, gap: number) => places.push({ y, cost: through(y) + 0.15 * Math.max(0, 1 - gap / 90) ** 2 })
+    const add = (y: number, gap: number) => places.push({ y, cost: through(y) + (heading ? 0.5 : 0) + 0.15 * Math.max(0, 1 - gap / 90) ** 2 })
     const bands = edges.filter(inside)
     for (const y of bands) add(y, b - a)
     if (bands.length) return
     // Beside the paper, not on it. Nearer to what is above: tape and labels
     // stick out at the top of their sheets.
-    const steps = [a, ...sheets.flatMap((s) => [s.from, s.to]).filter(inside), b].sort((x, y) => x - y)
+    const steps = [a, ...sides.filter(inside), b].sort((x, y) => x - y)
     for (let k = 1; k < steps.length; k++) if (steps[k] > steps[k - 1]) add(steps[k - 1] + (steps[k] - steps[k - 1]) / 3, steps[k] - steps[k - 1])
   })
   // a picture can be taller than a whole part: then it is cut after all
   for (let y = most / 8; y < page.height; y += most / 8) places.push({ y, cost: 10 })
-  return places.sort((a, b) => a.y - b.y)
+  // The best one of every few lines will do: to weigh all the lines of a very
+  // long text against each other would take a second.
+  const best = new Map<number, Place>()
+  for (const p of places) {
+    const near = Math.floor((p.y / most) * 60)
+    const there = best.get(near)
+    if (!there || p.cost < there.cost) best.set(near, p)
+  }
+  return [...best.values()].sort((a, b) => a.y - b.y)
 }
 
 /** The cheapest way to make `n` parts, about equally long, out of a page. */

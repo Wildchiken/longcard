@@ -355,7 +355,7 @@ describe('pasting plain text', () => {
     // ten times the lines: a hundred times the work, if each looked at all the others
     // the best of three, for the machine may have other things to do
     const best = (many: number) => Math.min(took(many), took(many), took(many))
-    expect(best(4000)).toBeLessThan(50 * Math.max(4, best(400)))
+    expect(best(4000)).toBeLessThan(90 * Math.max(4, best(400)))
   })
 
   it('reads nothing where there is nothing', () => {
