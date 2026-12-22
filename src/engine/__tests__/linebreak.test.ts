@@ -141,7 +141,12 @@ describe('long words', () => {
     for (const l of lines.slice(0, -1)) expect(l).toMatch(/[/?&=_.@-]$/)
   })
 
-  it('leaves the words of code whole', () => {
+  it('keeps a slash with the word before it', () => {
+    for (let em = 3; em < 9; em++) for (const l of text([{ text: '每天奶茶/咖啡/果茶选一个' }], em * 10)) expect(l).not.toMatch(/^\//)
+  })
+
+  it('leaves the words of code whole, also in the middle of a text', () => {
+    expect(text([{ text: '用 ' }, { text: 'docker build -t my-app .', code: true }], 118)).toEqual(['用 docker build -t', 'my-app .'])
     const rows = codeLines('brew install --cask visual-studio-code', opt(150))
     expect(said(rows.map((r) => r.line))).toEqual(['brew install --cask', 'visual-studio-code'])
   })
@@ -173,6 +178,18 @@ describe('paragraphs', () => {
   it('looks ahead: a character more on the second line leaves no hole in it', () => {
     const t = 'D1 成都—康定，全程约 280km，走雅康高速 G4218，大约 4 小时。'
     expect(text([{ text: t }], 100, { justify: true })).toEqual(['D1 成都—康定，全程', '约 280km，走雅康高速', 'G4218，大约 4 小时。'])
+  })
+
+  it('takes no more than its share of time for a long text', () => {
+    // the time grows with the text, not with its square: ten times the text, well under fifty times the time
+    const time = (t: string) => {
+      const from = performance.now()
+      breakLines([{ text: t }], opt(180, { justify: true }))
+      return performance.now() - from
+    }
+    const best = (t: string) => Math.min(...[1, 2, 3, 4, 5].map(() => time(t)))
+    const [few, many] = [2000, 20000].map((n) => best('后来雨停了\n'.repeat(n / 6)))
+    expect(many / few).toBeLessThan(40)
   })
 
   it('loses nothing and stays inside, whatever the text and the measure', () => {
@@ -259,7 +276,7 @@ describe('titles', () => {
   })
 
   it('does not go on for a word after a pause', () => {
-    expect(title('那年夏天，我们都以为来日方长', 7)).toEqual(['那年夏天，', '我们都以为', '来日方长'])
+    expect(title('那年夏天，我们都以为来日方长', 6)).toEqual(['那年夏天，', '我们都以为', '来日方长'])
   })
 
   it('ends its lines between phrases', () => {
@@ -274,10 +291,49 @@ describe('titles', () => {
     expect(wrong.length / many, wrong.join('\n')).toBeLessThan(0.06)
   })
 
-  const sayNo = [...TITLES.map(plain), '年轻人开始不愿意结婚', '我从不后悔', '他还没到家', '千万别说这三句话', '从来没有人告诉我', '有些事未必要懂', '请勿打扰']
+  const sayNo = [...TITLES.map(plain), '年轻人开始不愿意结婚', '我从不后悔', '他还没到家', '千万别说这三句话', '从来没有人告诉我', '有些事未必要懂', '请勿打扰', '我再也不想上班了', '我从来没后悔过', '学会这招，再也不怕内存不够']
   const neverOpposite = (set: typeof breakBalanced) => {
     for (const t of sayNo) for (let em = 4; em <= 14; em++) for (const l of said(set([{ text: t }], opt(em * 10))).slice(0, -1)) expect(l).not.toMatch(/[不没别未勿莫沒別]$/)
   }
+
+  it.each([
+    ['时间：周六上午九点；地点：图书馆三楼', 12, 2],
+    ['写在最后：慢慢来，一切都会好的！', 12, 2],
+    ['番茄炒蛋：先炒蛋，还是先炒番茄？', 12, 2],
+    ['好呀！几点？在哪里见？要不要先吃饭？', 14, 2],
+    ['没问题！我两点前到。你别迟到哦，上次等了你四十分钟。', 17, 2],
+    ['先查好从机场到酒店怎么走，地铁几点停？打车大概多少钱？', 18, 2],
+  ])('does not take a new line for every pause: %s', (t, em, lines) => {
+    expect(title(t, em).length, title(t, em).join(' / ')).toBe(lines)
+  })
+
+  it('but one more rather than a line with the end of one phrase and the beginning of another', () => {
+    expect(title('孩子不爱吃饭怎么办？儿科医生给出 5 条建议', 8)).toEqual(['孩子不爱吃饭', '怎么办？', '儿科医生给出', '5 条建议'])
+  })
+
+  it.each(['成都-重庆三日游', '成都 - 重庆三日游', '上海—杭州骑行日记', '初一~初七去哪儿玩', '初一 - 初七去哪儿玩', '周一～周五带饭食谱', '3 月 - 5 月去哪里看花', '9:00 - 18:00 我的一天'])(
+    'keeps from one to another on one line: %s',
+    (t) => {
+      const range = /^.*?[-—~～] ?(?:\d+ 月|[\d:]+|..)/.exec(t)![0]
+      for (let em = 7; em < 11; em++) expect(title(t, em)[0], `${em}`).toContain(range)
+      // and never says "初一 / 初七", however short the line
+      for (let em = 3; em < 7; em++) expect(title(t, em).join('')).toMatch(/[-—~～]/)
+    },
+  )
+
+  it('lets a dash after more than a word be a pause', () => {
+    expect(title('年终总结 - 我的 2026', 8)).toEqual(['年终总结', '我的 2026'])
+    expect(title('年终总结 — 杭州两日游', 8)).toEqual(['年终总结', '杭州两日游'])
+  })
+
+  it('breaks after a slash between two words, but rather between phrases', () => {
+    expect(title('奶茶/咖啡/果茶哪个更胖？', 9)).toEqual(['奶茶/咖啡/果茶', '哪个更胖？'])
+    expect(title('小米×徕卡联名手机评测', 8)).toEqual(['小米×徕卡', '联名手机评测'])
+  })
+
+  it('says where a title pauses, though the mark is left out', () => {
+    expect(breakBalanced([{ text: '年终总结｜这一年我学会了告别' }], opt(100)).map((l) => !!l.paused)).toEqual([true, false])
+  })
 
   it('never says the opposite', () => {
     neverOpposite(breakBalanced)
@@ -300,6 +356,14 @@ describe('titles', () => {
     expect(title('Field notes from a small-town bakery', 10)).toEqual(['Field notes from', 'a small-town bakery'])
     expect(title('A letter to my younger self', 9)).toEqual(['A letter to', 'my younger self'])
     expect(title('How to write a great README in 10 minutes', 6)).toEqual(['How to write', 'a great', 'README in', '10 minutes'])
+  })
+
+  it('keeps a number with the name it is part of, or with what it counts', () => {
+    expect(title('What Python 3 taught me', 6)).toEqual(['What', 'Python 3', 'taught me'])
+    expect(title('Lessons from week 12 of training', 7)).toEqual(['Lessons', 'from week 12', 'of training'])
+    expect(title('iPhone 17 Pro Max review', 5)).toEqual(['iPhone 17', 'Pro Max', 'review'])
+    expect(title('iPhone 17 Pro Max 使用一个月', 6)).toEqual(['iPhone 17', 'Pro Max', '使用一个月'])
+    expect(title('How I read 30 books in one year', 7)).toEqual(['How I read', '30 books', 'in one year'])
   })
 
   it('leaves out a mark at a line end only if nothing else is lost', () => {

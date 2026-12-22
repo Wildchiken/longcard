@@ -58,4 +58,9 @@ describe('posterTitle', () => {
     expect(texts('秋日短章', TALL)).toEqual(['秋日', '短章'])
     expect(set('停电', TALL).lines[0].size).toBe(TALL.max)
   })
+
+  it('neither parts from one to another nor drops the dash between them', () => {
+    for (const box of BOXES)
+      for (const [t, range] of [['成都-重庆三日游', '成都-重庆'], ['初一 - 初七去哪儿玩', '初一 - 初七'], ['周一～周五带饭食谱', '周一～周五']]) expect(texts(t, box)[0]).toBe(range)
+  })
 })

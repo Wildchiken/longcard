@@ -97,4 +97,9 @@ describe('vertical layout', () => {
       expect(read(pages)).toContain('结尾。')
     }
   })
+
+  it.each(['年终总结｜这一年我学会了告别', '写在最后：慢慢来，一切都会好的！'])('does not set a cover smaller for its pauses: %s', (t) => {
+    const [first] = glyphs(run('# ' + t + '\n\n正文。', { mode: 'cards', ratio: '9:16', showDate: false })[0])
+    expect(Number(/([\d.]+)px/.exec(first.font)![1])).toBeGreaterThan(theme.cover.title.size * 0.9)
+  })
 })
