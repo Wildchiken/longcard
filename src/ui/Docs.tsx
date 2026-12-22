@@ -10,6 +10,7 @@ import { useScheme, useToast, type Scheme } from './hooks'
 import { Icon } from './icons'
 import { relTime } from './labels'
 import { Choices, Row } from './parts'
+import { blame } from './SaveNotice'
 import { hasMouse } from './screen'
 import { openingFor, Thumb } from './Styles'
 
@@ -197,8 +198,8 @@ function Backup() {
     try {
       await flush()
       await f()
-    } catch {
-      toast(t(bad))
+    } catch (e) {
+      toast(t(blame(e, bad)))
     } finally {
       setWorking(false)
     }
@@ -221,9 +222,9 @@ function Backup() {
   const read = (f?: File) =>
     f &&
     during(async () => {
-      const r = await (await import('../store/backup')).restoreBackup(f)
+      // some of it may have come in before it broke off
+      const r = await (await import('../store/backup')).restoreBackup(f).finally(reload)
       if (r.fonts) await useStyles.getState().loadFonts()
-      await reload()
       toast(r.added ? t('restoreDone', { n: r.added }) : t('restoreSame'))
     }, 'restoreBad')
 

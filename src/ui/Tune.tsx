@@ -4,7 +4,6 @@ import { downloadFile } from '../engine/share'
 import type { Block } from '../engine/types'
 import { useLang, useT, type Key } from '../i18n'
 import { baseOf, presetOf, resetStyle } from '../store/choose'
-import { StoreError } from '../store/db'
 import { fontUsers, useDocs } from '../store/docs'
 import { useStyles, writeTemplates } from '../store/styles'
 import { chosenOf, isLive, optionsOf, type Setting } from '../style/live'
@@ -16,6 +15,7 @@ import { Icon } from './icons'
 import { OPTION_LABELS } from './labels'
 import { Choices, Toggle } from './parts'
 import { Peek, wordsOf, type Words } from './Peek'
+import { blame } from './SaveNotice'
 import { showBlock } from './sight'
 import { closeSheet } from './steps'
 import type { ShellProps } from './Tools'
@@ -282,9 +282,10 @@ function Fonts({ c }: { c: Ctx }) {
       c.set({ fonts: { body: `custom:${f.id}` } })
       toast(t('fUploaded', { name: f.name }))
     } catch (e) {
-      toast(t(!(e instanceof StoreError) ? 'fBad' : e.why === 'full' ? 'noRoomFile' : 'notStored'))
+      toast(t(blame(e, 'fBad')))
     }
   }
+  const drop = (id: string) => void removeFont(id).catch((e) => toast(t(blame(e, 'notStored'))))
   return (
     <>
       {(['heading', 'body'] as const).map((k) => (
@@ -312,13 +313,13 @@ function Fonts({ c }: { c: Ctx }) {
           {fonts.map((f) => (
             <li key={f.id}>
               <span>{f.name}</span>
-              <button className="btn ghost icon sm" aria-label={`${t('delete')} ${f.name}`} onClick={() => (fontUsers(f.id) ? setSure(sure === f.id ? '' : f.id) : void removeFont(f.id))}>
+              <button className="btn ghost icon sm" aria-label={`${t('delete')} ${f.name}`} onClick={() => (fontUsers(f.id) ? setSure(sure === f.id ? '' : f.id) : drop(f.id))}>
                 <Icon.trash />
               </button>
               {sure === f.id && (
                 <div className="sure" role="alert">
                   <p className="hint">{t('fontUsed', { n: fontUsers(f.id) })}</p>
-                  <button className="btn sm" onClick={() => (setSure(''), void removeFont(f.id))}>
+                  <button className="btn sm" onClick={() => (setSure(''), drop(f.id))}>
                     {t('delete')}
                   </button>
                 </div>

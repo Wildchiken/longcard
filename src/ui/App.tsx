@@ -236,6 +236,7 @@ const inField = (el: EventTarget | null) => el instanceof HTMLInputElement || el
 function Workspace() {
   const t = useT()
   const doc = useDocs((s) => s.doc)!
+  const opened = useDocs((s) => s.opened)
   const screen = useScreen()
   const looking = useStep((s) => s.look)
   const breaking = useView((s) => s.breaking)
@@ -303,7 +304,7 @@ function Workspace() {
       <main className="work">
         <section className="write" aria-label={t('write')} inert={!beside && looking}>
           <Editor
-            key={doc.id}
+            key={opened}
             before={
               screen === 'flat' && (
                 <>

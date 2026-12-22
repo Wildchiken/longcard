@@ -9,7 +9,7 @@ import { cellOf, deleteNear, tabFrom } from '../editor/table'
 import { autoTitle } from '../engine/render'
 import { useLang, useT } from '../i18n'
 import { pickStyle, styleFor } from '../store/choose'
-import { useDocs } from '../store/docs'
+import { onHandOver, useDocs } from '../store/docs'
 import { endOfChange, newStep, step } from '../store/history'
 import { sampleFor } from '../store/sample'
 import { presetById } from '../style/presets'
@@ -114,7 +114,8 @@ export function Editor({ before, after }: { before?: ReactNode; after?: ReactNod
     setPic((p) => (p && !el.contains(p) ? null : p))
     const md = domToMd(el)
     shown.current = md
-    useDocs.getState().setContent(md, id)
+    // by now it may have another id: see `opened` in the store
+    useDocs.getState().setContent(md, now.current.id)
     lookAround()
   }
   const soon = () => {
@@ -232,7 +233,7 @@ export function Editor({ before, after }: { before?: ReactNode; after?: ReactNod
     if (why) toast(t(why))
     if (!ids.length) return
     // the text may have been left meanwhile
-    if (!ref.current) return useDocs.getState().append(id, ids)
+    if (!ref.current) return useDocs.getState().append(now.current.id, ids)
     const photos = ids.map((x) => {
       const p = document.createElement('p')
       p.append(Object.assign(document.createElement('img'), { alt: '' }))
@@ -506,10 +507,12 @@ export function Editor({ before, after }: { before?: ReactNode; after?: ReactNod
   }
 
   // the listeners stay, what they do is of the last render
-  const now = useRef({ intent, onKeyDown, lookAround, paste, soon, instead, sample })
-  now.current = { intent, onKeyDown, lookAround, paste, soon, instead, sample }
+  const now = useRef({ id, intent, onKeyDown, lookAround, paste, soon, commit, instead, sample })
+  now.current = { id, intent, onKeyDown, lookAround, paste, soon, commit, instead, sample }
   useEffect(() => {
     const el = ref.current!
+    // closing the page or opening another text does not wait until the words have been read
+    onHandOver(() => timer.current && now.current.commit())
     const off = new AbortController()
     const { signal } = off
     const on = <K extends keyof HTMLElementEventMap>(name: K, f: (e: HTMLElementEventMap[K]) => void) => el.addEventListener(name, f, { signal })

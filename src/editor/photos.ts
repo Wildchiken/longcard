@@ -79,15 +79,18 @@ const urls = new Map<string, string>()
 
 /** Give the pictures of a page their faces. */
 export async function hydrate(root: HTMLElement) {
+  let unread = false
   for (const img of Array.from(root.querySelectorAll<HTMLImageElement>('img[data-lc]'))) {
     const id = img.dataset.lc!
     if (!urls.has(id)) {
-      const blob = await getImageBlob(id).catch(() => undefined)
+      const blob = await getImageBlob(id).catch(() => void (unread = true))
       if (!blob) continue
       urls.set(id, URL.createObjectURL(blob))
     }
     if (img.getAttribute('src') !== urls.get(id)) img.src = urls.get(id)!
   }
+  // the store may be back in a moment
+  if (unread) setTimeout(() => root.isConnected && void hydrate(root), 5000)
 }
 
 /** Once a picture knows its size. */
