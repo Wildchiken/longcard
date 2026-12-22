@@ -293,6 +293,9 @@ export function isTitle(line: string, rest: string): boolean {
   if (asks) return false
   // verse: short lines, broken by hand
   if (lines.length > 2 && lines.every((l) => ems(l) <= 20) && /\S\n *\S/.test(rest)) return true
+  // or one to a paragraph, under the name of the poet
+  const verses = lines.slice(ems(lines[0]) <= 5 && !/\p{P}$/u.test(lines[0]) ? 1 : 0)
+  if (lines.length > verses.length && verses.length > 1 && verses.every((l) => ems(l) <= 20 && /[，。！？；,.!?;][”"’」』）)]*$/.test(l))) return true
   // "外婆的坛子 / 开一次，酸一次，急什么。": only the rest is written as a sentence
   const said = lines.filter((l) => !/^[—–]/.test(l))
   return ems(line) >= 4 && said.length > 0 && said.every((l) => /[。！？.!?][”"’」』）)]*$/.test(l)) && !/^(?:[而但却也就才又再还]|所以|因为|不过|可是|然后|只是|直到)/.test(said[0])
