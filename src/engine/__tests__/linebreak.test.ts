@@ -277,6 +277,9 @@ describe('titles', () => {
   it('never says the opposite', () => {
     const all = [...TITLES.map(plain), '年轻人开始不愿意结婚', '我从不后悔', '他还没到家', '千万别说这三句话', '从来没有人告诉我', '有些事未必要懂', '请勿打扰']
     for (const t of all) for (let em = 4; em <= 14; em++) for (const l of title(t, em).slice(0, -1)) expect(l).not.toMatch(/[不没别未勿莫沒別]$/)
+    // nor with 不要 or 没有, where the line has room for more
+    expect(title('在日本坐电车，千万不要大声打电话', 8)).toEqual(['在日本坐电车，', '千万不要大声', '打电话'])
+    expect(title('写作没有灵感怎么办', 5)).toEqual(['写作', '没有灵感', '怎么办'])
   })
 
   it('keeps the small words of an English title with what they belong to', () => {
