@@ -1,9 +1,11 @@
 import { create } from 'zustand'
+import { newWidths } from '../engine/fonts'
 import { customFamily } from '../style/compile'
 import { moveOn } from '../style/legacy'
 import { PRESETS, presetById } from '../style/presets'
 import { sanitizeSpec, type StyleSpec } from '../style/spec'
 import { deleteFont, listFontBlobs, putFont, uid } from './db'
+import { local } from './local'
 
 // Saved templates, the default style for new documents, and uploaded fonts.
 // Templates are small, so they live in localStorage; font files go to IndexedDB.
@@ -24,7 +26,7 @@ const DEFAULT_KEY = 'lc.defaultStyle'
 
 export function readTemplates(): Template[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(TPL_KEY) || '[]')
+    const raw = JSON.parse(local.get(TPL_KEY) || '[]')
     if (!Array.isArray(raw)) return []
     return raw.flatMap((t) => {
       const spec = sanitizeSpec(t?.spec)
@@ -38,7 +40,7 @@ export function readTemplates(): Template[] {
 /** The style a new document starts with: what the user set as default, else the first preset. */
 export function defaultStyle(): { styleId: string; style: StyleSpec } {
   try {
-    const raw = JSON.parse(localStorage.getItem(DEFAULT_KEY) || 'null')
+    const raw = JSON.parse(local.get(DEFAULT_KEY) || 'null')
     const spec = raw && sanitizeSpec(raw.style)
     if (spec) return { styleId: String(raw.styleId ?? ''), style: moveOn(String(raw.styleId ?? ''), spec) }
   } catch {
@@ -66,17 +68,27 @@ interface State {
   removeFont: (id: string) => Promise<void>
 }
 
-const persist = (templates: Template[]) => localStorage.setItem(TPL_KEY, JSON.stringify(templates))
-
 export function writeTemplates(templates: Template[]) {
-  persist(templates)
+  local.set(TPL_KEY, JSON.stringify(templates))
   useStyles.setState({ templates })
 }
 
+const faces = new Map<string, FontFace>()
+
 async function register(id: string, blob: Blob) {
+  if (faces.has(id)) return
   const face = new FontFace(customFamily(id), await blob.arrayBuffer())
   await face.load()
   document.fonts.add(face)
+  faces.set(id, face)
+  newWidths()
+}
+
+function unregister(id: string) {
+  const face = faces.get(id)
+  if (face) document.fonts.delete(face)
+  faces.delete(id)
+  newWidths()
 }
 
 export const useStyles = create<State>((set, get) => ({
@@ -84,25 +96,20 @@ export const useStyles = create<State>((set, get) => ({
   fonts: [],
   fontsReady: false,
 
+  // another tab may have changed the templates: go by what is stored
   saveTemplate(spec) {
     const t: Template = { id: uid().slice(0, 8), spec, createdAt: Date.now() }
-    const templates = [...get().templates, t]
-    persist(templates)
-    set({ templates })
+    writeTemplates([...readTemplates(), t])
     return t
   },
   updateTemplate(id, spec) {
-    const templates = get().templates.map((t) => (t.id === id ? { ...t, spec } : t))
-    persist(templates)
-    set({ templates })
+    writeTemplates(readTemplates().map((t) => (t.id === id ? { ...t, spec } : t)))
   },
   removeTemplate(id) {
-    const templates = get().templates.filter((t) => t.id !== id)
-    persist(templates)
-    set({ templates })
+    writeTemplates(readTemplates().filter((t) => t.id !== id))
   },
   setDefault(styleId, style) {
-    localStorage.setItem(DEFAULT_KEY, JSON.stringify({ styleId, style }))
+    local.set(DEFAULT_KEY, JSON.stringify({ styleId, style }))
   },
 
   async loadFonts() {
@@ -114,13 +121,19 @@ export const useStyles = create<State>((set, get) => ({
     const id = uid().replace(/-/g, '').slice(0, 10)
     await register(id, file) // throws on a file that is not a font
     const name = file.name.replace(/\.(ttf|otf|woff2?|ttc)$/i, '').slice(0, 30)
-    await putFont({ id, name, blob: file, createdAt: Date.now() })
+    try {
+      await putFont({ id, name, blob: file })
+    } catch (e) {
+      unregister(id)
+      throw e
+    }
     const f = { id, name }
     set({ fonts: [...get().fonts, f] })
     return f
   },
   async removeFont(id) {
     await deleteFont(id)
+    unregister(id)
     set({ fonts: get().fonts.filter((f) => f.id !== id) })
   },
 }))

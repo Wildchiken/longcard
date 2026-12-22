@@ -1,9 +1,9 @@
 import { strFromU8, strToU8, unzip, zip, type AsyncZippable } from 'fflate'
-import { retryFailedImages } from '../engine/images'
-import { DEFAULT_SETTINGS } from '../engine/types'
 import { sanitizeSpec } from '../style/spec'
 import { getImageBlob, listDocs, listFontBlobs, putDoc, putFont, putImageAs, type Doc } from './db'
+import { useDocs } from './docs'
 import { imageIds } from './imageids'
+import { readDoc } from './read'
 import { readTemplates, writeTemplates, type Template } from './styles'
 
 // A backup is one zip: every text, its pictures, saved templates and uploaded
@@ -30,43 +30,39 @@ interface Manifest {
 
 const bytes = async (b: Blob) => new Uint8Array(await b.arrayBuffer())
 
-export async function makeBackup(now = Date.now()): Promise<{ file: File; docs: number }> {
-  const docs = (await listDocs()).filter((d) => !d.deletedAt && d.content.trim())
+/**
+ * What is in memory, so that it can be taken along when nothing can be saved.
+ * `lost`: how many pictures and fonts are not in it because they could not be read.
+ */
+export async function makeBackup(now = Date.now()): Promise<{ file: File; docs: number; lost: number }> {
+  const docs = useDocs.getState().docs.filter((d) => d.content.trim())
   const files: AsyncZippable = {}
   const images: FileEntry[] = []
-  for (const id of new Set(docs.flatMap((d) => imageIds(d.content)))) {
-    const blob = await getImageBlob(id)
-    if (!blob) continue
-    images.push({ id, type: blob.type })
-    files['images/' + id] = [await bytes(blob), { level: 0 }] // pictures are compressed already
+  let lost = 0
+  const ids = [...new Set(docs.flatMap((d) => imageIds(d.content)))]
+  // all at once: a database that does not answer is waited for only once
+  const blobs = await Promise.all(ids.map((id) => getImageBlob(id).catch(() => null)))
+  for (const [i, blob] of blobs.entries()) {
+    const data = blob && (await bytes(blob).catch(() => null))
+    if (data) {
+      images.push({ id: ids[i], type: blob.type })
+      files['images/' + ids[i]] = [data, { level: 0 }] // pictures are compressed already
+    } else if (data === null) lost++
   }
   const fonts: FileEntry[] = []
-  for (const f of await listFontBlobs()) {
-    fonts.push({ id: f.id, type: f.blob.type, name: f.name })
-    files['fonts/' + f.id] = await bytes(f.blob)
+  for (const f of await listFontBlobs().catch(() => [])) {
+    const data = await bytes(f.blob).catch(() => null)
+    if (data) {
+      fonts.push({ id: f.id, type: f.blob.type, name: f.name })
+      files['fonts/' + f.id] = data
+    } else lost++
   }
   const manifest: Manifest = { kind: KIND, version: 1, savedAt: now, docs, images, templates: readTemplates(), fonts }
   files['longcard.json'] = strToU8(JSON.stringify(manifest))
   const data = await new Promise<Uint8Array>((res, rej) => zip(files, (e, d) => (e ? rej(e) : res(d))))
   const d = new Date(now)
   const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
-  return { file: new File([data as BlobPart], `longcard-${day}.zip`, { type: 'application/zip' }), docs: docs.length }
-}
-
-function readDoc(x: unknown): Doc | null {
-  const d = x as Partial<Doc> | null
-  if (!d || typeof d.id !== 'string' || !ID.test(d.id) || typeof d.content !== 'string') return null
-  const s = (d.settings ?? {}) as Doc['settings']
-  const style = sanitizeSpec(s.style)
-  const at = Number(d.updatedAt) || Date.now()
-  return {
-    id: d.id,
-    title: String(d.title ?? '').slice(0, 80),
-    content: d.content,
-    settings: { ...DEFAULT_SETTINGS, ...s, ...(style ? { style } : { style: DEFAULT_SETTINGS.style, styleId: DEFAULT_SETTINGS.styleId }) },
-    createdAt: Number(d.createdAt) || at,
-    updatedAt: at,
-  }
+  return { file: new File([data as BlobPart], `longcard-${day}.zip`, { type: 'application/zip' }), docs: docs.length, lost }
 }
 
 /** Read a backup in. Returns how many texts were added; throws when the file is not a backup. */
@@ -82,14 +78,13 @@ export async function restoreBackup(file: Blob): Promise<{ added: number; same: 
     if (!raw || !ID.test(im.id) || !/^image\//.test(im.type) || (await getImageBlob(im.id))) continue
     await putImageAs(im.id, new Blob([raw as BlobPart], { type: im.type }))
   }
-  retryFailedImages()
 
   const here = new Map((await listDocs()).map((d) => [d.id, d]))
   let added = 0
   let same = 0
   for (const x of m.docs) {
     const d = readDoc(x)
-    if (!d) continue
+    if (!d || !ID.test(d.id)) continue
     const cur = here.get(d.id)
     if (cur && cur.content === d.content) {
       if (cur.deletedAt) {
@@ -106,7 +101,7 @@ export async function restoreBackup(file: Blob): Promise<{ added: number; same: 
       same++
       continue
     }
-    await putDoc({ ...d, id })
+    await putDoc({ ...d, id, deletedAt: undefined })
     added++
   }
 
@@ -123,7 +118,7 @@ export async function restoreBackup(file: Blob): Promise<{ added: number; same: 
   for (const f of m.fonts ?? []) {
     const raw = entries['fonts/' + f.id]
     if (!raw || !ID.test(f.id) || known.has(f.id)) continue
-    await putFont({ id: f.id, name: String(f.name ?? f.id).slice(0, 30), blob: new Blob([raw as BlobPart], { type: f.type }), createdAt: Date.now() })
+    await putFont({ id: f.id, name: String(f.name ?? f.id).slice(0, 30), blob: new Blob([raw as BlobPart], { type: f.type }) })
     fonts++
   }
   return { added, same, fonts }

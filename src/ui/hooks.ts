@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { onLateFonts, stock } from '../engine/fonts'
+import { openImages, retryFailedImages, unreadImages } from '../engine/images'
 import { complete, compose, lettersIn, type Composition } from '../engine/render'
 import { PAGE_WIDTH, RATIO_HEIGHT, type DocSettings } from '../engine/types'
 import { getImageBlob } from '../store/db'
+import { local } from '../store/local'
+import { useStyles } from '../store/styles'
 
 export function hashString(s: string) {
   let h = 2166136261
@@ -14,20 +17,28 @@ export function hashString(s: string) {
   return h >>> 0
 }
 
-/** Lay out a document whenever it changes; keeps the last result while working. */
+/** Lay out a document whenever it changes; keeps the last result while working. `failed`: there is none. */
 export function useComposition(content: string, settings: DocSettings, docId: string, date: number, delay = 140) {
   const [comp, setComp] = useState<Composition | null>(null)
   const [busy, setBusy] = useState(false)
-  // a font that a picture went without has come after all: set it again
+  const [failed, setFailed] = useState(false)
+  // a font or a photograph that a picture went without has come after all: set it again
   const [late, setLate] = useState(0)
   useEffect(() => onLateFonts(() => setLate((n) => n + 1)), [])
+  const fonts = useStyles((s) => s.fonts)
+  useEffect(() => {
+    retryFailedImages()
+    setFailed(false)
+  }, [docId])
   const seq = useRef(0)
   const shown = useRef(false)
   const later = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => {
     const id = ++seq.current
     setBusy(true)
+    openImages(content)
     const first = !shown.current
+    let again: ReturnType<typeof setTimeout>
     const t = setTimeout(
       async () => {
         try {
@@ -42,20 +53,30 @@ export function useComposition(content: string, settings: DocSettings, docId: st
           if (id !== seq.current) return
           shown.current = true
           setComp(c)
+          setFailed(false)
+          if (unreadImages(content)) again = setTimeout(() => setLate((n) => n + 1), 5000)
           // then the rest of it, and then what other texts will need
           void complete(c, 1).then(() => {
             clearTimeout(later.current)
             later.current = setTimeout(() => id === seq.current && void stock(lettersIn(c)), 12000)
           })
+        } catch {
+          if (id !== seq.current) return
+          // rather no picture than that of another text
+          setComp(null)
+          setFailed(true)
         } finally {
           if (id === seq.current) setBusy(false)
         }
       },
       first ? 0 : delay,
     )
-    return () => clearTimeout(t)
-  }, [content, settings, docId, date, delay, late])
-  return { comp, busy }
+    return () => {
+      clearTimeout(t)
+      clearTimeout(again)
+    }
+  }, [content, settings, docId, date, delay, late, fonts])
+  return { comp, busy, failed }
 }
 
 /** Phones, upright or on their side. */
@@ -109,9 +130,9 @@ export const useToast = create<{ toast: Toast | null; show: (text: string, actio
 // ── light / dark for the app itself ──
 export type Scheme = 'system' | 'light' | 'dark'
 export const useScheme = create<{ scheme: Scheme; set: (s: Scheme) => void }>((set) => ({
-  scheme: (localStorage.getItem('lc.scheme') as Scheme) || 'system',
+  scheme: (local.get('lc.scheme') as Scheme) || 'system',
   set(scheme) {
-    localStorage.setItem('lc.scheme', scheme)
+    local.set('lc.scheme', scheme)
     set({ scheme })
   },
 }))

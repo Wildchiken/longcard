@@ -2,15 +2,18 @@ import { useEffect, useState } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { useLang, useT } from '../i18n'
 import { useDocs } from '../store/docs'
+import { local } from '../store/local'
 import { useStyles } from '../store/styles'
 import { loadLetters, quiet } from '../engine/fonts'
 import { AdjustPanel } from './AdjustPanel'
 import { DocMenu } from './DocMenu'
 import { charCount, Editor } from './Editor'
+import { ErrorBoundary } from './ErrorBoundary'
 import { ExportPanel } from './ExportPanel'
 import { useApplyScheme, useComposition, useElementWidth, useMedia, useToast, useVisibleHeight } from './hooks'
 import { Icon } from './icons'
 import { PagePlaceholder, Preview } from './Preview'
+import { SaveNotice } from './SaveNotice'
 import { StageTools } from './StyleStrip'
 
 // has anyone typed or tapped since the page opened?
@@ -87,22 +90,23 @@ function Workspace() {
   // stays where it is; only very wide windows have room for a third column
   const roomy = useMedia('(min-width: 1440px)')
   const drawer = !narrow && !roomy
-  const [adjust, setAdjust] = useState(() => roomy && localStorage.getItem('lc.adjust') === '1')
+  const [adjust, setAdjust] = useState(() => roomy && local.get('lc.adjust') === '1')
   const [exporting, setExporting] = useState(false)
-  const { comp, busy } = useComposition(doc.content, doc.settings, doc.id, doc.createdAt)
+  const { comp, busy, failed } = useComposition(doc.content, doc.settings, doc.id, doc.createdAt)
   const [stageRef, stageW] = useElementWidth<HTMLDivElement>()
   const s = doc.settings
   const empty = !doc.content.trim()
-  const saveFailed = useDocs((x) => x.saveFailed)
   const toast = useToast((x) => x.show)
-  useEffect(() => {
-    if (saveFailed) toast(t('saveFailed'))
-  }, [saveFailed]) // eslint-disable-line react-hooks/exhaustive-deps
+  const broken = (
+    <div className="stage-empty">
+      <p>{t('pageBroken')}</p>
+    </div>
+  )
 
   const toggleAdjust = () => {
     const v = !adjust
     setAdjust(v)
-    if (roomy) localStorage.setItem('lc.adjust', v ? '1' : '0')
+    if (roomy) local.set('lc.adjust', v ? '1' : '0')
   }
 
   useEffect(() => {
@@ -110,13 +114,18 @@ function Workspace() {
       if ((e.metaKey || e.ctrlKey) && e.key === 'e') {
         e.preventDefault()
         if (!empty) setExporting(true)
+      } else if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+        e.preventDefault()
+        e.stopPropagation()
+        void useDocs.getState().flush().then((ok) => toast(t(ok ? 'saved' : 'stillNotKept')))
       } else if (e.key === 'Escape' && drawer) {
         setAdjust(false)
       }
     }
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [empty, drawer])
+    // before the editor, which answers ⌘S on its own
+    window.addEventListener('keydown', k, true)
+    return () => window.removeEventListener('keydown', k, true)
+  }, [empty, drawer, t, toast])
 
   const meta = comp && !empty ? (s.mode === 'long' ? `1080 × ${comp.pages[0].height}` : t('pages', { n: comp.pages.length })) : ''
   const where = comp && !empty ? (s.mode === 'long' ? `${t('long')} · ${meta}` : `${t('cards')} · ${s.ratio} · ${meta}`) : ''
@@ -124,6 +133,7 @@ function Workspace() {
 
   return (
     <div className="app">
+      <div>
       {narrow ? (
         // one pane at a time: write, then preview, then save at the bottom
         <header className="top flow" data-tab={tab}>
@@ -171,6 +181,8 @@ function Workspace() {
           </button>
         </header>
       )}
+      <SaveNotice />
+      </div>
 
       <main className="work" data-tab={tab} data-adjust={adjust && !narrow ? '1' : '0'}>
         <section className="pane editor-pane" aria-label={t('write')}>
@@ -186,7 +198,13 @@ function Workspace() {
                 <p>{t('emptyStage')}</p>
               </div>
             ) : comp ? (
-              stageW > 0 && <Preview comp={comp} width={stageW} />
+              stageW > 0 && (
+                <ErrorBoundary again={comp} instead={broken}>
+                  <Preview comp={comp} width={stageW} />
+                </ErrorBoundary>
+              )
+            ) : failed ? (
+              broken
             ) : (
               stageW > 0 && <PagePlaceholder settings={s} width={stageW} />
             )}
@@ -243,7 +261,8 @@ export function App() {
   }, [lang])
   useEffect(() => {
     // uploaded fonts must be registered before the first layout uses them
-    void loadFonts().then(() => init(lang))
+    void loadFonts()
+    void init()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>

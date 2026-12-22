@@ -1,0 +1,335 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Doc } from '../db'
+import { SAMPLE_ZH } from '../sample'
+
+// One database for all "tabs"; every tab is the store loaded once more.
+const db = vi.hoisted(() => ({ texts: new Map<string, Doc>(), refuse: '' as '' | 'full' | 'other', reads: true, tabs: [] as (() => void)[], delay: 0 }))
+
+vi.mock('../db', () => {
+  class StoreError extends Error {
+    constructor(readonly why: string) {
+      super(why)
+    }
+  }
+  const answer = async () => {
+    if (db.delay) await new Promise((r) => setTimeout(r, db.delay))
+    if (!db.reads) throw new StoreError('other')
+  }
+  const write = async () => {
+    await answer()
+    if (db.refuse) throw new StoreError(db.refuse)
+  }
+  const tell = () => db.tabs.forEach((f) => f())
+  return {
+    StoreError,
+    uid: () => crypto.randomUUID(),
+    onOtherTab: (f: () => void) => db.tabs.push(f),
+    listDocs: async () => {
+      await answer()
+      return [...db.texts.values()].map((d) => structuredClone(d))
+    },
+    updateDoc: async (id: string, f: (now: Doc | null) => Doc) => {
+      await write()
+      const now = structuredClone(db.texts.get(id) ?? null)
+      const next = f(now)
+      db.texts.set(next.id, structuredClone(next))
+      tell()
+      return { now, next }
+    },
+    deleteDoc: async (id: string, may: (now: Doc) => boolean) => {
+      await answer()
+      const now = db.texts.get(id)
+      const ok = !now || may(now)
+      if (ok) db.texts.delete(id)
+      tell()
+      return ok
+    },
+    dropImages: async () => {},
+    listFontBlobs: async () => [],
+  }
+})
+
+const wait = (ms = 0) => vi.advanceTimersByTimeAsync(ms)
+
+async function tab() {
+  vi.resetModules()
+  const { useDocs } = await import('../docs')
+  const started = useDocs.getState().init()
+  await wait()
+  await started
+  return useDocs.getState
+}
+
+const leave = () => window.dispatchEvent(new Event('pagehide'))
+const words = () => [...db.texts.values()].filter((d) => !d.deletedAt).map((d) => d.content)
+const long = '这是很长的一篇。'.repeat(30)
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date('2026-12-22T10:00:00') })
+  Object.assign(db, { refuse: '', reads: true, tabs: [], delay: 0 })
+  db.texts.clear()
+  localStorage.clear()
+  localStorage.setItem('lc.lang', 'zh')
+})
+afterEach(() => vi.useRealTimers())
+
+describe('saving', () => {
+  it('waits for a pause', async () => {
+    const s = await tab()
+    await s().create('一')
+    s().setContent('一二')
+    await wait(599)
+    expect(words()).not.toContain('一二')
+    await wait(1)
+    expect(words()).toContain('一二')
+    expect(s().dirty).toBe(false)
+  })
+
+  it('does not wait for more than two seconds, however long the typing goes on', async () => {
+    const s = await tab()
+    await s().create()
+    for (let i = 1; i <= 20; i++) {
+      s().setContent('字'.repeat(i))
+      await wait(100)
+    }
+    expect(Math.max(...words().map((x) => (x.startsWith('字') ? x.length : 0)))).toBe(20)
+  })
+
+  it('keeps what was typed while it was being saved', async () => {
+    const s = await tab()
+    await s().create('一')
+    db.delay = 50
+    s().setContent('一二')
+    await wait(620)
+    s().setContent('一二三')
+    await wait(40)
+    expect(s().doc!.content).toBe('一二三')
+    expect(s().dirty).toBe(true)
+    await wait(700)
+    expect(words()).toContain('一二三')
+    expect(s().dirty).toBe(false)
+  })
+
+  it('leaves what is not stored to the next page', async () => {
+    const s = await tab()
+    await s().create('一')
+    db.reads = false
+    s().setContent('一二三')
+    leave()
+    await wait()
+    db.reads = true
+    db.tabs = []
+    const next = await tab()
+    expect(next().doc!.content).toBe('一二三')
+    expect(words()).toContain('一二三')
+    expect(words()).not.toContain('一')
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('lc.unsaved'))).toEqual([])
+  })
+
+  it('takes the words along that come while the page is being hidden', async () => {
+    const s = await tab()
+    await s().create('一')
+    db.reads = false
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    s().setContent('一二')
+    vi.restoreAllMocks()
+    expect(Object.entries(localStorage).find(([k]) => k.startsWith('lc.unsaved'))?.[1]).toContain('一二')
+  })
+})
+
+describe('when saving fails', () => {
+  it('keeps every text that is not stored, whichever is open, and tries again by itself', async () => {
+    const s = await tab()
+    await s().create('一')
+    const a = s().doc!.id
+    db.refuse = 'full'
+    s().setContent('一二三')
+    await wait(600)
+    expect(s().saveFailed).toBe('full')
+    expect(await s().flush()).toBe(false)
+    await s().create('别的')
+    expect(s().doc!.content).toBe('别的')
+    await s().open(a)
+    expect(s().doc!.content).toBe('一二三')
+    db.refuse = ''
+    await wait(10_000)
+    expect(s().saveFailed).toBe(false)
+    expect(words()).toEqual(expect.arrayContaining(['一二三', '别的']))
+  })
+
+  it('still deletes, so that there is room again', async () => {
+    const s = await tab()
+    await s().create('旧的')
+    const old = s().doc!.id
+    await s().create('新的')
+    db.refuse = 'full'
+    s().setContent('新的，长一点')
+    expect(await s().remove(old)).toBe(true)
+    expect(s().bin.map((d) => d.id)).toContain(old)
+    await s().erase(old)
+    expect(db.texts.has(old)).toBe(false)
+    expect(s().bin).toEqual([])
+    expect(s().saveFailed).toBe('full')
+  })
+
+  it('starts without the database and takes it over when it is back', async () => {
+    const first = await tab()
+    await first().create('以前的')
+    db.tabs = []
+    db.reads = false
+    const s = await tab()
+    expect(s().ready).toBe(true)
+    expect(s().saveFailed).toBe('unread')
+    expect(s().doc!.content).toBe('')
+    db.reads = true
+    await wait(10_000)
+    expect(s().saveFailed).toBe(false)
+    expect(s().doc!.content).toBe('以前的')
+    expect(words()).toHaveLength(2) // that one and the sample, no empty page
+  })
+
+  it('keeps what was written before it was back', async () => {
+    const first = await tab()
+    await first().create('以前的')
+    db.tabs = []
+    db.reads = false
+    const s = await tab()
+    s().setContent('刚写的')
+    db.reads = true
+    await wait(10_000)
+    expect(s().doc!.content).toBe('刚写的')
+    expect(words()).toEqual(expect.arrayContaining(['以前的', '刚写的']))
+  })
+})
+
+describe('two tabs', () => {
+  const two = async (text = '一') => {
+    const a = await tab()
+    await a().create(text)
+    const b = await tab()
+    expect(b().doc!.id).toBe(a().doc!.id)
+    return [a, b] as const
+  }
+
+  it('follow each other', async () => {
+    const [a, b] = await two()
+    a().setContent('一二')
+    await wait(600)
+    await wait()
+    expect(b().doc!.content).toBe('一二')
+  })
+
+  it('put their settings on the newer words', async () => {
+    const [a, b] = await two()
+    db.tabs = [] // b hears nothing
+    a().setContent('一二三')
+    await wait(600)
+    b().setSettings({ watermark: '我' })
+    await wait(600)
+    const d = db.texts.get(a().doc!.id)!
+    expect([d.content, d.settings.watermark]).toEqual(['一二三', '我'])
+    expect(b().doc!.content).toBe('一二三')
+  })
+
+  it('keep both versions where both changed the words', async () => {
+    const [a, b] = await two()
+    db.tabs = []
+    a().setContent('甲写的')
+    await wait(600)
+    b().setContent('乙写的')
+    await wait(600)
+    expect(words()).toEqual(expect.arrayContaining(['甲写的', '乙写的']))
+    expect(b().bothKept).toBe(1)
+    expect(b().doc!.content).toBe('乙写的')
+    // and goes on in its own
+    b().setContent('乙写的，更多')
+    await wait(600)
+    expect(words()).toEqual(expect.arrayContaining(['甲写的', '乙写的，更多']))
+    expect(words()).not.toContain('乙写的')
+  })
+
+  it('do not delete words they have not seen', async () => {
+    const [a, b] = await two('')
+    db.tabs = []
+    a().setContent('甲写的')
+    await wait(600)
+    expect(await b().remove(b().doc!.id)).toBe(false)
+    expect(words()).toContain('甲写的')
+    expect(b().docs.map((d) => d.content)).toContain('甲写的')
+  })
+
+  it('go to another text when theirs was deleted, unless they were writing in it', async () => {
+    const [a, b] = await two()
+    const id = a().doc!.id
+    await a().remove(id)
+    await wait()
+    expect(b().doc!.id).not.toBe(id)
+    expect(b().bin.map((d) => d.id)).toEqual([id])
+
+    await a().restore(id)
+    await wait()
+    await b().open(id)
+    b().setContent('一，还在写')
+    await a().remove(id)
+    await wait(600)
+    expect(b().doc!.content).toBe('一，还在写')
+    expect(words()).toContain('一，还在写')
+  })
+
+  it('put everything back when the database was cleared', async () => {
+    const s = await tab()
+    await s().create('一')
+    db.texts.clear()
+    await s().reload()
+    expect(s().doc!.content).toBe('一')
+    await wait(600)
+    expect(words()).toContain('一')
+  })
+})
+
+describe('a text that loses most of its words', () => {
+  it('is kept in the bin as it was, once a day', async () => {
+    const s = await tab()
+    await s().create(long)
+    s().setContent('字')
+    await wait(600)
+    expect(s().bin.map((d) => [d.title, d.content])).toEqual([['这是很长的一篇。'.repeat(5) + '（改动前）', long]])
+    expect(db.texts.get(s().bin[0].id)!.content).toBe(long)
+    s().setContent(long + '又写了一遍')
+    s().setContent('')
+    expect(s().bin).toHaveLength(1)
+    vi.setSystemTime(new Date('2026-12-23T10:00:00'))
+    s().setContent(long + '第二天')
+    s().setContent('')
+    expect(s().bin).toHaveLength(2)
+  })
+
+  it('also when it happens bit by bit', async () => {
+    const s = await tab()
+    await s().create(long)
+    for (const n of [200, 150, 119]) s().setContent(long.slice(0, n))
+    expect(s().bin.map((d) => d.content)).toEqual([long])
+  })
+
+  it('not when it was short, lost less, or was only the sample', async () => {
+    const s = await tab()
+    expect(s().doc!.content).toBe(SAMPLE_ZH)
+    s().setContent('我的')
+    s().setContent('')
+    await s().create(long)
+    s().setContent(long.slice(0, 121))
+    expect(s().bin).toEqual([])
+  })
+})
+
+it('adds pictures to a text that is not open', async () => {
+  const s = await tab()
+  await s().create('甲\n')
+  const a = s().doc!.id
+  await s().create('乙')
+  s().append(a, ['p1', 'p2'])
+  await wait(600)
+  expect(db.texts.get(a)!.content).toBe('甲\n\n![](lc:p1)\n\n![](lc:p2)\n')
+  expect(s().doc!.content).toBe('乙')
+})
