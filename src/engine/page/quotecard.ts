@@ -37,6 +37,14 @@ export function isArticle(blocks: Block[]) {
   return Array.from(rest.map(wordsOf).join('')).length > 170 || rest.some((b) => b.type === 'code' || b.type === 'table') || rest.filter((b) => b.type === 'heading').length > 1
 }
 
+const clausesOf = (text: string) => text.match(/[^，。；：！？,;:!?]+[，。；：！？,;:!?”」』]*/g) ?? [text]
+
+/** What a clause takes of a line: the blank half of the mark at its end may stand in the margin. */
+function roomFor(measure: Measurer, clause: string, font: string) {
+  const mark = /[，。；：、]$/.exec(clause)?.[0]
+  return measure.width(clause, font) - (mark ? measure.width(mark, font) / 2 : 0)
+}
+
 /** Few words are set large, many small: the page looks equally full. */
 export function quoteScale(T: Theme, blocks: Block[], measure: Measurer) {
   const text = blocks.filter((b) => !isTitle(b) && !isSpeaker(b)).map(wordsOf).join('\n')
@@ -45,7 +53,7 @@ export function quoteScale(T: Theme, blocks: Block[], measure: Measurer) {
   if (n > 40) return k
   // a few clauses: as large as the longest of them allows
   const font = fontString(T.body.font, T.body.size)
-  const widest = Math.max(1, ...text.split('\n').flatMap(clausesOf).map((c) => measure.width(c.replace(/[，。；：,;:]$/, ''), font)))
+  const widest = Math.max(1, ...text.split('\n').flatMap(clausesOf).map((c) => roomFor(measure, c, font)))
   return Math.max(k, Math.min(2.7, ((PAGE_WIDTH - T.padding.x * 2) * 0.98) / widest))
 }
 
@@ -96,18 +104,17 @@ export function speaker(kit: Kit, runs: Run[], x: number, w: number): Box[] {
   return kit.textBoxes(set, a, { x, w, st: kit.styler(a, { rich: false }), mt: 12 * U, mb: 0, quote: 0 })
 }
 
-const clausesOf = (text: string) => text.match(/[^，。；：！？,;:!?]+[，。；：！？,;:!?”」』]*/g) ?? [text]
-
 /** Short quotes fill each line with whole clauses: break after a comma. */
 export function clauses(kit: Kit, runs: Run[], font: string, w: number): Run[] {
   const plain = textOf(runs)
   if (runs.length !== 1 || plain.includes('\n')) return runs
   const parts = clausesOf(plain)
-  if (parts.some((c) => kit.measure.width(c, font) > w)) return runs
+  const takes = (c: string) => roomFor(kit.measure, c, font)
+  if (parts.some((c) => takes(c) > w)) return runs
   const out: string[] = []
   for (const c of parts) {
     const last = out[out.length - 1]
-    if (last !== undefined && kit.measure.width(last + c, font) <= w) out[out.length - 1] = last + c
+    if (last !== undefined && takes(last + c) <= w) out[out.length - 1] = last + c
     else out.push(c)
   }
   return [{ ...runs[0], text: out.join('\n') }]

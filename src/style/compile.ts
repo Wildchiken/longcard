@@ -89,7 +89,8 @@ function build(S: StyleSpec, id: string): Theme {
 
   // ── title (first heading of a long image) ──
   const hero = D.titleDeco === 'hero'
-  const titleColor = D.titleDeco === 'stamp' || hero ? C.bg : C.heading
+  // some pages set their title themselves, without any of these
+  const titleColor = (D.titleDeco === 'stamp' || hero) && !isVertical && !isForm && !isQuote ? C.bg : C.heading
   const h1: HeadingStyle = {
     font: { ...hf, weight: D.headingBold ? 900 : 400 },
     size: z.title * U,
@@ -168,7 +169,7 @@ function build(S: StyleSpec, id: string): Theme {
     font: isRail ? { family: familyOf('sans'), weight: 700 } : isCover ? { ...hf, weight: 900 } : hf,
     size: z.h2 * U,
     lineHeight: isCover ? 1.25 : 1.45,
-    color: D.h2 === 'accent' ? C.accent : D.h2 === 'label' ? C.bg : C.heading,
+    color: D.h2 === 'accent' ? accentText : D.h2 === 'label' && !isRail && !isBands && !isVertical ? C.bg : C.heading,
     align: D.h2 === 'center' ? 'center' : 'left',
     before: Math.max(z.para * 2, 26) * U + (D.h2 === 'number' || D.h2 === 'rule' ? 12 * U : 0),
     after: Math.max(z.para * 0.7, 8) * U + (D.h2 === 'underline' || D.h2 === 'squiggle' ? 6 * U : 0),
@@ -185,7 +186,10 @@ function build(S: StyleSpec, id: string): Theme {
           break
         case 'label':
           ctx.fillStyle = C.accent
-          b.lineWidths.forEach((w, i) => ctx.fillRect(-5 * U, i * b.lineHeight + b.lineHeight * 0.1, w + 10 * U, b.lineHeight * 0.82))
+          b.lineWidths.forEach((w, i) => {
+            const h = Math.max(b.lineHeight * 0.82, z.h2 * U * 1.3)
+            ctx.fillRect(-5 * U, (i + 0.51) * b.lineHeight - h / 2, w + 10 * U, h)
+          })
           b.redraw(ctx, 0, 0, C.bg)
           break
         case 'number':
@@ -640,9 +644,9 @@ function build(S: StyleSpec, id: string): Theme {
     bold: { font: { ...bf, weight: 700 }, color: C.heading },
     italic: { font: { family: familyOf('kai'), weight: 400 }, color: C.text },
     mark: {
-      color: isBoard ? hexA(S.colors.accent, 0.7) : { band: tint(0.24), under: isRail ? C.accent : tint(isForm ? 1 : 0.55), box: tint(0.14), invert: C.accent }[D.mark],
+      color: isBoard && D.mark !== 'invert' ? hexA(S.colors.accent, 0.7) : { band: tint(0.24), under: isRail ? C.accent : tint(isForm ? 1 : 0.55), box: tint(0.14), invert: C.accent }[D.mark],
       kind: D.mark,
-      text: C.bg,
+      text: collage?.slip ?? C.bg,
     },
     code: { font: { family: familyOf('mono'), weight: 400 }, color: C.text, bg: mix(collage?.slip ?? C.bg, dark ? '#FFFFFF' : '#000000', dark ? 0.07 : 0.05), inlineBg: faint, size: (z.body - 1.5) * U },
     link: { color: accentText },

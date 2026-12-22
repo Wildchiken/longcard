@@ -49,7 +49,8 @@ interface Shot {
 }
 
 const SHOTS: Partial<Record<Kind, Shot>> = {
-  titleAlign: { text: (w) => `# ${w.title}\n\n${w.body}`, wide: 84, x: 'all', from: 'top' },
+  // long enough that a page of quotes takes it for an article, and shows its title
+  titleAlign: { text: (w) => `# ${w.title}${`\n\n${w.body}`.repeat(4)}`, wide: 84, x: 'all', from: 'top' },
   titleDeco: { text: (w) => `# ${w.title}\n\n${w.body}`, wide: 84, x: 'all', from: 'top' },
   masthead: { text: (w) => `# ${w.title}\n\n${w.body}`, wide: 84, x: 'all', from: 'top' },
   h2: { text: (w) => `${w.body}\n\n## ${w.h2}\n\n${w.body}`, wide: 130, x: 'left', from: 1 },
@@ -66,10 +67,11 @@ const SHOTS: Partial<Record<Kind, Shot>> = {
   number: { text: (w) => Array(9).fill(w.body).join('\n\n'), wide: 130, x: 'right', from: 'foot', cards: true },
 }
 
-/** Where the words stand on pages that do not begin at the left. */
-const ELSEWHERE: Partial<Record<StyleSpec['detail']['layout'], Partial<Record<Kind, Side>>>> = {
-  vertical: { h2: 'right', quote: 'right', mark: 'right' },
-  talk: { list: 'right', mark: 'middle' },
+/** Pages on which the words stand somewhere else. */
+const ELSEWHERE: Partial<Record<StyleSpec['detail']['layout'], Partial<Record<Kind, Partial<Shot>>>>> = {
+  vertical: { h2: { x: 'right' }, quote: { x: 'right' }, mark: { x: 'right' } },
+  // the items of a list share one bubble
+  talk: { list: { x: 'right', from: 1 }, mark: { x: 'middle' } },
 }
 
 export const hasPeek = (k: Kind) => !!SHOTS[k]
@@ -77,7 +79,7 @@ export const hasPeek = (k: Kind) => !!SHOTS[k]
 const W = 84
 const H = 58
 
-function cropOf(page: Page, shot: Shot, side: Side) {
+function cropOf(page: Page, shot: Shot) {
   const k = shot.wide / page.width
   const tall = H / k
   const block = typeof shot.from === 'number' ? page.starts[shot.from]?.y : undefined
@@ -87,7 +89,7 @@ function cropOf(page: Page, shot: Shot, side: Side) {
   else if (shot.from === 'end') y = page.contentBottom - tall * 0.72
   else if (shot.from === 'foot') y = page.height - tall
   y = Math.max(0, Math.min(page.height - tall, y))
-  const x = { all: 0, left: 0, middle: (W - shot.wide) / 2, right: W - shot.wide }[side]
+  const x = { all: 0, left: 0, middle: (W - shot.wide) / 2, right: W - shot.wide }[shot.x]
   return { y0: y, y1: Math.min(page.height, y + tall), x }
 }
 
@@ -96,7 +98,7 @@ let line: Promise<unknown> = Promise.resolve()
 
 export function Peek({ kind, spec, styleId, words }: { kind: Kind; spec: StyleSpec; styleId: string; words: Words }) {
   const [comp, setComp] = useState<Composition | null>(null)
-  const shot = SHOTS[kind]!
+  const shot = { ...SHOTS[kind]!, ...ELSEWHERE[spec.detail.layout]?.[kind] }
   const text = shot.text(words)
   useEffect(() => {
     let live = true
@@ -111,7 +113,7 @@ export function Peek({ kind, spec, styleId, words }: { kind: Kind; spec: StyleSp
     return () => void (live = false)
   }, [kind, spec, styleId, text]) // eslint-disable-line react-hooks/exhaustive-deps
   const page = comp?.pages[0]
-  const crop = page && cropOf(page, shot, ELSEWHERE[spec.detail.layout]?.[kind] ?? shot.x)
+  const crop = page && cropOf(page, shot)
   return (
     <span className="peek" style={{ background: spec.colors.bg }}>
       {crop && (
