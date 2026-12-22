@@ -46,6 +46,32 @@ describe('card breaks from the preview', () => {
     expect(removeBreak(DOC, '1')).toBe(DOC)
   })
 
+  // the same words twice, tables, lists in lists and lists in a row
+  const T = '| a | b |\n| --- | --- |\n| 1 | 甲<br>乙 |'
+  const HARD = `标题\n\n甲\n\n${T}\n\n甲\n\n- 甲\n   - 甲\n\n      ${T.replace(/\n/g, '\n      ')}\n- 甲\n   \`\`\`\n   甲\n   \`\`\`\n- 甲\n\n${T}\n\n1. 一\n2. 二\n\n1) 一\n2) 二\n\n3. 三\n4. 四\n\n　　甲\n　　乙`
+
+  it('changes nothing but the place it is put in, and comes out again without a trace', () => {
+    const blocks = (md: string) => parseMarkdown(md, true).map((b) => ({ ...b, at: '' }))
+    const before = parseMarkdown(HARD, true)
+    // an item inside an item has no address
+    const places = before.map((b) => b.at!).filter((at, i, all) => i && at && all.indexOf(at) === i)
+    expect(places.join(' ')).toBe('1 2 3 4 4.1 4.2 5 6 6.1 7 7.1 8 8.1 9')
+    for (const at of places) {
+      const i = before.findIndex((b) => b.at === at)
+      const cut = addBreak(HARD, at)
+      const after = parseMarkdown(cut, true)
+      expect(after[i].type).toBe('pagebreak')
+      expect(blocks(cut).filter((_, k) => k !== i)).toEqual(blocks(HARD))
+      expect(removeBreak(cut, after[i].at!)).toBe(HARD)
+    }
+  })
+
+  it('has no say in what the title is', () => {
+    const md = '外婆的坛子\n\n开一次，酸一次，急什么。\n\n—— 外婆'
+    expect(autoTitle(md)).toBe('# ' + md)
+    expect(autoTitle(addBreak(md, '1'))).toBe('# ' + addBreak(md, '1'))
+  })
+
   it('every line offered starts a new card there, in every style, and can be undone', () => {
     for (const p of PRESETS) {
       const before = cards(DOC, p.id)

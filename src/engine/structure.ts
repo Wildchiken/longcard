@@ -268,7 +268,8 @@ export function oneOfMany(line: string, lines: string[]): boolean {
 
 /** Is this line, with an empty one after it, the title of the rest? Few words need a reason: two short lines may be one quote. */
 export function isTitle(line: string, rest: string): boolean {
-  const lines = rest.split('\n').map((l) => l.trim()).filter(Boolean)
+  // a card break says nothing about it
+  const lines = rest.split('\n').map((l) => l.trim()).filter((l) => l && l !== '+++')
   if (!lines.length || !titleLike(line) || oneOfMany(line, lines)) return false
   const asks = /[？！?!]$/.test(line)
   if (rest.replace(/\s/g, '').length >= (asks ? 80 : 40)) return true
