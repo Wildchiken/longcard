@@ -1,6 +1,6 @@
 import type { TextStyle } from '../../themes/types'
 import { fontString } from '../fonts'
-import { titleInLines, type Line } from '../linebreak'
+import { titleWays, type Line } from '../linebreak'
 import { PAGE_WIDTH, type Op, type Page, type Run } from '../types'
 import { collageCover } from './collage'
 import { formCover } from './form'
@@ -20,9 +20,10 @@ export function posterTitle(kit: Kit, title: Run[], style: TextStyle, box: { w: 
   const leading = HAN.test(textOf(title)) ? 1.14 : 1.02
   type Set = { lines: { line: Line; size: number }[]; h: number }
   let best: (Set & { score: number }) | null = null
-  for (let n = 1; n <= 6; n++) {
-    const way = titleInLines(title, { maxWidth: Infinity, size: 100, fontOf: st.font, measure: kit.measure }, n)
+  const ways = titleWays(title, { maxWidth: Infinity, size: 100, fontOf: st.font, measure: kit.measure }, 6)
+  for (const way of ways) {
     if (!way) continue
+    const n = way.lines.length
     // the line end does the comma's work
     const set = way.lines.map((l) => {
       const last = l.atoms[l.atoms.length - 1]

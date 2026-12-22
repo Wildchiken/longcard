@@ -122,10 +122,27 @@ describe('titles', () => {
     for (const t of all)
       for (let em = 3; em <= 14; em++) {
         const lines = breakBalanced([{ text: t }], opt(em * 10))
-        expect(lines.map((l) => l.atoms.map((a) => a.text).join('')).join('').replace(/ /g, '')).toBe(t.replace(/ /g, ''))
+        // but for a bar between two parts, where the line ends in its place
+        const plain = (x: string) => x.replace(/[ ｜]/g, '')
+        expect(plain(lines.map((l) => l.atoms.map((a) => a.text).join('')).join(''))).toBe(plain(t))
         for (const l of lines) expect(l.width).toBeLessThanOrEqual(em * 10 + 0.01)
         expect(lines.map((l) => l.last)).toEqual(lines.map((_, i) => i === lines.length - 1))
       }
+  })
+
+  it.each([
+    ['给新手的咖啡机选购建议', 7, ['给新手的', '咖啡机选购建议']],
+    ['和楼下面馆老板聊了二十分钟', 8, ['和楼下面馆老板', '聊了二十分钟']],
+    ['第一次一个人去看病', 7, ['第一次', '一个人去看病']],
+    ['凌晨四点的菜市场', 7, ['凌晨四点的', '菜市场']],
+  ])('does not cut a word the dictionary lacks, or a number from its counter: %s', (t, em, want) => {
+    expect(title(t, em).join('/').replace(/\/$/, '')).toBe(want.join('/'))
+  })
+
+  it('lets the line end do the work of a bar between two parts', () => {
+    expect(title('杭州周末两日游｜不赶路版本', 9)).toEqual(['杭州周末两日游', '不赶路版本'])
+    expect(title('一个人的城市——上海十年', 8)).toEqual(['一个人的城市', '上海十年'])
+    expect(title('杭州周末两日游｜不赶路版本', 20)).toEqual(['杭州周末两日游｜不赶路版本'])
   })
 
   it('does not split a book title or start a line with ｜', () => {

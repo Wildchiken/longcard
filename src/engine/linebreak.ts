@@ -317,12 +317,22 @@ function place(atoms: Atom[], fullWidth: number, last: boolean, max: number, ind
 const PAUSE = new Set(Array.from('，。、；：！？）」』》】—｜|:;!?,·'))
 const PHRASE_START = new Set(Array.from('（「『《【“'))
 /** particles lean on the word before them: fine at a line end, wrong at a line start */
-const PARTICLE = new Set(Array.from('的地得了着过吗呢吧啊们之上下里中'))
+const PARTICLE = new Set(Array.from('的地得了着过吗呢吧啊们之上下里中内外完掉住到'))
+/** characters that are words by themselves, so a line may well start or end with one */
+const FUNCTION = new Set(Array.from('的地得了着过吗呢吧啊们之和与或跟同在从到向往对把被让给是有没不也都就才又再很最更太只还要会能可想去来做看说我你他她它这那哪每各某几两一二三四五六七八九十第老新小大'))
+/** "一顿", "这本": a number stays with what it counts by */
+const NUMERAL = '一二两三四五六七八九十百千几半每这那哪'
+const OF_THINGS = '个只条张本件顿位种些片家座部篇句段封杯碗口块双把份间辆台支朵棵首套盒瓶桌'
+const COUNTER = OF_THINGS + '次天年月日场点分秒号楼层米斤元步遍回节课页版代届类倍岁周季站招趟阵样'
+/** "一个", "三本": what is counted follows */
+const COUNTED = new RegExp(`^[${NUMERAL}]+[${OF_THINGS}]$`)
 /** little words that lean on the word after them */
 const LEANS_ON_NEXT = /^(a|an|the|of|to|in|on|at|for|and|or|with|my|your|is)$/i
 
 const words =
   typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter('zh', { granularity: 'word' }) : null
+
+const HAN_ONLY = /^[\u4e00-\u9fff]+$/
 
 /** Split runs into two parts at character offset `at`. */
 function splitRuns(runs: Run[], at: number): [Run[], Run[]] {
@@ -360,11 +370,34 @@ function titleBreaks(runs: Run[], opt: BreakOptions): { at: number; cost: number
   const wordStart = new Set<number>()
   // a particle on its own ("的"), not the first half of a word ("的确", "下午")
   const particle = new Set<number>()
-  if (words)
-    for (const w of words.segment(text)) {
+  // where the characters on both sides belong together all the same
+  const leans = new Map<number, number>()
+  if (words) {
+    const segs = [...words.segment(text)]
+    const han = (i: number) => (HAN_ONLY.test(segs[i]?.segment ?? '') ? segs[i].segment : '')
+    segs.forEach((w, i) => {
       wordStart.add(w.index)
       if (PARTICLE.has(w.segment)) particle.add(w.index)
+      const prev = han(i - 1)
+      if (!prev || !han(i)) return
+      if (NUMERAL.includes(prev.at(-1)!) && COUNTER.includes(w.segment[0])) leans.set(w.index, BAD)
+      else if (COUNTED.test(prev)) leans.set(w.index, 0.5)
+    })
+    // A run of single characters is made of words the dictionary lacks. They go
+    // in pairs ("腌|菜|坛|子"); an odd one ends the word before it ("咖啡|机|选|购")
+    // or, after a little word, starts the next ("的|菜|市场").
+    const lone = (i: number) => han(i).length === 1 && !FUNCTION.has(han(i)) && !leans.has(segs[i].index)
+    for (let i = 0; i < segs.length; i++) {
+      if (!lone(i)) continue
+      let end = i
+      while (lone(end)) end++
+      let from = i
+      if ((end - i) % 2 && han(i - 1).length > 1 && !/^[了着过得]/.test(han(end))) leans.set(segs[from++].index, 0.5)
+      for (let k = from + 1; k < end; k++) if ((k - from) % 2 || k === end - 1) leans.set(segs[k].index, 0.5)
+      if (end - from === 1 && han(end) && !FUNCTION.has(han(end)[0])) leans.set(segs[end].index, 0.5)
+      i = end
     }
+  }
   const atoms = atomize(runs, opt)
   const out: { at: number; cost: number }[] = []
   let at = 0
@@ -384,6 +417,8 @@ function titleBreaks(runs: Run[], opt: BreakOptions): { at: number; cost: number
     const latin = prev.kind === 'word' && next.kind === 'word'
     let cost = 0.16
     if (inTitle) cost = BAD
+    // the dot in a name ("卡尔·马克思"), not one between two parts
+    else if (end === '·' && !spaced) cost = 0.5
     else if (PAUSE.has(end)) cost = -0.25
     else if (PHRASE_START.has(start)) cost = 0
     // inside a Chinese title, Latin words in a row are usually one name
@@ -394,6 +429,9 @@ function titleBreaks(runs: Run[], opt: BreakOptions): { at: number; cost: number
     // a space typed between Chinese words is a pause
     else if (spaced && prev.kind === 'cjk' && next.kind === 'cjk') cost = -0.2
     else if (words && !wordStart.has(at)) cost = 1
+    // 好好, 慢慢: a doubled character is one word
+    else if (end === start && next.kind === 'cjk') cost = BAD
+    else if (leans.has(at)) cost = leans.get(at)!
     else if (PARTICLE.has(end)) cost = 0.04
     out.push({ at, cost })
   }
@@ -412,53 +450,74 @@ export function breakBalanced(runs: Run[], opt: BreakOptions): Line[] {
   const n = lines.length
   if (n < 2 || lines.some((l, i) => l.last && i < n - 1)) return lines
   if (n > TITLE_LINES) return breakEven(runs, opt, lines)
-  const way = titleInLines(runs, opt, n)
+  const ways = titleWays(runs, opt, n + 1)
+  const way = ways[n - 1]
   if (way && !way.bad) return way.lines
   // one more line is a fair price for not splitting a word
-  const longer = titleInLines(runs, opt, n + 1)
+  const longer = ways[n]
   if (longer && !longer.bad) return longer.lines
   return way?.lines ?? breakEven(runs, opt, lines)
 }
 
-/** The best way to set a title in exactly `n` lines, or null if there is none. */
-export function titleInLines(runs: Run[], opt: BreakOptions, n: number): { lines: Line[]; bad: boolean } | null {
+/** A bar or a dash between two parts of a title: at the end of a line the line end does its work. */
+const SEPARATOR = /(?:\s*[｜|]|\s+[·•–-]|[—–]{1,2})\s*$/
+
+/** A title in so many lines; `cost`: how much its breaks hurt, `bad`: one of them is a mistake. */
+export type InLines = { lines: Line[]; bad: boolean; cost: number } | null
+
+export const titleInLines = (runs: Run[], opt: BreakOptions, n: number): InLines => titleWays(runs, opt, n)[n - 1]
+
+/** The best way to set a title in one line, in two, … up to `most`. */
+export function titleWays(runs: Run[], opt: BreakOptions, most: number): InLines[] {
   const total = runs.reduce((s, r) => s + r.text.length, 0)
   const stops = [{ at: 0, cost: 0 }, ...titleBreaks(runs, opt), { at: total, cost: 0 }]
   const end = stops.length - 1
   const whole = breakRaw(runs, opt, Infinity)[0].width
-  const target = whole / n
-  // best[k][i]: the cheapest way to set the text up to stop i in k lines
-  type Way = { cost: number; from: number; line: Line | null }
-  const best: Way[][] = Array.from({ length: n + 1 }, () => stops.map(() => ({ cost: Infinity, from: -1, line: null })))
-  best[0][0].cost = 0
+  // every piece between two stops as a line. Measuring is the slow part, and it
+  // is the same for any number of lines
+  const pieces: (Line | undefined)[][] = stops.map(() => [])
   for (let i = 0; i < end; i++) {
-    if (best.every((row) => row[i].cost === Infinity)) continue
     const rest = splitRuns(runs, stops[i].at)[1]
     // a piece counts its runs from its own start: give each atom back its run in the title
     let gone = 0
     for (let pos = 0; gone < runs.length && (pos += runs[gone].text.length) <= stops[i].at; ) gone++
     for (let j = i + 1; j <= end; j++) {
       const [piece] = splitRuns(rest, stops[j].at - stops[i].at)
+      const tail = piece[piece.length - 1]
+      if (j < end && tail) piece[piece.length - 1] = { ...tail, text: tail.text.replace(SEPARATOR, '') }
       const set = breakRaw(piece, opt, opt.maxWidth)
       if (set.length !== 1) break
-      const off = (set[0].width - target) / target
-      const cost = off * off + stops[j].cost
-      for (let k = 0; k < n; k++) {
-        const c = best[k][i].cost + cost
-        if (c < best[k + 1][j].cost - 1e-9) best[k + 1][j] = { cost: c, from: i, line: { ...set[0], atoms: set[0].atoms.map((a) => ({ ...a, run: a.run + gone })) } }
-      }
+      pieces[i][j] = { ...set[0], atoms: set[0].atoms.map((a) => ({ ...a, run: a.run + gone })) }
     }
   }
-  if (best[n][end].cost === Infinity) return null
-  const out: Line[] = []
-  let bad = false
-  for (let k = n, i = end; k > 0; k--) {
-    const way = best[k][i]
-    bad ||= stops[i].cost >= BAD
-    out.unshift({ ...way.line!, last: k === n })
-    i = way.from
-  }
-  return { lines: out, bad }
+  return Array.from({ length: most }, (_, m) => {
+    const n = m + 1
+    const target = whole / n
+    // best[k][i]: the cheapest way to set the text up to stop i in k lines
+    const best = Array.from({ length: n + 1 }, () => stops.map(() => ({ cost: Infinity, from: -1 })))
+    best[0][0].cost = 0
+    for (let i = 0; i < end; i++)
+      for (let j = i + 1; pieces[i][j]; j++) {
+        const off = (pieces[i][j]!.width - target) / target
+        const cost = off * off + stops[j].cost
+        for (let k = 0; k < n; k++) {
+          const c = best[k][i].cost + cost
+          if (c < best[k + 1][j].cost - 1e-9) best[k + 1][j] = { cost: c, from: i }
+        }
+      }
+    if (best[n][end].cost === Infinity) return null
+    const lines: Line[] = []
+    let bad = false
+    let cost = 0
+    for (let k = n, i = end; k > 0; k--) {
+      const { from } = best[k][i]
+      bad ||= stops[i].cost >= BAD
+      cost += Math.max(0, stops[i].cost)
+      lines.unshift({ ...pieces[from][i]!, last: k === n })
+      i = from
+    }
+    return { lines, bad, cost }
+  })
 }
 
 /** The narrowest measure that still gives the same number of lines. */

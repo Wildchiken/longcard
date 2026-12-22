@@ -163,12 +163,21 @@ function pump() {
   for (const p of waiting) if (p.rank === rank && coming < (rank ? 12 : 90)) void bring(p)
 }
 
+/** One lost connection should not leave a few characters of a line in another font. */
+async function get(url: string, priority: RequestPriority) {
+  for (let last = false; ; last = true) {
+    const res = await fetch(url, { priority }).catch(() => null)
+    if (res?.ok) return res
+    if (last || !navigator.onLine) throw new Error(`${res?.status ?? 'no answer'} ${url}`)
+    await new Promise((r) => setTimeout(r, 700))
+  }
+}
+
 async function bring(p: Piece) {
   p.state = 'coming'
   coming++
   try {
-    const res = await fetch(p.url, { priority: p.rank ? 'low' : 'high' })
-    if (!res.ok) throw new Error(`${res.status} ${p.url}`)
+    const res = await get(p.url, p.rank ? 'low' : 'high')
     keep(p.url, res)
     const range = p.chars.map((c) => 'U+' + c.toString(16)).join(',')
     const face = new FontFace(p.face.family, await res.arrayBuffer(), { weight: String(p.face.weight), unicodeRange: range })
@@ -193,10 +202,12 @@ let restTimer: ReturnType<typeof setTimeout> | undefined
 let rested: () => void
 /** Resolves once the fonts for the first pictures are all here (or have failed). */
 export const quiet = new Promise<void>((r) => (rested = r))
-function resting() {
+function resting(after = 1500) {
   clearTimeout(restTimer)
-  restTimer = setTimeout(() => !asked.size && rested(), 1500)
+  restTimer = setTimeout(() => !asked.size && rested(), after)
 }
+// an empty text needs no fonts at all
+resting(8000)
 
 /**
  * Fetch these files. Resolves when all are here, or when the ones that are not
@@ -266,14 +277,14 @@ export const newWidths = () => void widths++
 
 const CACHE = 'longcard-fonts'
 
-/** Files of the common characters: the first ones of a cut hold those. */
-const STOCK = { body: 120, other: 60 }
+/** Files of the common characters (the first ones of a cut): some 4,300, and 1,400. */
+const STOCK = { text: 165, heads: 60 }
 const stocked = new Set<Face>()
 
 /**
  * A new text brings new characters, and without a network their font cannot be
- * fetched any more. So once everything else is done, lay in the common ones
- * (some 2,900) of the font a text is set in, and fewer of the others it uses.
+ * fetched any more. So once everything else is done, lay in the common ones: of
+ * the fonts this text is set in, then of those most other styles use.
  */
 export async function stock(letters: Letters) {
   const net = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection
@@ -285,15 +296,17 @@ export async function stock(letters: Letters) {
     const face = families.flatMap((f) => faceFor(f, weight) ?? []).find((f) => [...set].some((c) => isWide(c.codePointAt(0)!) && f.piece(c.codePointAt(0)!)))
     if (face) count.set(face, Math.max(count.get(face) ?? 0, set.size))
   }
-  const [body, ...others] = [...count.keys()].filter((f) => !stocked.has(f)).sort((a, b) => count.get(b)! - count.get(a)!)
-  if (!body) return
+  const used = [...count.keys()].sort((a, b) => count.get(b)! - count.get(a)!)
+  const text = [used[0], faceFor('Noto Sans SC', 400), faceFor('Noto Serif SC', 400)]
+  const list = [...new Set([...used, ...text])].filter((f): f is Face => !!f && !stocked.has(f))
+  if (!list.length) return
+  for (const f of list) stocked.add(f)
   const cache = await caches.open(CACHE)
   const keys = await cache.keys()
   // files of an earlier set of fonts are of no use any more
   for (const k of keys) if (!k.url.includes(BASE)) void cache.delete(k)
   const have = new Set(keys.map((k) => new URL(k.url).pathname))
-  const urls = [body, ...others].flatMap((f) => f.urls(f === body ? STOCK.body : STOCK.other)).filter((u) => !have.has(u))
-  for (const f of [body, ...others]) stocked.add(f)
+  const urls = list.flatMap((f) => f.urls(text.includes(f) ? STOCK.text : STOCK.heads)).filter((u) => !have.has(u))
   for (let i = 0; i < urls.length; i += 4) {
     // whatever a picture needs goes first
     while (asked.size || document.hidden) await new Promise((r) => setTimeout(r, 1000))

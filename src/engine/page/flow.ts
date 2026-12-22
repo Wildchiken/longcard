@@ -13,6 +13,33 @@ import { railClosing, railOpener, sectionHeading } from './section'
 
 type Of<K extends Block['type']> = Extract<Block, { type: K }>
 
+/** The marks of a list, drawn around (0, 0): as characters they come from another font on every device. */
+const SIGNS: Record<string, (ctx: CanvasRenderingContext2D, em: number, color: string) => void> = {
+  '•': (ctx, em, color) => disc(ctx, em * 0.115, color),
+  '·': (ctx, em, color) => disc(ctx, em * 0.075, color),
+  '○': (ctx, em, color) => {
+    ctx.strokeStyle = color
+    ctx.lineWidth = em * 0.055
+    ctx.beginPath()
+    ctx.arc(0, 0, em * 0.155, 0, Math.PI * 2)
+    ctx.stroke()
+  },
+  '▪': (ctx, em, color) => {
+    ctx.fillStyle = color
+    ctx.fillRect(em * -0.13, em * -0.13, em * 0.26, em * 0.26)
+  },
+  '—': (ctx, em, color) => {
+    ctx.fillStyle = color
+    ctx.fillRect(em * -0.28, em * -0.035, em * 0.56, em * 0.07)
+  },
+}
+function disc(ctx: CanvasRenderingContext2D, r: number, color: string) {
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.arc(0, 0, r, 0, Math.PI * 2)
+  ctx.fill()
+}
+
 /** Where a block goes: its column, less the indent of the quote it is in. */
 interface Place {
   x: number
@@ -189,8 +216,9 @@ export function flow(kit: Kit, blocks: Block[]): Box[] {
     }
     const font = fontString(T.list.font ?? T.body.font, body.size)
     const marker = T.list.marker(b.ordered, b.index, b.depth)
+    const sign = b.ordered ? undefined : SIGNS[marker]
     // wide markers like "一、" or "10." must still sit inside the margin
-    const step = Math.max(T.list.indent * s, measure.width(T.list.marker(b.ordered, 1, b.depth), font) + body.size * 0.5)
+    const step = Math.max(T.list.indent * s, sign ? 0 : measure.width(T.list.marker(b.ordered, 1, b.depth), font) + body.size * 0.5)
     const x = at.x + step * (b.depth + 1)
     const { task: paintTask } = T.list
     const task = b.task
@@ -207,6 +235,7 @@ export function flow(kit: Kit, blocks: Block[]): Box[] {
             const size = body.size * 0.78
             return [{ k: 'fn', x: x - step / 2 - size * 0.1, y: adv / 2, h: size, fn: (ctx) => paintTask(ctx, 0, 0, size, task) }]
           }
+          if (sign) return [{ k: 'fn', x: x - body.size * 0.66, y: adv / 2, h: body.size, fn: (ctx) => sign(ctx, body.size, T.list.color) }]
           return [{ k: 'text', x: x - measure.width(marker, font) - body.size * 0.45, y: baselineIn(0, adv, body.size), text: marker, font, color: T.list.color }]
         },
       }),

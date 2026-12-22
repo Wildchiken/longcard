@@ -91,6 +91,11 @@ export function stripSectionNumber(runs: Run[]): Run[] {
 
 export const isSection = (b: Block) => b.type === 'heading' && b.level === 2 && b.quote === 0
 
+const mostlyLatin = (runs: Run[]) => {
+  const t = textOf(runs)
+  return (t.match(/[A-Za-z]/g)?.length ?? 0) > 3 * (t.match(/[\u3400-\u9fff]/g)?.length ?? 0)
+}
+
 export interface TextOptions {
   x: number
   w: number
@@ -145,43 +150,38 @@ export function makeKit(input: LayoutInput) {
     align: 'left' | 'center' | 'right' = 'left',
     maxW = 0,
   ): Op[] => {
-    const ops: Op[] = []
     const under: Op[] = []
+    const ops: Op[] = []
+    const over: Op[] = []
     const off = align === 'center' ? (maxW - line.width) / 2 : align === 'right' ? maxW - line.width : 0
     const base = baselineIn(top, adv, size)
-    let markRun = -1
-    let markPad = 0
+    // a mark, an underline, the ground of a piece of code: one shape for all of
+    // a run that is on this line, even across justified gaps
+    const drawn = new Map<string, Extract<Op, { k: 'rect' }>>()
+    const along = (list: Op[], what: string, a: Line['atoms'][number], x: number, pad: number, up: number, h: number, color: string, r = 0) => {
+      const had = drawn.get(what + a.run)
+      if (had) return void (had.w = x + a.w + pad - had.x)
+      const rect = { k: 'rect' as const, x: x - pad, y: base - size * up, w: a.w + pad * 2, h, color, r }
+      drawn.set(what + a.run, rect)
+      list.push(rect)
+    }
     for (const a of line.atoms) {
       const run = runs[a.run]
       const ax = x0 + off + a.x
-      if (run.code) {
-        markRun = -1
-        under.push({ k: 'rect', x: ax - size * 0.12, y: base - size * 0.8, w: a.w + size * 0.24, h: size * 1.06, color: T.code.inlineBg, r: size * 0.16 })
-      }
+      if (run.code) along(under, 'code', a, ax, size * 0.12, 0.8, size * 1.06, T.code.inlineBg, size * 0.16)
       if (run.mark) {
-        // one continuous mark per run on this line, even across justified gaps
-        const prev = under[under.length - 1]
-        if (prev && prev.k === 'rect' && markRun === a.run) {
-          prev.w = ax + a.w + markPad - prev.x
-        } else {
-          const m = T.mark
-          markRun = a.run
-          const mark = (pad: number, up: number, h: number, r = 0) => {
-            markPad = pad
-            under.push({ k: 'rect', x: ax - pad, y: base - size * up, w: a.w + pad * 2, h, color: m.color, r })
-          }
-          if (m.kind === 'band') mark(2, 0.42, size * 0.52)
-          else if (m.kind === 'under') mark(0, -0.1, Math.max(3, size * 0.16))
-          else if (m.kind === 'box') mark(size * 0.15, 0.9, size * 1.2, size * 0.1)
-          else mark(size * 0.1, 0.92, size * 1.18)
-        }
-      } else markRun = -1
+        const { kind, color } = T.mark
+        if (kind === 'band') along(under, 'mark', a, ax, 2, 0.42, size * 0.52, color)
+        else if (kind === 'under') along(under, 'mark', a, ax, 0, -0.1, Math.max(3, size * 0.16), color)
+        else if (kind === 'box') along(under, 'mark', a, ax, size * 0.15, 0.9, size * 1.2, color, size * 0.1)
+        else along(under, 'mark', a, ax, size * 0.1, 0.92, size * 1.18, color)
+      }
       const color = st.color(run)
       ops.push({ k: 'text', x: ax, y: base, text: a.text, font: st.font(run), color })
-      if (run.strike) ops.push({ k: 'rect', x: ax, y: base - size * 0.32, w: a.w, h: Math.max(2, size * 0.06), color })
-      if (run.link) ops.push({ k: 'rect', x: ax, y: base + size * 0.14, w: a.w, h: Math.max(2, size * 0.05), color })
+      if (run.strike) along(over, 'strike', a, ax, 0, 0.32, Math.max(2, size * 0.06), color)
+      if (run.link) along(over, 'link', a, ax, 0, -0.14, Math.max(2, size * 0.05), color)
     }
-    return [...under, ...ops]
+    return [...under, ...ops, ...over]
   }
 
   /** A stretch of text as one box per line. */
@@ -189,7 +189,8 @@ export function makeKit(input: LayoutInput) {
     const adv = style.size * style.lineHeight
     const lines = (o.balance ? breakBalanced : breakLines)(runs, {
       maxWidth: o.w,
-      justify: style.justify,
+      // Latin words are too long to be spread over so short a line: ragged right
+      justify: style.justify && !mostlyLatin(runs),
       size: style.size,
       fontOf: o.st.font,
       measure,
