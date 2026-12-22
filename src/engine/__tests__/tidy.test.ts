@@ -22,6 +22,17 @@ describe('tidyText', () => {
       expect(tidyText(`${t}，好。`)).toBe(`${t}，好。`)
     expect(tidyText('她说 “好” 然后走了 —— 一个人')).toBe('她说“好”然后走了——一个人')
   })
+  it('keeps a dash between two languages even on both sides', () => {
+    for (const t of ['learning rate — 学习率', '过拟合 — overfitting', 'a — b，好']) expect(tidyText(t)).toBe(t)
+    expect(tidyText('这一天 — 他等了很久\n— 外婆')).toBe('这一天—他等了很久\n—外婆')
+  })
+  it('keeps a gap that was meant', () => {
+    expect(tidyText('甲方：          乙方：')).toBe('甲方：          乙方：')
+  })
+  it('knows the dot of a number from a full stop', () => {
+    expect(tidyText('一. 按摩仪\n十二.体检卡')).toBe('一. 按摩仪\n十二.体检卡')
+    expect(tidyText('这是第一.好的.')).toBe('这是第一。好的。')
+  })
   it('pairs straight quotes around or beside Chinese', () => {
     expect(tidyText('老师问"谁知道答案",没有人举手')).toBe('老师问“谁知道答案”，没有人举手')
     expect(tidyText('他说"OK"就走了')).toBe('他说“OK”就走了')

@@ -35,7 +35,8 @@ const GAP = '[\\s、：:．.|｜·]*'
 /** The kinds of number; `of` names what is counted, and is part of the kind. */
 const MARKS: [string, RegExp][] = [
   ['第', new RegExp(`^第(?<n>${N}|\\d{1,3})(?:(?<of>[章节讲篇课幕回卷辑]|部分|单元)|(?<at>[步天周条期站集招关点]|阶段)${STOP})${GAP}`)],
-  ['en', new RegExp(`^(?<of>day|step|part|chapter|section|lesson|unit|week|module|phase|stage|rule|tip|article|act|top|no\\.?|d) ?(?<n>\\d{1,3})${STOP}[)）—–-]*${GAP}`, 'i')],
+  ['en', new RegExp(`^(?<of>day|step|part|chapter|section|lesson|unit|week|module|phase|stage|rule|tip|article|act|top|no\\.?|d|§) ?(?<n>\\d{1,3})${STOP}[)）—–-]*${GAP}`, 'i')],
+  ['名', new RegExp(`^(?<of>步骤|方法|技巧|原因|理由|建议|方案|案例|误区|问题|阶段|要点|例) ?(?<n>${N}|\\d{1,3})${STOP}${GAP}`)],
   ['一、', new RegExp(`^(?<n>${N})(?:[、．.]\\s*|\\s+(?=\\S))`)],
   ['（一）', new RegExp(`^[（(](?<n>${N})[）)]、?\\s*`)],
   ['（1）', /^[（(](?<n>\d{1,3})[）)]、?\s*/],
@@ -52,7 +53,7 @@ const LISTED = /^(?:（1）|1\)|1\.$|1⃣|1 |01|ring)/
 /** ① ⑴ ⒈ ❶ ➀ ➊: where each set begins, and how many there are */
 const RINGS = [[0x2460, 20], [0x2474, 20], [0x2488, 20], [0x2776, 10], [0x2780, 10], [0x278a, 10]]
 // Word's own bullets come through as private characters, or as a letter and a tab
-const BULLET = /^(?:([•●○◦▪▫■□◆◇▶►➤➢‣∙・·\uf000-\uf0ff])\ufe0f?(?!\1)\s*(?=\S)|([-–*+])\s+(?=\S)|(-)(?=[^\s\d-])|([lnuØ§ü])\t\s*)/
+const BULLET = /^(?:([•●○◦▪▫■□◆◇▶►➤➢‣∙・·\uf000-\uf0ff])\ufe0f?(?!\1)\s*(?=\S)|([-–*+o])\s+(?=\S)|(-)(?=[^\s\d-])|([lnuØ§ü])\t\s*)/
 const BOX = /^([□☐▢☑☒✓✔✅])\ufe0f?(?!\1)\s*(?=\S)/
 /** Bullets that people also put in front of headings. */
 const SOLID = /^[■◆▶►]/
@@ -87,6 +88,10 @@ const CLOSE = '[”"’」』）)]*'
 /** a sentence ends here, and another one follows */
 const INSIDE = new RegExp(`[。！？!?；;](?!${CLOSE}$)|\\.\\s+[A-Z]`)
 const ENDED = new RegExp(`[。！？!?；;]${CLOSE}$`)
+/** "停水期间请关好水龙头。", "有下列情形之一的，可以解除合同：" are sentences; a heading that ends like one is short */
+const SENTENCE = new RegExp(`[。；;.]${CLOSE}$|[，,].*[：:]$`)
+/** the end of a first clause, but not the colon of 9:00 or https:// */
+const STOPS = /[。：！？!?]|(?<!\d):(?!\/)|:(?![\d/])/
 /** Longest heading we accept. */
 const MAX = 32
 
@@ -94,13 +99,15 @@ const MAX = 32
 function headingIn(text: string, m: Mark, inside: boolean): number {
   const line = text.split('\n', 1)[0]
   const words = line.slice(m.len)
-  if (!words.trim()) return /^(?:第|en|01)/.test(m.kind) ? line.length : 0
-  if (ems(words) <= MAX && !INSIDE.test(words) && !(/[：:]./.test(words) && ENDED.test(words))) return line.length
+  if (!words.trim()) return /^(?:第|en|名|01)/.test(m.kind) ? line.length : 0
+  // what follows 第八条 is as often the clause itself as its name
+  const isSentence = (s: string) => ems(s) > (m.kind === '第条' ? 6 : 12) && SENTENCE.test(s)
+  if (ems(words) <= MAX && !INSIDE.test(words) && !isSentence(words) && !(/[：:]./.test(words) && ENDED.test(words))) return line.length
   if (!inside) return 0
   // "一、拥有身体。这是我认为……"; after 1、 only a few words with a lot behind them
   const listed = LISTED.test(m.kind)
-  const stop = (listed ? /[。！？!?]/ : /[。：:！？!?]/).exec(words)
-  if (!stop || !stop.index || stop.index > (listed ? 12 : 20) || (listed && words.length - stop.index < 20)) return 0
+  const stop = (listed ? /[。！？!?]/ : STOPS).exec(words)
+  if (!stop || !stop.index || stop.index > (listed ? 12 : 20) || (listed && words.length - stop.index < 20) || isSentence(words.slice(0, stop.index + 1))) return 0
   return m.len + stop.index + 1
 }
 
@@ -161,11 +168,11 @@ export function findMarks(lines: Line[], inside: boolean) {
     const bullet = !n
     const listed = bullet || LISTED.test(kind)
     const cuts = run.map((l) => headingIn(l.text, l.mark!, inside))
-    // those with something under them; a list under a number is a list in a list
+    // those with something under them; a list under a number is a list in a list, but 1.1 is a part of 1.
     const above = run.filter((l, k) => {
       if (cuts[k] && cuts[k] < l.text.length) return true
       const between = k + 1 < run.length ? lines.slice(at.get(l)! + 1, at.get(run[k + 1])) : []
-      return between.some((x) => !listed || !x.mark)
+      return between.some((x) => !listed || !x.mark || x.mark.kind.startsWith('1.1'))
     }).length
     const fit = cuts.filter(Boolean).length
     const heads =
@@ -237,9 +244,9 @@ export function depthsOf(kinds: string[], typed: { level: number; kind?: string 
 const GREETING = /^(?:(?:亲爱的|尊敬的|敬爱的|各位)[^，,。：:！!]{0,10}|[^，,。]{0,8}(?:大家|[你您们早]|早上|上午|中午|下午|晚上)好[呀啊]?|[^，,。\s]{0,2}[^，,。\s我他她它]们|(?:hi|hello|hey|dear|good (?:morning|afternoon|evening))\b[^.:?]{0,24})[！!~～]*$/i
 /** "老板：早", "时间：周六": somebody speaks, or a fact with its label */
 export const SAYS = /^([^\s：:，。！？]{1,12})\s*[：:](?!\/\/)\s*/
-export const FACT = /^(?:时间|地点|日期|作者|来源|姓名|电话|地址|原文|转自|编辑|记者|(?:收|发)件人|抄送|from|to|cc|re|subject|date)$/i
-/** "小林 12:03" */
-export const STAMP = /\s\d{1,2}:\d{2}(?::\d{2})?(?: ?[ap]m)?$/i
+export const FACT = /^(?:时间|地点|日期|作者|来源|姓名|电话|地址|原文|转自|编辑|记者|[甲乙丙]方|参会人?员?|联系人|(?:收|发)件人|抄送|from|to|cc|re|subject|date)$/i
+/** "小林 12:03", "2026-12-22 12:03 小林", "[22/12/2026, 12:03:05] Tom: Yes!" */
+export const STAMP = /^\D.*\s\d{1,2}:\d{2}(?::\d{2})?(?: ?[ap]m)?$|^\[?\d{1,4}[-/.年]\d{1,2}[-/.月]\d{1,4}日?,? +\d{1,2}:\d{2}/i
 /** marks that a title may begin with: 第三章 雨夜, Day 1, 3.5 元一斤 */
 const NAMED = /^(?:第|en|1\.1|1 $)/
 

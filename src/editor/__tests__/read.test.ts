@@ -42,6 +42,88 @@ const READ: Record<string, [string, string]> = {
   'a sheet': ['价目表\t\t\n型号\t价格\t续航\nA|1\t899\t30h\nB\t\t40h', '# 价目表\n\n| 型号 | 价格 | 续航 |\n| --- | --- | --- |\n| A\\|1 | 899 | 30h |\n| B |  | 40h |'],
   'dividers and page breaks': ['第一段文字。\n——————\n第二段文字。\n+++\n第三段文字。', '第一段文字。\n\n---\n\n第二段文字。\n\n+++\n\n第三段文字。'],
   'indents of the writer': ['　　天刚亮，街上没有人，只有扫地的声音。\n　　他推开门，往左边看了一眼，又往右边看了一眼。', '天刚亮，街上没有人，只有扫地的声音。\n\n他推开门，往左边看了一眼，又往右边看了一眼。'],
+  'a chat with dates': ['2026-12-22 12:03 小林\n周六有空吗\n2026-12-22 12:05 老周\n有，去哪', '2026-12-22 12:03 小林\n周六有空吗\n\n2026-12-22 12:05 老周\n有，去哪'],
+  'labels with a colon': [
+    'Banana Bread\n\nIngredients:\n3 ripe bananas\n1 cup sugar\n\nDirections:\n1. Mash the bananas.\n2. Bake for 60 minutes.',
+    '# Banana Bread\n\n## Ingredients:\n\n3 ripe bananas\n1 cup sugar\n\n## Directions:\n\n1. Mash the bananas.\n2. Bake for 60 minutes.',
+  ],
+  'names above what they say': ['小林：\n到了吗\n老周：\n刚出地铁\n小林：\n我在门口', '小林：\n到了吗\n老周：\n刚出地铁\n小林：\n我在门口'],
+  'versions, and what changed in each': [
+    '1.4.0 - 2026-12-20\nAdded\n- Dark mode\nFixed\n- A crash\n1.3.2 - 2026-12-02\nFixed\n- Page numbers',
+    '## 1.4.0 - 2026-12-20\n\n### Added\n\n- Dark mode\n\n### Fixed\n\n- A crash\n\n## 1.3.2 - 2026-12-02\n\n### Fixed\n\n- Page numbers',
+  ],
+  'clauses of a law': [
+    '第十二条 有下列情形之一的，用人单位可以解除劳动合同：\n（一）严重违反规章制度的；\n（二）严重失职的。\n第十三条 用人单位应当提前三十日以书面形式通知劳动者本人。',
+    '第十二条 有下列情形之一的，用人单位可以解除劳动合同：\n\n（一）严重违反规章制度的；\n\n（二）严重失职的。\n\n第十三条 用人单位应当提前三十日以书面形式通知劳动者本人。',
+  ],
+  'books, and what is said of them': [
+    '年度书单\n《秋园》杨本芬\n八十岁老人写下的母亲一生，朴素得让人说不出话。\n《我在北京送快递》胡安焉\n写的是工作。',
+    '# 年度书单\n\n## 《秋园》杨本芬\n\n八十岁老人写下的母亲一生，朴素得让人说不出话。\n\n## 《我在北京送快递》胡安焉\n\n写的是工作。',
+  ],
+  'songs': ['下雨天歌单\n《晴天》周杰伦\n《雨爱》杨丞琳', '# 下雨天歌单\n\n《晴天》周杰伦\n《雨爱》杨丞琳'],
+  'words to learn': ['Unit 3 单词\napple 苹果\nbanana 香蕉', '# Unit 3 单词\n\napple 苹果\nbanana 香蕉'],
+  'questions above their answers': [
+    '退款说明\n可以退款吗？\n购买后七天内未使用，可以全额退款。\n多久到账？\n一般三到五个工作日原路退回。',
+    '# 退款说明\n\n## 可以退款吗？\n\n购买后七天内未使用，可以全额退款。\n\n## 多久到账？\n\n一般三到五个工作日原路退回。',
+  ],
+  'facts in the middle of a letter': [
+    '邀请函\n尊敬的张先生：\n我们诚挚地邀请您参加公司十周年庆典。\n时间：1月8日 18:00\n地点：1 号厅\n期待您的光临！\n某某科技有限公司\n2026年12月22日',
+    '# 邀请函\n\n尊敬的张先生：\n\n我们诚挚地邀请您参加公司十周年庆典。\n\n时间：1月8日 18:00\n地点：1 号厅\n\n期待您的光临！\n\n某某科技有限公司\n2026年12月22日',
+  ],
+  'a chat out of another app': [
+    'Anna Chen  12:03 PM\nMorning! Is the deck ready?\nTom Reed  12:05 PM\nAlmost. Two slides left.',
+    'Anna Chen  12:03 PM\nMorning! Is the deck ready?\n\nTom Reed  12:05 PM\nAlmost. Two slides left.',
+  ],
+  'a timetable set with blanks': ['车次    出发    到达\nG7301   07:00   08:12\nG7303   08:30   09:41', '| 车次 | 出发 | 到达 |\n| --- | --- | --- |\n| G7301 | 07:00 | 08:12 |\n| G7303 | 08:30 | 09:41 |'],
+  'a menu, with one dish in the last part': [
+    "TODAY'S MENU\nStarters\nTomato soup 6\nGreen salad 7\nMains\nRoast chicken 18\nMushroom risotto 16\nDesserts\nApple tart 8",
+    "# TODAY'S MENU\n\n## Starters\n\nTomato soup 6\nGreen salad 7\n\n## Mains\n\nRoast chicken 18\nMushroom risotto 16\n\n## Desserts\n\nApple tart 8",
+  ],
+  '1.1 under 1.': [
+    '服务协议\n1. 服务内容\n1.1 乙方提供网站设计服务。\n1.2 具体内容见附件一。\n2. 费用\n2.1 服务费总计 20000 元。',
+    '# 服务协议\n\n## 1. 服务内容\n\n1.1 乙方提供网站设计服务。\n\n1.2 具体内容见附件一。\n\n## 2. 费用\n\n2.1 服务费总计 20000 元。',
+  ],
+  'a text and its translation': [
+    'A room without books is like a body without a soul.\n没有书的房间，就像没有灵魂的身体。\nReading is to the mind what exercise is to the body.\n阅读之于心灵，犹如运动之于身体。',
+    'A room without books is like a body without a soul.\n没有书的房间，就像没有灵魂的身体。\n\nReading is to the mind what exercise is to the body.\n阅读之于心灵，犹如运动之于身体。',
+  ],
+  'versions with a v': ['v2.1.0\n新功能\n· 批量导出\n· 深色模式\nv2.0.3\n修复\n· 偶发闪退', '## v2.1.0\n\n### 新功能\n\n- 批量导出\n- 深色模式\n\n## v2.0.3\n\n### 修复\n\n- 偶发闪退'],
+  'a second line under the title': [
+    'Garlic Shrimp\nServes 2 | 15 minutes\n\nIngredients\n3 tbsp butter\n4 cloves garlic',
+    '# Garlic Shrimp\n\nServes 2 | 15 minutes\n\n## Ingredients\n\n3 tbsp butter\n4 cloves garlic',
+  ],
+  'an address book': ['李娜\n138 0000 0000\n文三路 100 号 502 室\n\n王磊\n139 0000 0000\n中山东路 88 号', '## 李娜\n\n138 0000 0000\n文三路 100 号 502 室\n\n## 王磊\n\n139 0000 0000\n中山东路 88 号'],
+  'steps that say so, and a tip': [
+    '红烧肉\n食材\n五花肉 500克\n冰糖 30克\n步骤\n步骤1：切块，冷水下锅焯水。\n步骤2：炒糖色，放入肉块翻炒。\n小贴士\n别频繁开盖，肉会更软。',
+    '# 红烧肉\n\n## 食材\n\n五花肉 500克\n冰糖 30克\n\n## 步骤\n\n步骤1：切块，冷水下锅焯水。\n\n步骤2：炒糖色，放入肉块翻炒。\n\n## 小贴士\n\n别频繁开盖，肉会更软。',
+  ],
+  'the bullets of Word': ['搬家清单\n•\t两个月前\no\t整理东西\no\t找三家报价\n•\t一周前\no\t冰箱除霜', '# 搬家清单\n\n- 两个月前\n   - 整理东西\n   - 找三家报价\n- 一周前\n   - 冰箱除霜'],
+  'news with its source': [
+    '城西又添一座图书馆\n来源：都市日报\n记者 王某\n12月22日，城西图书馆正式开馆。馆内藏书二十万册，每天开放到晚上九点。',
+    '# 城西又添一座图书馆\n\n来源：都市日报\n记者 王某\n\n12月22日，城西图书馆正式开馆。馆内藏书二十万册，每天开放到晚上九点。',
+  ],
+  'a day by the hour': [
+    '上海一日游\n09:00 外滩\n早上人少，沿江走一圈。\n11:30 南京东路\n吃本帮菜，记得取号。',
+    '# 上海一日游\n\n## 09:00 外滩\n\n早上人少，沿江走一圈。\n\n## 11:30 南京东路\n\n吃本帮菜，记得取号。',
+  ],
+  'lines that begin alike': ['12.22 更新内容\n[新增] 批量导出\n[修复] 偶发闪退', '# 12.22 更新内容\n\n\\[新增\\] 批量导出\n\\[修复\\] 偶发闪退'],
+  'pairs': ['写作业时听的\nSummer / 久石让\n天空之城 / 久石让', '# 写作业时听的\n\nSummer / 久石让\n天空之城 / 久石让'],
+  'a poem, its poet and its notes': [
+    '登鹳雀楼\n[唐] 王之涣\n白日依山尽，黄河入海流。\n欲穷千里目，更上一层楼。\n\n注释\n①鹳雀楼：在今山西永济。\n②穷：尽，使达到极点。',
+    '# 登鹳雀楼\n\n\\[唐\\] 王之涣\n\n白日依山尽，黄河入海流。\n欲穷千里目，更上一层楼。\n\n## 注释\n\n1. 鹳雀楼：在今山西永济。\n2. 穷：尽，使达到极点。',
+  ],
+  'lines cut to the width of a page': [
+    '随着人工智能技术的快速发展，越来越多的企业开始\n尝试将其应用到日常工作中。然而，如何衡量投入与产\n出，仍然是一个没有标准答案的问题。\n本文结合三个案例，讨论中小企业在引入人工智能时常\n见的误区，并给出若干建议。',
+    '随着人工智能技术的快速发展，越来越多的企业开始尝试将其应用到日常工作中。然而，如何衡量投入与产出，仍然是一个没有标准答案的问题。\n\n本文结合三个案例，讨论中小企业在引入人工智能时常见的误区，并给出若干建议。',
+  ],
+  'a letter cut by a mail program': [
+    'Dear Anna,\n\nthank you for your letter. I was very glad to hear that the move went\nwell and that the children have already found friends in the new school,\nwhich is not easy in the middle of the year.\n\nTom has to be in Hamburg for work at the end of March, so we could stay\nfor the weekend and leave on Monday.\n\nMaria',
+    'Dear Anna,\n\nthank you for your letter. I was very glad to hear that the move went well and that the children have already found friends in the new school, which is not easy in the middle of the year.\n\nTom has to be in Hamburg for work at the end of March, so we could stay for the weekend and leave on Monday.\n\nMaria',
+  ],
+  'lines that are as wide by chance': [
+    '早上八点半在公司楼下集合，千万不要迟到了\n车是九点出发，大概十点半到，带好颈枕水杯\n到了先去酒店放行李，然后十一点半一起吃饭\n下午的会从一点半开始，中间会休息十五分钟。',
+    '早上八点半在公司楼下集合，千万不要迟到了\n车是九点出发，大概十点半到，带好颈枕水杯\n到了先去酒店放行李，然后十一点半一起吃饭\n下午的会从一点半开始，中间会休息十五分钟。',
+  ],
   'signs that Markdown would take': [
     '用 List<String> 存，乘法写 3*4*5。\n路径是 C:\\Users\\me，变量叫 __init__。\n[1]: https://example.com\n---\n人均100~150元，排队30~40分钟',
     '用 List\\<String> 存，乘法写 3\\*4\\*5。\n\n路径是 C:\\\\Users\\\\me，变量叫 \\_\\_init\\_\\_。\n\n\\[1\\]: https://example.com\n\n---\n\n人均100\\~150元，排队30\\~40分钟',
@@ -57,7 +139,7 @@ const html = (md: string) => {
   return box
 }
 /** Marks that a list, a divider or a sheet draws in its own way; in Markdown, its signs too. */
-const MARKS = /^[ \u3000]*(?:[•□☑]|\d+[.、]|（\d+）|[①②]|\d\ufe0f\u20e3|[-—]{3,}$|\+{3}$)/gm
+const MARKS = /^[ \u3000]*(?:[•□☑·]|o\t|- |\d+[.、]|（\d+）|[①②]|\d\ufe0f\u20e3|[-—]{3,}$|\+{3}$)/gm
 const SIGNS = /^(?:> |#+ |[-|]+$)|[*`|]/gm
 /** What of a text cannot be found in its picture, in the order it was written. */
 function lost(text: string) {
