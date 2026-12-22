@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLang, useT } from '../i18n'
 import type { Doc } from '../store/db'
 import { useDocs } from '../store/docs'
+import { local } from '../store/local'
 import { useStyles } from '../store/styles'
 import { downloadFile } from '../engine/share'
 import { useToast } from './hooks'
@@ -42,7 +43,7 @@ export function DocMenu({ compact }: { compact?: boolean }) {
   const [find, setFind] = useState('')
   const [working, setWorking] = useState(false)
   const file = useRef<HTMLInputElement>(null)
-  const last = Number(localStorage.getItem('lc.lastBackup')) || 0
+  const last = Number(local.get('lc.lastBackup')) || 0
 
   const onDelete = async (id: string, title: string) => {
     const kept = await remove(id)
@@ -55,7 +56,7 @@ export function DocMenu({ compact }: { compact?: boolean }) {
       await flush()
       const r = await (await import('../store/backup')).makeBackup()
       downloadFile(r.file)
-      localStorage.setItem('lc.lastBackup', String(Date.now()))
+      local.set('lc.lastBackup', String(Date.now()))
       toast(t('backupDone', { n: r.docs }))
     } catch (e) {
       toast(t('failed', { msg: (e as Error).message }))
