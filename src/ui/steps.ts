@@ -19,8 +19,14 @@ export const useStep = create<Step>(here)
 
 /** on the way back: the browser takes a moment, and a second tap must not count */
 let leaving = false
-addEventListener('popstate', () => {
+addEventListener('popstate', (e) => {
   leaving = false
+  // a swipe from the edge of the screen has moved the page already: do not do it again
+  if (e.hasUAVisualTransition) {
+    const page = document.documentElement
+    page.dataset.still = ''
+    setTimeout(() => delete page.dataset.still, 300)
+  }
   useStep.setState(here())
 })
 

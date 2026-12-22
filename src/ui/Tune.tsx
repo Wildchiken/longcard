@@ -4,7 +4,8 @@ import { downloadFile } from '../engine/share'
 import type { Block } from '../engine/types'
 import { useLang, useT, type Key } from '../i18n'
 import { baseOf, presetOf, resetStyle } from '../store/choose'
-import { useDocs } from '../store/docs'
+import { StoreError } from '../store/db'
+import { fontUsers, useDocs } from '../store/docs'
 import { useStyles, writeTemplates } from '../store/styles'
 import { chosenOf, isLive, optionsOf, type Setting } from '../style/live'
 import { presetById } from '../style/presets'
@@ -267,6 +268,8 @@ function Fonts({ c }: { c: Ctx }) {
   const toast = useToast((s) => s.show)
   const { fonts, addFont, removeFont } = useStyles()
   const input = useRef<HTMLInputElement>(null)
+  /** a font that texts are set in: asked once more before it goes */
+  const [sure, setSure] = useState('')
   useEffect(() => void loadLetters(new Map(FONT_CHOICES.map((f) => [`400 15px ${f.family.map((x) => `"${x}"`).join(', ')}`, new Set(f[lang])])), 2), [lang])
   const options = [
     ...FONT_CHOICES.map((f) => ({ id: f.key, name: f[lang], face: <span style={{ fontFamily: f.family.map((x) => `"${x}"`).join(', ') }}>{f[lang]}</span> })),
@@ -278,8 +281,8 @@ function Fonts({ c }: { c: Ctx }) {
       const f = await addFont(file)
       c.set({ fonts: { body: `custom:${f.id}` } })
       toast(t('fUploaded', { name: f.name }))
-    } catch {
-      toast(t('fBad'))
+    } catch (e) {
+      toast(t(!(e instanceof StoreError) ? 'fBad' : e.why === 'full' ? 'noRoomFile' : 'notStored'))
     }
   }
   return (
@@ -309,9 +312,17 @@ function Fonts({ c }: { c: Ctx }) {
           {fonts.map((f) => (
             <li key={f.id}>
               <span>{f.name}</span>
-              <button className="btn ghost icon sm" aria-label={`${t('delete')} ${f.name}`} onClick={() => void removeFont(f.id)}>
+              <button className="btn ghost icon sm" aria-label={`${t('delete')} ${f.name}`} onClick={() => (fontUsers(f.id) ? setSure(sure === f.id ? '' : f.id) : void removeFont(f.id))}>
                 <Icon.trash />
               </button>
+              {sure === f.id && (
+                <div className="sure" role="alert">
+                  <p className="hint">{t('fontUsed', { n: fontUsers(f.id) })}</p>
+                  <button className="btn sm" onClick={() => (setSure(''), void removeFont(f.id))}>
+                    {t('delete')}
+                  </button>
+                </div>
+              )}
             </li>
           ))}
         </ul>

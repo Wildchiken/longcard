@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '../../engine/types'
 import { presetById } from '../../style/presets'
+import { mergeSpec } from '../../style/spec'
 import { local } from '../local'
 import { readDoc, readSettings } from '../read'
 
@@ -10,6 +11,12 @@ describe('settings that were stored', () => {
     expect(s).toMatchObject({ watermark: '', signature: '', mode: 'long', ratio: '4:5', cover: true, showDate: false })
     expect(s.style.colors.bg).toBe('#123456')
     expect(s.style.colors.text).toMatch(/^#/)
+  })
+
+  it('keep what was changed by hand in other styles, if it is a style', () => {
+    const own = mergeSpec(presetById('cover')!.spec, { colors: { bg: '#123456' } })
+    expect(readSettings({ tuned: { cover: own, book: 7, quote: null } }).tuned).toEqual({ cover: own })
+    expect(readSettings({ tuned: 'x' })).toEqual(readSettings({}))
   })
 
   it('may be missing altogether, or be nonsense', () => {

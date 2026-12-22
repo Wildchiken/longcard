@@ -664,6 +664,7 @@
 
 .mini-list li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -671,7 +672,20 @@
   font-size: 14px;
 }
 
+.mini-list .sure {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 8px;
+}
+
+.mini-list .sure .hint {
+  flex: 1;
+}
+
 .mini-list span {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

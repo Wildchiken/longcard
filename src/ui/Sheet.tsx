@@ -1,4 +1,5 @@
-import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, type FocusEvent, type PointerEvent, type ReactNode } from 'react'
+import { calm } from '../editor/place'
 import { useT } from '../i18n'
 import { Icon } from './icons'
 
@@ -69,6 +70,11 @@ export function Sheet({ name, title, onClose, children, foot, quiet, leaving, si
     else move(0)
   }
 
+  // the keyboard of a phone takes half of the screen: once it is up, show the field again
+  const onFocus = ({ target }: FocusEvent) => {
+    if (target.matches('.input') && matchMedia('(pointer: coarse)').matches) setTimeout(() => target.isConnected && target.scrollIntoView({ block: 'center', behavior: calm() }), 350)
+  }
+
   return (
     <>
       {!quiet && <div className={'scrim' + (leaving ? ' leaving' : '')} onClick={onClose} />}
@@ -80,7 +86,9 @@ export function Sheet({ name, title, onClose, children, foot, quiet, leaving, si
             <Icon.close />
           </button>
         </header>
-        <div className="sheet-body">{children}</div>
+        <div className="sheet-body" onFocus={onFocus}>
+          {children}
+        </div>
         {foot && <footer className="sheet-foot">{foot}</footer>}
       </section>
     </>

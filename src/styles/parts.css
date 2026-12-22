@@ -407,6 +407,22 @@
 
 /* ── a word from the app ── */
 
+/* stays as long as something cannot be saved */
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--raised);
+  font-size: 13px;
+}
+
+.notice span:first-child {
+  margin-right: auto;
+}
+
 .toast {
   position: absolute;
   z-index: 60;

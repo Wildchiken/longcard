@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useState } from 'react'
 import { downloadFile } from '../engine/share'
 import { useT, type Key } from '../i18n'
 import { useDocs } from '../store/docs'
@@ -49,17 +49,6 @@ export function TakeAlong() {
   )
 }
 
-const LINE: CSSProperties = {
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'center',
-  gap: '6px 8px',
-  padding: '8px 16px',
-  borderBottom: '1px solid var(--line)',
-  background: 'var(--raised)',
-  fontSize: 13,
-}
-
 const WHY = { full: 'noRoom', blocked: 'noStore', unread: 'notRead', other: 'notKept' } satisfies Record<string, Key>
 
 /** Stays as long as something cannot be saved: what is the matter, and what to do about it. */
@@ -74,8 +63,8 @@ export function SaveNotice() {
   }, [bothKept]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!saveFailed) return null
   return (
-    <div role="alert" style={LINE}>
-      <span style={{ marginRight: 'auto' }}>{t(WHY[saveFailed])}</span>
+    <div className="notice" role="alert">
+      <span>{t(WHY[saveFailed])}</span>
       <button className="btn sm" onClick={() => void flush().then((ok) => toast(t(ok ? 'saved' : 'stillNotKept')))}>
         {t('tryAgain')}
       </button>

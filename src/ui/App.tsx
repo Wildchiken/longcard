@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { topSpot } from '../editor/place'
 import { loadLetters, quiet } from '../engine/fonts'
@@ -57,11 +57,31 @@ function Pwa() {
   return null
 }
 
+/** What lies along the lower edge of the screen, and is not to be covered. */
+const BARS = '[data-step="write"] .ptools, [data-step="look"] .foot, .sheet-foot, .break-bar'
+
 function ToastView() {
   const { toast, hide } = useToast()
+  const step = useStep()
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const app = el.closest('.app')!
+    const bars = Array.from(app.querySelectorAll(BARS))
+    const place = () => {
+      const end = app.getBoundingClientRect().bottom
+      const up = bars.map((b) => b.getBoundingClientRect()).map((r) => (r.height ? end - r.top : 0))
+      el.style.setProperty('--clear', `${Math.max(0, ...up)}px`)
+    }
+    place()
+    const seen = new ResizeObserver(place)
+    bars.forEach((b) => seen.observe(b))
+    return () => seen.disconnect()
+  }, [toast, step])
   if (!toast) return null
   return (
-    <div className="toast" role="status" key={toast.id}>
+    <div className="toast" role="status" key={toast.id} ref={box}>
       <span>{toast.text}</span>
       {toast.action && (
         <button

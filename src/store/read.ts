@@ -43,9 +43,18 @@ export function goodSettings(raw: unknown): Partial<DocSettings> {
   return Object.fromEntries(good)
 }
 
+/** Styles that were changed by hand before the text went on to another one. */
+function goodStyles(raw: unknown): Pick<DocSettings, 'tuned'> {
+  const good = Object.entries(Object(raw) as object).flatMap(([id, x]) => {
+    const spec = sanitizeSpec(x)
+    return spec ? [[id, moveOn(id, spec)]] : []
+  })
+  return good.length ? { tuned: Object.fromEntries(good) } : {}
+}
+
 export function readSettings(raw: unknown): DocSettings {
-  const s = Object(raw) as { style?: unknown; themeId?: unknown }
-  const rest = { ...DEFAULT_SETTINGS, ...goodSettings(raw), fontScale: 1 }
+  const s = Object(raw) as { style?: unknown; themeId?: unknown; tuned?: unknown }
+  const rest = { ...DEFAULT_SETTINGS, ...goodSettings(raw), ...goodStyles(s.tuned), fontScale: 1 }
   const spec = sanitizeSpec(s.style)
   if (!spec) {
     const p = presetById(find(OLD_THEMES, s.themeId) ?? DEFAULT_SETTINGS.styleId)!
