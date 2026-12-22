@@ -3,7 +3,7 @@ import type { Doc } from '../db'
 import { SAMPLE_ZH } from '../sample'
 
 // One database for all "tabs"; every tab is the store loaded once more.
-const db = vi.hoisted(() => ({ texts: new Map<string, Doc>(), refuse: '' as '' | 'full' | 'other', reads: true, tabs: [] as (() => void)[], delay: 0 }))
+const db = vi.hoisted(() => ({ texts: new Map<string, Doc>(), refuse: '' as '' | 'full' | 'other', room: Infinity, reads: true, tabs: [] as (() => void)[], delay: 0 }))
 
 vi.mock('../db', () => {
   class StoreError extends Error {
@@ -32,6 +32,8 @@ vi.mock('../db', () => {
       await write()
       const now = structuredClone(db.texts.get(id) ?? null)
       const next = f(now)
+      const others = [...db.texts.values()].filter((d) => d.id !== next.id)
+      if (others.reduce((n, d) => n + d.content.length, next.content.length) > db.room) throw new StoreError('full')
       db.texts.set(next.id, structuredClone(next))
       tell()
       return { now, next }
@@ -51,6 +53,15 @@ vi.mock('../db', () => {
 
 const wait = (ms = 0) => vi.advanceTimersByTimeAsync(ms)
 
+/** the pages that are open: each holds a lock */
+const open = new Set<string>()
+const locks = { request: (name: string) => (open.add(name), new Promise(() => {})), query: async () => ({ held: [...open].map((name) => ({ name })) }) }
+/** All tabs are gone, and none had the time to say so. */
+const crash = () => {
+  open.clear()
+  db.tabs = []
+}
+
 async function tab() {
   vi.resetModules()
   const { useDocs } = await import('../docs')
@@ -61,6 +72,11 @@ async function tab() {
 }
 
 const unsaved = () => Object.keys(localStorage).filter((k) => k.startsWith('lc.unsaved'))
+/** What a page leaves behind that could not take it away again, perhaps with something typed since. */
+const leave = (json: string, more: Partial<Doc> = {}) => {
+  const { list } = JSON.parse(json)
+  localStorage.setItem('lc.unsaved.gone', JSON.stringify({ gone: true, list: [{ ...list[0], doc: { ...list[0].doc, ...more } }] }))
+}
 const words = () => [...db.texts.values()].filter((d) => !d.deletedAt).map((d) => d.content)
 const long = '这是很长的一篇。'.repeat(30)
 
@@ -75,7 +91,9 @@ beforeEach(() => {
     })
   }
   vi.useFakeTimers({ now: new Date('2026-12-22T10:00:00') })
-  Object.assign(db, { refuse: '', reads: true, tabs: [], delay: 0 })
+  vi.stubGlobal('navigator', { locks })
+  crash()
+  Object.assign(db, { refuse: '', room: Infinity, reads: true, tabs: [], delay: 0 })
   db.texts.clear()
   localStorage.clear()
   localStorage.setItem('lc.lang', 'zh')
@@ -83,6 +101,7 @@ beforeEach(() => {
 afterEach(() => {
   heard.splice(0).forEach((f) => f())
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
@@ -129,7 +148,7 @@ describe('saving', () => {
     db.reads = false
     s().setContent('一二三')
     db.reads = true
-    db.tabs = []
+    crash()
     const next = await tab()
     expect(next().doc!.content).toBe('一二三')
     await wait(600)
@@ -145,12 +164,10 @@ describe('saving', () => {
     const [key] = unsaved()
     const left = localStorage.getItem(key)!
     await wait(600)
-    s().setContent('一二三')
-    await wait(600)
     expect(unsaved()).toEqual([])
-    localStorage.setItem('lc.unsaved.gone', left.replace('一二', '一二三').replace(/"updatedAt":\d+/, `"updatedAt":${s().doc!.updatedAt}`))
+    leave(left)
     const next = await tab()
-    expect([next().doc!.content, next().dirty, next().docs.length]).toEqual(['一二三', false, 2])
+    expect([next().doc!.content, next().dirty, next().docs.length]).toEqual(['一二', false, 2])
     expect(unsaved()).toEqual([])
   })
 })
@@ -175,25 +192,28 @@ describe('when saving fails', () => {
     expect(words()).toEqual(expect.arrayContaining(['一二三', '别的']))
   })
 
-  it('still deletes, so that there is room again', async () => {
+  it('stores what still fits, and the rest as soon as something is deleted for good', async () => {
     const s = await tab()
-    await s().create('旧的')
+    await s().create('旧'.repeat(500))
     const old = s().doc!.id
-    await s().create('新的')
-    db.refuse = 'full'
-    s().setContent('新的，长一点')
+    db.room = 1000
+    await s().create(long + long)
+    await s().create('短的')
+    expect(words()).toContain('短的')
+    expect(words()).not.toContain(long + long)
+    expect(s().saveFailed).toBe('full')
     expect(await s().remove(old)).toBe(true)
-    expect(s().bin.map((d) => d.id)).toContain(old)
+    expect(s().bin.map((d) => d.id)).toEqual([old])
     await s().erase(old)
     expect(db.texts.has(old)).toBe(false)
-    expect(s().bin).toEqual([])
-    expect(s().saveFailed).toBe('full')
+    expect(words()).toContain(long + long)
+    expect(s().saveFailed).toBe(false)
   })
 
   it('starts without the database and takes it over when it is back', async () => {
     const first = await tab()
     await first().create('以前的')
-    db.tabs = []
+    crash()
     db.reads = false
     const s = await tab()
     expect(s().ready).toBe(true)
@@ -209,7 +229,7 @@ describe('when saving fails', () => {
   it('keeps what was written before it was back', async () => {
     const first = await tab()
     await first().create('以前的')
-    db.tabs = []
+    crash()
     db.reads = false
     const s = await tab()
     s().setContent('刚写的')
@@ -266,6 +286,28 @@ describe('two tabs', () => {
     expect(words()).not.toContain('乙写的')
   })
 
+  it('keep both only once, though the page was closed before it could say so', async () => {
+    const [a, b] = await two()
+    db.tabs = []
+    a().setContent('甲写的')
+    await wait(600)
+    b().setContent('乙写的')
+    const left = localStorage.getItem(unsaved()[0])!
+    await wait(600)
+    expect(words()).toHaveLength(3)
+    leave(left)
+    const next = await tab()
+    await wait(600)
+    expect(words()).toHaveLength(3)
+    expect(next().bothKept).toBe(0)
+    // it may even have been typed on
+    leave(left, { content: '乙写的，还有', updatedAt: Date.now() })
+    await tab()
+    await wait(600)
+    expect(words()).toHaveLength(3)
+    expect(words()).toEqual(expect.arrayContaining(['甲写的', '乙写的，还有']))
+  })
+
   it('do not delete words they have not seen', async () => {
     const [a, b] = await two('')
     db.tabs = []
@@ -299,19 +341,41 @@ describe('two tabs', () => {
     await s().create('一')
     const doc = { ...s().doc!, content: '一，还有这个', updatedAt: s().doc!.updatedAt + 1 }
     const put = (gone: boolean) => {
-      const newValue = JSON.stringify({ gone, list: [{ doc, base: s().doc, tried: [] }] })
+      const newValue = JSON.stringify({ gone, list: [{ doc, base: s().doc, tried: [], other: 'x' }] })
       localStorage.setItem('lc.unsaved.other', newValue)
       window.dispatchEvent(new StorageEvent('storage', { key: 'lc.unsaved.other', newValue }))
     }
+    open.add('lc.unsaved.other')
     put(false)
     await wait()
     await s().reload()
     expect(s().doc!.content).toBe('一')
+    expect((await tab())().doc!.content).toBe('一')
     put(true)
     await wait()
     expect(s().doc!.content).toBe('一，还有这个')
-    await wait(600)
+    await wait(700)
     expect(words()).toContain('一，还有这个')
+    expect(words()).toHaveLength(2)
+    expect(unsaved()).toEqual([])
+  })
+
+  it('wait with what a page has left behind while they are writing in the same text', async () => {
+    const [a, b] = await two()
+    a().setContent('甲写的')
+    const left = localStorage.getItem(unsaved()[0])!
+    b().setContent('乙写的')
+    // the first is closed; the database has its words after all, but nobody was told
+    db.tabs = []
+    db.texts.set(a().doc!.id, a().doc!)
+    leave(left)
+    await b().reload()
+    expect(b().doc!.content).toBe('乙写的')
+    await wait(600)
+    expect(b().doc!.content).toBe('乙写的')
+    expect(b().docs.map((d) => d.content)).toEqual(expect.arrayContaining(['甲写的', '乙写的']))
+    await wait(600)
+    expect(words()).toHaveLength(3)
     expect(unsaved()).toEqual([])
   })
 
