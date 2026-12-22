@@ -234,8 +234,9 @@ function findLabels(lines: Line[]) {
   let rows = 0
   /** 清水 1.5升, after 红豆 200克 */
   const inColumn = (i: number) => {
+    const own = rowOf(lines[i].text)
     let j = i
-    while (!lines[j].gap && lines[j - 1]?.text && !lines[j - 1].as) if (rowOf(lines[--j].text) & rowOf(lines[i].text)) return true
+    while (own && !lines[j].gap && lines[j - 1]?.text && !lines[j - 1].as) if (rowOf(lines[--j].text) & own) return true
     return false
   }
   lines.forEach((l, i) => {

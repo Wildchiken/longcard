@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { toBlocks } from '../../engine/render'
 import { domToMd, isMarkdown, mdToHtml, pastedHtml, pastedText } from '../md'
+import { plainLines, understand } from '../read'
 
 // Texts as they come out of a phone, and the documents they mean.
 const READ: Record<string, [string, string]> = {
@@ -312,6 +313,18 @@ describe('pasting plain text', () => {
   it('keeps a signature together, and paragraphs apart', () => {
     expect(pastedText('致毕业生：\n愿你们走出校门的时候，仍然记得第一次走进来的样子。\n                  班主任 陈老师\n                  2026年6月')).toMatch(/班主任 陈老师\n2026年6月$/)
     expect(pastedText('　　第一段话\n　　第二段话写得比第一段长一些，也比一句诗要长')).toBe('第一段话\n\n第二段话写得比第一段长一些，也比一句诗要长')
+  })
+
+  it('takes no longer for a line the more there are above it', () => {
+    const took = (many: number) => {
+      const lines = plainLines(Array.from({ length: many }, (_, i) => '苹果' + '一二三四五六七八九'[i % 9] + '个').join('\n'))
+      const from = performance.now()
+      understand(lines, true, true)
+      return performance.now() - from
+    }
+    took(400)
+    // ten times the lines: a hundred times the work, if each looked at all the others
+    expect(took(4000)).toBeLessThan(40 * Math.max(4, took(400)))
   })
 
   it('reads nothing where there is nothing', () => {
