@@ -226,6 +226,7 @@ describe('titles', () => {
     ['给新手的咖啡机选购建议', 7, ['给新手的', '咖啡机选购建议']],
     ['和楼下面馆老板聊了二十分钟', 8, ['和楼下面馆老板', '聊了二十分钟']],
     ['第一次一个人去看病', 7, ['第一次', '一个人去看病']],
+    ['第一次一个人去看病', 4, ['第一次', '一个人', '去看病']],
     ['凌晨四点的菜市场', 7, ['凌晨四点的', '菜市场']],
   ])('does not cut a word the dictionary lacks, or a number from its counter: %s', (t, em, want) => {
     expect(title(t, em).join('/').replace(/\/$/, '')).toBe(want.join('/'))
@@ -248,8 +249,11 @@ describe('titles', () => {
     for (const t of all) for (let em = 4; em <= 14; em++) for (const l of title(t, em).slice(0, -1)) expect(l).not.toMatch(/[不没别未勿莫沒別]$/)
   })
 
-  it('does not break a title inside an English word', () => {
+  it('keeps the small words of an English title with what they belong to', () => {
     expect(title('Field notes from a small-town bakery', 8)).toEqual(['Field notes from', 'a small-town', 'bakery'])
+    expect(title('Field notes from a small-town bakery', 10)).toEqual(['Field notes from', 'a small-town bakery'])
+    expect(title('A letter to my younger self', 9)).toEqual(['A letter to', 'my younger self'])
+    expect(title('How to write a great README in 10 minutes', 6)).toEqual(['How to write', 'a great', 'README in', '10 minutes'])
   })
 
   it('leaves out a mark at a line end only if nothing else is lost', () => {

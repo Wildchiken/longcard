@@ -413,8 +413,9 @@ const COUNTER = OF_THINGS + '次天年月日点分秒号楼层米斤元步遍回
 const HAS_NUMBER = /(?:[月年日时]薪|人均|均价|[年月]入|凌晨|[早晚]上|[上中下]午) ?$/
 /** two words the dictionary takes for one: "我在", "了三", "一个人去" */
 const TWO_IN_ONE = /^([我你您他她它了]|人(?=[去在来來说說]))([^们們的国國校家乡人解结].*)$/
-/** little words that lean on the word after them */
-const LEANS_ON_NEXT = /^(a|an|the|of|to|in|on|at|for|and|or|with|my|your|is)$/i
+/** English: "a / bakery", "10 / minutes" are worse than "from / a bakery" */
+const ARTICLES = /^(?:an?|the|my|your|our|\d+)$/i
+const PREPOSITIONS = /^(?:of|to|in|on|at|for|from|by|with|and|or|is)$/i
 
 /** What a break costs. From here on it is a mistake ("8 / 件事", "体检 / 表"), not a matter of taste; */
 const BAD = 0.8
@@ -496,11 +497,12 @@ function wordsIn(text: string): Word[] {
       const before = prev?.role ?? 'mark'
       let role = roleOf(s)
       if (before === 'mark' && PLACES.includes(s)) role = 'thing'
-      // 写好, 一封信; 三年时间
+      // 写好, 三年时间
       if ((s === '好' && (before === 'doing' || before === 'thing')) || (/^[时時][间間]$/.test(s) && before === 'time')) role = 'tail'
       // 整理好衣柜, 日子过成诗
       if ('好过'.includes(s) && before === 'word') role = 'joint'
-      if (role === 'doing' && before === 'counted') role = 'thing'
+      // 一封信, but 一个人去
+      if (role === 'doing' && before === 'counted' && !prev.s.endsWith('人')) role = 'thing'
       // a number and what it counts by are one word, and so are 一个人 and 该不该
       const counts =
         prev && ((endsInNumber(prev.s) && (COUNTER.includes(s[0]) || isNumber(s)) && !/^年[终度底]/.test(s)) || (before === 'counted' && s === '人'))
@@ -549,7 +551,7 @@ function phraseCosts(text: string): Map<number, number> {
     if (role(i - 2) === 'tail' && a.role === 'who') return 0.1
     if (a.role === 'tail' && b.role === 'who') return 0.5
     if (/[的了着]$/.test(a.s)) return Math.max(0.04, COST[b.role][0] < BAD ? 0 : COST[b.role][0])
-    if (a.role === 'link' && /[不没别沒別]/.test(a.s)) return 0.6
+    if (a.role === 'link' && /[不没别沒別]/.test(a.s)) return 0.45
     if (/^[为為]什[么麼]$/.test(a.s)) return 0.1
     // two plain words on their own are mostly one thing ("通货膨胀"), more of them may part anywhere
     if (plain(i - 1) && plain(i) && !plain(i - 2) && !plain(i + 1)) return 0.4
@@ -599,7 +601,7 @@ function titleBreaks(atoms: Atom[]): Stop[] {
     else if (EMOJI.test(next.text)) cost = BAD
     else if (/^[\u3041-\u309f]/.test(next.text)) cost = BAD
     // Latin words in a row are one name in a Chinese title
-    else if (prev.kind === 'word' && next.kind === 'word') cost = mixed ? BAD : LEANS_ON_NEXT.test(prev.text) ? 0.2 : 0.05
+    else if (prev.kind === 'word' && next.kind === 'word') cost = mixed ? BAD : ARTICLES.test(prev.text) ? 0.5 : PREPOSITIONS.test(prev.text) ? 0.3 : 0.1
     // a space typed between Chinese words is a pause
     else if (spaced && prev.kind === 'cjk' && next.kind === 'cjk') cost = -0.2
     out.push({ at: i, cost })
