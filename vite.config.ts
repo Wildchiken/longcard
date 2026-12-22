@@ -20,7 +20,8 @@ export default defineConfig({
     woff2Only,
     react(),
     VitePWA({
-      registerType: 'prompt',
+      // a new version takes over by itself; src/ui/App.tsx decides when to reload
+      registerType: 'autoUpdate',
       includeAssets: ['favicon-64.png', 'apple-touch-icon.png'],
       manifest: {
         name: 'Longcard',
