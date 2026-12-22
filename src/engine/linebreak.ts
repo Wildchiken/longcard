@@ -4,7 +4,9 @@ import type { Measurer, Run } from './types'
 // - any two CJK characters may break apart, Latin words stay whole
 // - kinsoku: closing punctuation never starts a line, opening never ends one
 // - a thin gap is added between CJK and Latin letters (no space typed)
-// - optional full justification
+// - optional full justification, in which marks and gaps may also give a little
+// - the lines of a paragraph are chosen together, not one after the other
+// - titles break between phrases
 
 const NO_START = new Set(
   Array.from(
@@ -25,22 +27,28 @@ const closers = (opt: BreakOptions) => (opt.vertical ? CLOSERS_V : CLOSERS)
 const fullMark = (a: Atom | undefined, set: Set<string>, size: number) => !!a && set.has(a.text) && a.w > size * 0.8
 
 /** How much of an atom's width may hang past the line end. */
-function hang(a: Atom | undefined, opt: BreakOptions) {
-  return a && fullMark(a, closers(opt), opt.size) ? a.w * 0.5 : 0
-}
+const hang = (a: Atom | undefined, opt: BreakOptions) => (a && fullMark(a, closers(opt), opt.size) ? a.w * 0.5 : 0)
+/** An opening bracket or quote at the start of a line keeps only its ink: its blank half would make the line look indented. */
+const cut = (a: Atom | undefined, opt: BreakOptions) => (a && fullMark(a, OPENERS, opt.size) ? a.w * 0.5 : 0)
 
 const CJK_RE =
   /[\u2E80-\u2FFF\u3000-\u303F\u3040-\u30FF\u3100-\u312F\u31A0-\u31FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF\u{20000}-\u{2FA1F}]/u
-const CJK_PUNCT_RE = /[\u3000-\u303F\uFF00-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65\uFE30-\uFE4F]/
+const CJK_PUNCT_RE = /[\u3000-\u303F\uFF00-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65\uFE30-\uFE4F“”‘’—…]/
 const ALNUM_RE = /[\p{L}\p{N}]/u
 const SPACE_RE = /^[ \t\u00a0]+$/
+/** a picture, a flag, a keycap: a cell of its own, like a Chinese character */
+export const EMOJI = /^(?![©®™])(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|[\d#*]\ufe0f?\u20e3)/u
 
 const segmenter =
   typeof Intl !== 'undefined' && 'Segmenter' in Intl
     ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
     : null
 
+/** Text in which every code unit is a character of its own; finding that out is much faster than asking the segmenter. */
+const SIMPLE = /^[\t\n\u0020-\u02ff\u2010-\u2027\u3000-\u3029\u3030-\u3098\u309b-\u9fff\uff00-\uffef]*$/
+
 function graphemes(s: string): string[] {
+  if (SIMPLE.test(s)) return s.split('')
   if (segmenter) return Array.from(segmenter.segment(s), (x) => x.segment)
   return Array.from(s)
 }
@@ -51,10 +59,15 @@ interface Atom {
   text: string
   kind: Kind
   run: number
+  font: string
   w: number
   glue: boolean // may not break before this atom
   gap: number // extra space before this atom (CJK/Latin spacing)
-  squeezed?: boolean // drawn narrower than its glyph: the next atom must be placed on its own
+  give: number // how much of the space before it can go when a line is a little too long
+  tight?: boolean // goes on with the word before it: no space comes between when a line is spread
+  hard?: boolean // a break before this atom cuts a word, or parts what belongs together
+  shift?: number // drawn this many ems from its place, for the ink to be there
+  squeezed?: boolean // not as wide as its glyph: the next atom must be placed on its own
 }
 
 export interface PlacedAtom {
@@ -62,6 +75,8 @@ export interface PlacedAtom {
   x: number
   w: number
   run: number
+  /** draw it this many ems to the right of x */
+  shift?: number
 }
 
 export interface Line {
@@ -76,8 +91,6 @@ export interface BreakOptions {
   /** left indent of line n (drop caps, first-line indent) */
   indent?: (line: number) => number
   justify?: boolean
-  /** most extra space per gap a justified line may take, in ems (default 0.12) */
-  stretch?: number
   /** font size of the base text, used for CJK/Latin spacing */
   size: number
   fontOf: (run: Run) => string
@@ -86,410 +99,557 @@ export interface BreakOptions {
   vertical?: boolean
 }
 
-function classify(g: string): Kind {
-  if (g === '\n') return 'nl'
-  if (SPACE_RE.test(g)) return 'space'
-  if (CJK_RE.test(g)) return 'cjk'
-  return 'word'
+// ── from text to atoms ──
+
+/** Marks that Chinese and English share: English between two Latin neighbours, Chinese anywhere else. */
+const SHARED = /[“”‘’—…]/
+/**
+ * Most of our fonts give a quote a whole square, a hole in the middle of "don’t".
+ * The ink is in this part of it, in ems: where it begins, how wide it is.
+ * (Safari does not tell the ink of a glyph, or else we could ask for it.)
+ */
+const QUOTES: Record<string, [number, number]> = { '“': [0.5, 0.5], '”': [0, 0.5], '‘': [0.72, 0.28], '’': [0, 0.28] }
+const QUOTE = /[“”‘’]/
+
+function isChinese(text: string, at: number) {
+  const latin = (step: number) => {
+    let i = at + step
+    while (text[i] === ' ' || SHARED.test(text[i] ?? '')) i += step
+    return /[^\n]/.test(text[i] ?? '') && !CJK_RE.test(text[i])
+  }
+  return !(latin(-1) && latin(1))
 }
 
-/** The pieces a stretch of text is measured in: CJK characters, spaces, whole words. */
-export function tokens(text: string): string[] {
-  const out: string[] = []
+/** "state-of-the-art" may break after a hyphen, "GPT-4", "2020—2026" and "e-mail" may not */
+const AT_HYPHEN = /(?<=\p{L}{2}[-–—])(?=\p{L}{3})/u
+const ADDRESS = /^(?:https?:\/\/|www\.)|^[^@]+@[^@]+\.|^(?=.*[a-z])(?=.{12})(?:.*[/_?&=]){2}/i
+/** an address breaks after its marks, with more than a letter or two for the next line */
+const IN_ADDRESS = /(?<=[/?&=_@-]|\D\.)(?=[^/?&=_.@-]{3})/
+
+interface Piece {
+  text: string
+  kind: Kind
+  /** goes on with the word before it */
+  tight?: boolean
+}
+
+/** What a stretch of text is measured in: CJK characters, spaces, words. `all` is the text it stands in, from `at` on. */
+function pieces(text: string, all = text, at = 0): Piece[] {
+  const out: Piece[] = []
+  const shared = SHARED.test(text) && CJK_RE.test(all)
   let word = ''
+  const flush = () => {
+    if (word) word.split(ADDRESS.test(word) ? IN_ADDRESS : AT_HYPHEN).forEach((t, i) => out.push({ text: t, kind: 'word', tight: i > 0 }))
+    word = ''
+  }
   for (const g of graphemes(text)) {
-    if (classify(g) === 'word') {
+    const cjk = CJK_RE.test(g) || EMOJI.test(g) || (shared && SHARED.test(g) && isChinese(all, at))
+    at += g.length
+    if (!cjk && g !== '\n' && !SPACE_RE.test(g)) {
       word += g
       continue
     }
-    if (word) out.push(word)
-    word = ''
-    out.push(g)
+    flush()
+    const prev = out[out.length - 1]
+    // —— and …… are one mark
+    if ((g === '—' || g === '…') && prev?.text === g) prev.text += g
+    else out.push({ text: g, kind: cjk ? 'cjk' : g === '\n' ? 'nl' : 'space' })
   }
-  if (word) out.push(word)
+  flush()
   return out
 }
 
+/** The pieces a stretch of text is measured in. */
+export const tokens = (text: string) => pieces(text).map((p) => p.text)
+
 function atomize(runs: Run[], opt: BreakOptions): Atom[] {
+  const { size, measure } = opt
+  const all = runs.map((r) => r.text).join('')
   const atoms: Atom[] = []
+  let at = 0
   runs.forEach((run, ri) => {
     const font = opt.fontOf(run)
-    let word = ''
-    const flushWord = () => {
-      if (!word) return
-      atoms.push({ text: word, kind: 'word', run: ri, w: opt.measure.width(word, font), glue: false, gap: 0 })
-      word = ''
+    for (const { text, kind, tight } of pieces(run.text, all, at)) {
+      const atom = { text, kind, run: ri, font, w: 0, glue: false, gap: 0, give: 0, tight }
+      if (kind === 'word' && QUOTE.test(text) && measure.width('’', font) > size * 0.8) {
+        text.split(/(?<=[“”‘’])|(?=[“”‘’])/).forEach((t, i) => {
+          const part = { ...atom, text: t, glue: i > 0, tight: tight || i > 0 }
+          const [from, w] = QUOTES[t] ?? []
+          atoms.push(w ? { ...part, w: w * size, shift: -from!, squeezed: true } : { ...part, w: measure.width(t, font) })
+        })
+      } else atoms.push({ ...atom, w: kind === 'nl' ? 0 : measure.width(text, font) })
     }
-    for (const g of graphemes(run.text)) {
-      const k = classify(g)
-      // punctuation like "," or ")" stuck to a Latin word stays inside it
-      if (k === 'word') {
-        word += g
-        continue
-      }
-      flushWord()
-      atoms.push({ text: g, kind: k, run: ri, w: k === 'nl' ? 0 : opt.measure.width(g, font), glue: false, gap: 0 })
-    }
-    flushWord()
+    at += run.text.length
   })
 
-  for (let i = 0; i < atoms.length; i++) {
+  for (let i = 1; i < atoms.length; i++) {
     const a = atoms[i]
     const prev = atoms[i - 1]
-    if (!prev || prev.kind === 'nl' || a.kind === 'nl') continue
+    if (prev.kind === 'nl' || a.kind === 'nl') continue
     const firstChar = Array.from(a.text)[0]
     const prevLast = Array.from(prev.text).pop()!
     // a run boundary inside a Latin word ("**Long**card") must not break
-    if (a.kind === 'word' && prev.kind === 'word') a.glue = true
-    if (NO_START.has(firstChar) && a.kind !== 'space') a.glue = true
+    if (a.kind === 'word' && prev.kind === 'word' && !a.tight) a.glue = a.tight = true
+    // but "’n’" and ".NET" do start one
+    const begins = prev.kind === 'space' && (a.squeezed || ALNUM_RE.test(a.text))
+    if (NO_START.has(firstChar) && a.kind !== 'space' && !begins) a.glue = true
     if (NO_END.has(prevLast) && prev.kind !== 'space') a.glue = true
+    if (prev.kind === 'space') a.give = prev.w * 0.25
     // CJK ideograph next to a Latin letter or digit: add a little air
     const cjkLatin =
       (prev.kind === 'cjk' && !CJK_PUNCT_RE.test(prevLast) && a.kind === 'word' && ALNUM_RE.test(firstChar)) ||
       (a.kind === 'cjk' && !CJK_PUNCT_RE.test(firstChar) && prev.kind === 'word' && ALNUM_RE.test(prevLast))
-    if (cjkLatin) a.gap = opt.size * 0.22
-    // two marks side by side ("。”", "，“"): the first gives up its blank half
-    if (fullMark(prev, closers(opt), opt.size) && (fullMark(a, closers(opt), opt.size) || fullMark(a, OPENERS, opt.size))) {
+    if (cjkLatin) {
+      a.gap = size * 0.22
+      a.give = size * 0.1
+    }
+    const closed = fullMark(prev, closers(opt), size)
+    const opens = fullMark(a, OPENERS, size)
+    if (closed && (opens || fullMark(a, closers(opt), size))) {
+      // two marks side by side ("。”", "，“"): the first gives up its blank half
       prev.w *= 0.5
       prev.squeezed = true
-    }
+    } else if (opens && fullMark(prev, OPENERS, size)) a.gap = -a.w * 0.5
+    else if (closed) a.give = prev.w * 0.25
+    else if (opens) a.give = a.w * 0.25
   }
   return atoms
 }
 
-/** Split a word that is wider than the line into pieces that fit. */
-function splitLong(a: Atom, max: number, opt: BreakOptions, runs: Run[]): Atom[] {
-  const font = opt.fontOf(runs[a.run])
+const widthOf = (atoms: Atom[]) => atoms.reduce((s, a, i) => s + a.w + (i ? a.gap : 0), 0)
+
+/** how many letters an atom counts for: a line should not have only one */
+const lettersOf = (a: Atom) => (a.kind === 'word' ? a.text.length / 2 : a.kind === 'space' || CJK_PUNCT_RE.test(a.text) ? 0 : 1)
+
+/** What is wider than a line and has no place to break may break anywhere, as a last resort. */
+function openUp(atoms: Atom[], opt: BreakOptions, max: number): Atom[] {
   const out: Atom[] = []
-  let cur = ''
-  for (const g of graphemes(a.text)) {
-    const next = cur + g
-    if (cur && opt.measure.width(next, font) > max) {
-      out.push({ ...a, text: cur, w: opt.measure.width(cur, font), glue: false, gap: 0 })
-      cur = g
-    } else cur = next
+  for (let i = 0, j; i < atoms.length; i = j) {
+    for (j = i + 1; j < atoms.length && atoms[j].glue; ) j++
+    const group = atoms.slice(i, j)
+    if (widthOf(group) <= max) {
+      out.push(...group)
+      continue
+    }
+    group.forEach((a, k) => {
+      const parts = a.kind === 'word' ? graphemes(a.text) : [a.text]
+      parts.forEach((text, n) => {
+        const part = { ...a, text, w: parts.length > 1 ? opt.measure.width(text, a.font) : a.w, hard: k + n > 0, glue: k + n ? false : a.glue }
+        out.push(n ? { ...part, gap: 0, give: 0, tight: true } : part)
+      })
+    })
   }
-  if (cur) out.push({ ...a, text: cur, w: opt.measure.width(cur, font), glue: false, gap: 0 })
-  if (out.length) out[0] = { ...out[0], glue: a.glue, gap: a.gap }
   return out
 }
 
-const lineChars = (l: Line) => l.atoms.reduce((n, a) => n + graphemes(a.text).filter((g) => !NO_START.has(g) && !SPACE_RE.test(g)).length, 0)
-
-/**
- * Break a paragraph into lines. A last line holding a single character looks
- * like a mistake, so the paragraph is re-wrapped a little narrower to pull a
- * second character down, when that keeps the same number of lines.
- */
-export function breakLines(runs: Run[], opt: BreakOptions): Line[] {
-  const lines = breakRaw(runs, opt, opt.maxWidth)
-  const n = lines.length
-  if (n < 2 || lines.slice(0, -1).some((l) => l.last) || lineChars(lines[n - 1]) > 1) return lines
-  // narrow only the lines just before the end, so the rest of the paragraph keeps its breaks
-  for (const back of [2, 3, n]) {
-    for (const k of [1.05, 2.1]) {
-      const from = Math.max(0, n - back)
-      // a little more stretch is a fair price for not leaving one character alone
-      const again = breakRaw(runs, { ...opt, stretch: 0.15 }, (i) => (i >= from ? opt.maxWidth - opt.size * k : opt.maxWidth))
-      // only if every other line still fills the measure (no visible gap)
-      const full = !opt.justify || again.slice(0, -1).every((l, i) => l.width >= opt.maxWidth - (opt.indent?.(i) ?? 0) - 0.5)
-      if (again.length === n && lineChars(again[n - 1]) > 1 && full) return again
-    }
-    if (back >= n) break
-  }
-  return lines
-}
-
-function breakRaw(runs: Run[], opt: BreakOptions, fit: number | ((line: number) => number)): Line[] {
-  const fitWidth = (line: number) => (typeof fit === 'number' ? fit : fit(line))
-  const atoms = atomize(runs, opt)
-  const lines: Line[] = []
-  let cur: Atom[] = []
-  let curW = 0
-  const indentOf = (n: number) => opt.indent?.(n) ?? 0
-  // lines are filled to fitWidth but justified to the full width
-  let lineMax = fitWidth(0) - indentOf(0)
-
-  const finish = (last: boolean) => {
-    while (cur.length && cur[cur.length - 1].kind === 'space') {
-      curW -= cur[cur.length - 1].w + cur[cur.length - 1].gap
-      cur.pop()
-    }
-    lines.push(place(cur, curW, last, opt.maxWidth - indentOf(lines.length), indentOf(lines.length), opt))
-    cur = []
-    curW = 0
-    lineMax = fitWidth(lines.length) - indentOf(lines.length)
-  }
-
-  let i = 0
-  while (i < atoms.length) {
-    const a = atoms[i]
-    if (a.kind === 'nl') {
-      finish(true)
-      i++
-      continue
-    }
-    // gather an unbreakable group
-    let j = i + 1
-    while (j < atoms.length && atoms[j].glue && atoms[j].kind !== 'nl') j++
-    const group = atoms.slice(i, j)
-    const groupW = (g: Atom[], atStart: boolean) =>
-      g.reduce((s, x, k) => s + x.w + (k === 0 && atStart ? 0 : x.gap), 0)
-
-    if (cur.length === 0 && group[0].kind === 'space') {
-      i = j
-      continue
-    }
-    let w = groupW(group, cur.length === 0)
-    // "了。" may still fit when the full stop's blank half hangs in the margin
-    if (cur.length && curW + w > lineMax && curW + w - hang(group[group.length - 1], opt) <= lineMax + 0.01) {
-      for (const g of group) {
-        curW += g.w + g.gap
-        cur.push(g)
-      }
-      i = j
-      // the line is full; an explicit break or the paragraph end will close it otherwise
-      if (j < atoms.length && atoms[j].kind !== 'nl') finish(false)
-      continue
-    }
-    if (cur.length && curW + w > lineMax) {
-      finish(false)
-      if (group[0].kind === 'space') {
-        i = j
-        continue
-      }
-      w = groupW(group, true)
-    }
-    if (cur.length === 0 && w > lineMax) {
-      const splittable = group.length > 1 || (group[0].kind === 'word' && graphemes(group[0].text).length > 1)
-      if (splittable) {
-        // too wide even alone: drop the glue and break inside long words
-        const pieces: Atom[] = []
-        for (const g of group) {
-          if (g.kind === 'word' && g.w > lineMax) pieces.push(...splitLong(g, lineMax, opt, runs))
-          else pieces.push({ ...g })
-        }
-        pieces.forEach((p) => (p.glue = false))
-        atoms.splice(i, j - i, ...pieces)
-        continue
-      }
-    }
-    for (let k = 0; k < group.length; k++) {
-      const g = group[k]
-      curW += g.w + (cur.length === 0 ? 0 : g.gap)
-      cur.push(g)
-    }
-    i = j
-  }
-  if (cur.length || lines.length === 0) finish(true)
-  return lines
-}
-
-function place(atoms: Atom[], fullWidth: number, last: boolean, max: number, indent: number, opt: BreakOptions): Line {
+/** Give every atom of a line its place. */
+function place(atoms: Atom[], last: boolean, max: number, indent: number, opt: BreakOptions): Line {
+  const head = cut(atoms[0], opt)
   // measure to the ink: a closing mark's blank half does not count
-  const width = fullWidth - (last ? 0 : hang(atoms[atoms.length - 1], opt))
-  // an opening bracket or quote at the start of a line keeps only its ink:
-  // its blank half would make the line look indented
-  const head = atoms[0]
-  const cut = head && OPENERS.has(head.text) && head.w > opt.size * 0.8 ? head.w * 0.5 : 0
-  let extra = 0
-  if (opt.justify && !last && atoms.length > 1) {
-    const slack = max - width + cut
-    const gaps = atoms.length - 1
-    const per = slack / gaps
-    // past this the letters look scattered: leave the line ragged instead
-    if (slack > 0 && per < opt.size * (opt.stretch ?? 0.12)) extra = per
+  const tail = hang(atoms[atoms.length - 1], opt)
+  const left = max - (widthOf(atoms) - head - tail)
+  let spread = 0
+  let squeeze = 0
+  if (opt.justify && left < -0.01) squeeze = Math.min(1, -left / atoms.reduce((s, a, k) => s + (k ? a.give : 0), 0))
+  else if (opt.justify && !last) {
+    const per = left / Math.max(1, atoms.filter((a, k) => k && !a.tight).length)
+    if (per <= opt.size * LOOSE) spread = per
   }
   const placed: PlacedAtom[] = []
-  let x = indent - cut
+  let x = indent - head
   atoms.forEach((a, k) => {
-    if (k > 0) x += a.gap + extra
+    const gap = k ? a.gap - a.give * squeeze + (a.tight ? 0 : spread) : 0
+    x += gap
     const prev = placed[placed.length - 1]
-    if (extra === 0 && prev && prev.run === a.run && a.gap === 0 && !atoms[k - 1].squeezed) {
+    if (prev && !gap && prev.run === a.run && !a.shift && !atoms[k - 1].squeezed) {
       prev.text += a.text
       prev.w += a.w
-    } else placed.push({ text: a.text, x, w: a.w, run: a.run })
+    } else placed.push({ text: a.text, x, w: a.w, run: a.run, shift: a.shift || undefined })
     x += a.w
   })
-  return { atoms: placed, width: x - indent - (fullWidth - width), last }
+  // the last line counts whole, as long as it fits
+  return { atoms: placed, width: x - indent - (last ? Math.min(tail, Math.max(0, x - indent - max)) : tail), last }
 }
 
-const PAUSE = new Set(Array.from('，。、；：！？）」』》】—｜|:;!?,·'))
-const PHRASE_START = new Set(Array.from('（「『《【“'))
-/** particles lean on the word before them: fine at a line end, wrong at a line start */
-const PARTICLE = new Set(Array.from('的地得了着过吗呢吧啊们之上下里中内外完掉住到'))
-/** characters that are words by themselves, so a line may well start or end with one */
-const FUNCTION = new Set(Array.from('的地得了着过吗呢吧啊们之和与或跟同在从到向往对把被让给是有没不也都就才又再很最更太只还要会能可想去来做看说我你他她它这那哪每各某几两一二三四五六七八九十第老新小大'))
-/** "一顿", "这本": a number stays with what it counts by */
-const NUMERAL = '一二两三四五六七八九十百千几半每这那哪'
-const OF_THINGS = '个只条张本件顿位种些片家座部篇句段封杯碗口块双把份间辆台支朵棵首套盒瓶桌'
-const COUNTER = OF_THINGS + '次天年月日场点分秒号楼层米斤元步遍回节课页版代届类倍岁周季站招趟阵样'
-/** "一个", "三本": what is counted follows */
-const COUNTED = new RegExp(`^[${NUMERAL}]+[${OF_THINGS}]$`)
+// ── paragraphs ──
+
+/** With more space than this between its letters, in ems, a line falls apart: it is left ragged instead. */
+const LOOSE = 0.14
+/** What a line more costs, next to lines that are spread or squeezed. */
+const LINE = 2
+
+/** Break a paragraph into lines. */
+export function breakLines(runs: Run[], opt: BreakOptions): Line[] {
+  const atoms = atomize(runs, opt)
+  const lines: Line[] = []
+  let from = 0
+  do {
+    // an explicit line break ends a paragraph of its own
+    const nl = atoms.findIndex((a, i) => i >= from && a.kind === 'nl')
+    const to = nl < 0 ? atoms.length : nl
+    lines.push(...setLines(atoms.slice(from, to), opt, lines.length))
+    from = to + 1
+  } while (from < atoms.length)
+  return lines
+}
+
+/** Running sums over atoms: whatever is asked about a stretch of them is one subtraction. */
+function sums(atoms: Atom[], of: (a: Atom) => number) {
+  const s = new Float64Array(atoms.length + 1)
+  atoms.forEach((a, i) => (s[i + 1] = s[i] + of(a)))
+  return (i: number, j: number) => s[j] - s[i]
+}
+
+/** One way to set the text up to a stop; `from`: without its last line. */
+interface Way {
+  stop: number
+  cost: number
+  from?: Way
+}
+
+/**
+ * The lines of one paragraph, after `first` others. They are chosen together:
+ * before a line is spread wide or stays short, it or one of its neighbours
+ * takes a word more or less, and the last line is not left with one character.
+ */
+function setLines(raw: Atom[], opt: BreakOptions, first: number): Line[] {
+  const { size, justify } = opt
+  const indent = (line: number) => opt.indent?.(line) ?? 0
+  while (raw[0]?.kind === 'space') raw.shift()
+  const atoms = openUp(raw, opt, opt.maxWidth - Math.max(...[0, 1, 2, 3].map((k) => indent(first + k))))
+  const n = atoms.length
+  if (!n) return [place([], true, opt.maxWidth, indent(first), opt)]
+  const wide = sums(atoms, (a) => a.gap + a.w)
+  const give = sums(atoms, (a) => (justify ? a.give : 0))
+  const gaps = sums(atoms, (a) => (a.tight ? 0 : 1))
+  const letters = sums(atoms, lettersOf)
+  // a line may start with these atoms, and spaces go with the line they end
+  const starts = atoms.flatMap((a, i) => (i && (a.glue || a.kind === 'space') ? [] : i)).concat(n)
+  const ends = starts.map((j) => {
+    while (j && atoms[j - 1].kind === 'space') j--
+    return j
+  })
+  const last = starts.length - 1
+  /** the space left on a line from one stop to another */
+  const left = (a: number, b: number, max: number) => {
+    const i = starts[a]
+    return max - wide(i, ends[b]) + (atoms[i]?.gap ?? 0) + cut(atoms[i], opt) + hang(atoms[ends[b] - 1], opt)
+  }
+  /** how bad such a line looks */
+  const cost = (a: number, b: number, max: number) => {
+    const rest = left(a, b, max)
+    const some = give(starts[a] + 1, ends[b])
+    let c = LINE + (atoms[starts[b]]?.hard ? 30 : 0)
+    if (rest < -0.01) c += some + rest > -0.02 ? 0.2 + (rest / some) ** 2 : 100
+    if (b === last) return c + (a && letters(starts[a], n) <= 1 ? 3 : 0)
+    if (rest < 0) return c
+    if (!justify) return c + 30 * (rest / max) ** 2
+    const per = rest / size / Math.max(1, gaps(starts[a] + 1, ends[b]))
+    return c + (per <= LOOSE ? (per / 0.1) ** 2 : 6 + (3 * rest) / size)
+  }
+
+  let open: Way[] = [{ stop: 0, cost: 0 }]
+  let done: Way | undefined
+  for (let line = first; open.length; line++) {
+    const max = opt.maxWidth - indent(line)
+    const found = new Map<number, Way>()
+    let far = 0
+    for (const from of open) {
+      const a = from.stop
+      // on to the last stop that fits, and back from there while the line still looks full
+      far = Math.max(far, a + 1)
+      while (far < last && left(a, far + 1, max) + give(starts[a] + 1, ends[far + 1]) > -0.01) far++
+      for (let b = far; b > a; b--) {
+        if (b < far && left(a, b, max) > max * 0.25) break
+        const way = { stop: b, cost: from.cost + cost(a, b, max), from }
+        // of two ways as good as each other, the one whose early lines are fuller
+        if (b === last) {
+          if (!done || way.cost < done.cost + 1e-6) done = way
+        } else if (way.cost < (found.get(b)?.cost ?? Infinity) + 1e-6) found.set(b, way)
+      }
+    }
+    const ways = [...found.values()].filter((w) => !done || w.cost < done.cost)
+    const least = Math.min(...ways.map((w) => w.cost))
+    open = ways.filter((w) => w.cost < least + 6).sort((a, b) => a.stop - b.stop)
+  }
+
+  const lines: Atom[][] = []
+  for (let w = done!; w.from; w = w.from) lines.unshift(atoms.slice(starts[w.from.stop], ends[w.stop]))
+  return lines.map((line, i) => place(line, i === lines.length - 1, opt.maxWidth - indent(first + i), indent(first + i), opt))
+}
+
+// ── titles ──
+// A title reads well when every line is a phrase. The browser's dictionary finds
+// the words, but not which of them belong together: that is what these lists are
+// for. Traditional forms stand beside the simplified ones.
+
+/** Little words about what comes next: a line never ends with one. */
+const LEADS =
+  '不没别未无勿莫沒別無' + // without it the next line says the opposite
+  '很最更太越极挺好小老大新旧坏全舊' + // how, and of what kind
+  '还都再就才也又只仅刚曾已将正却并便則还還將' +
+  '在把被给和与或及跟同从到对向往为让叫使由比按以用当如若而但且因替給與從對為讓當' +
+  '这那哪每各某该本此第這該' +
+  '想要会能可敢肯需应是有像會應'
+const LONG_LEADS = /^(?:越来越|越來越|非常|十分|特别|特別|更加|千万|千萬|反而)$/
+/** Longer words that do so too, though not as strictly: also "写给", "变成", "到底有". */
+const LINKS =
+  /^(?:如何|怎[么样]|怎麼|为何|什么|什麼|[这那多]么|[這那]麼|如果|虽然|或者|关于|關於|有关|对于|为了|為了|除了|通过|根据|随着|必须|需要|能够|任何|[有这那]些|进一步|重新|自己|终于|已经|一直|永远|从来|经常|到底|究竟|其实|真的|一定|后来|.然|(?!现在|存在|实在|行为|国有|完成|迟到).+[是有在给到成为得])$/
+/** They belong to what stands before them: a line never begins with one. */
+const TAILS =
+  /^(?:[的地了着過过吗嗎呢吧啊呀们們之]|之[后後前间間中一内外上下]|以[后後前来來内內外上下]|时候|期间|左右|[起下上出过回进][来來去]|来说|而[已言]|似的|一样|的话|人的)$/
+/** So do these, but not after a comma. */
+const PLACES = '上下里裡中内內外前后後时時'
+/** What somebody does, in one character: "学 / Python" and "做 / 决定" are one thing. */
+const DOING =
+  '做看说說读讀写寫学學教听聽讲講谈问問聊吃喝煮炒烤包买買卖賣送借租换修洗搬住睡坐站走跑跳骑开開关停来來去回进拿带帶找放丢扔拍画唱弹玩穿戴养養种戒追等忘认信怕爱愛恨帮陪劝求请骂催挣赚花存省付交打拆装建改办选投抢发收寄考查算靠留变待活休练剪逛避赶加提值'
+const WHO = '我你您他她它谁'
+const NUMERAL = '〇零一二两三四五六七八九十百千万亿几半兩萬億幾'
+/** "一顿", "8 件": a number stays with what it counts by, and with these the thing itself follows … */
+const OF_THINGS = '个只条张本件顿位种些片家座部篇句段封杯碗口块双把份间辆台支朵棵首套盒瓶桌场人個條張種'
+/** … while these can do without. */
+const COUNTER = OF_THINGS + '次天年月日点分秒号楼层米斤元步遍回节课页版代届类倍岁周季站招趟阵样度处公平小'
+/** "月薪 8000", "凌晨三点": the number says how much, or when */
+const HAS_NUMBER = /(?:[月年日时]薪|人均|均价|[年月]入|凌晨|[早晚]上|[上中下]午) ?$/
+/** two words the dictionary takes for one: "我在", "了三", "一个人去" */
+const TWO_IN_ONE = /^([我你您他她它了]|人(?=[去在来來说說]))([^们們的国國校家乡人解结].*)$/
 /** little words that lean on the word after them */
 const LEANS_ON_NEXT = /^(a|an|the|of|to|in|on|at|for|and|or|with|my|your|is)$/i
+
+/** What a break costs. From here on it is a mistake ("8 / 件事", "体检 / 表"), not a matter of taste; */
+const BAD = 0.8
+/** this splits a word, or lets a line begin with 的; */
+const WORSE = 1.5
+/** and "年轻人开始不 / 愿意结婚" says the opposite. */
+const NEVER = 5
+/** neither good nor bad: between two ordinary words */
+const PLAIN = 0.25
+
+/** What it costs to begin a line with a word, and to end one with it. */
+const COST = {
+  lead: [0.1, BAD],
+  link: [0.1, 0.35],
+  tail: [WORSE, 0.04],
+  /** 过成诗, 睡得好 */
+  joint: [BAD, BAD],
+  doing: [0.1, BAD],
+  who: [0.1, 0.4],
+  they: [0.1, PLAIN],
+  one: [0.1, BAD],
+  number: [0.1, PLAIN],
+  counted: [0.1, 0.3],
+  /** "大学四年" */
+  time: [0.3, PLAIN],
+  /** a single character on none of the lists */
+  thing: [PLAIN, PLAIN],
+  word: [PLAIN, PLAIN],
+  latin: [PLAIN, PLAIN],
+  mark: [0, 0],
+}
+type Role = keyof typeof COST
 
 const words =
   typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter('zh', { granularity: 'word' }) : null
 
-const HAN_ONLY = /^[\u4e00-\u9fff]+$/
+const HAN = /^[\u3400-\u9fff]+$/
+const isNumber = (s: string) => /^\d/.test(s) || Array.from(s).every((c) => NUMERAL.includes(c))
+const endsInNumber = (s: string) => /\d$/.test(s) || NUMERAL.includes(s[s.length - 1])
 
-/** Split runs into two parts at character offset `at`. */
-function splitRuns(runs: Run[], at: number): [Run[], Run[]] {
-  const head: Run[] = []
-  const tail: Run[] = []
-  let pos = 0
-  for (const r of runs) {
-    const len = r.text.length
-    if (pos + len <= at) head.push(r)
-    else if (pos >= at) tail.push(r)
-    else {
-      head.push({ ...r, text: r.text.slice(0, at - pos) })
-      tail.push({ ...r, text: r.text.slice(at - pos) })
-    }
-    pos += len
-  }
-  const trim = (rs: Run[], end: boolean) => {
-    const r = end ? rs[rs.length - 1] : rs[0]
-    if (r) {
-      const t = end ? r.text.replace(/ +$/, '') : r.text.replace(/^ +/, '')
-      rs[end ? rs.length - 1 : 0] = { ...r, text: t }
-    }
-  }
-  trim(head, true)
-  trim(tail, false)
-  return [head, tail]
+function roleOf(s: string): Role {
+  const one = s.length === 1
+  if (/^\d/.test(s)) return 'number'
+  if (!HAN.test(s)) return ALNUM_RE.test(s) ? 'latin' : 'mark'
+  if (TAILS.test(s) || (one && PLACES.includes(s))) return 'tail'
+  if (LINKS.test(s)) return 'link'
+  if ((one && LEADS.includes(s)) || LONG_LEADS.test(s)) return 'lead'
+  if (one && WHO.includes(s)) return 'who'
+  if (one && '成得'.includes(s)) return 'joint'
+  if (one && DOING.includes(s)) return 'doing'
+  if (isNumber(s)) return one ? 'one' : 'number'
+  if (one) return 'thing'
+  // "不要", "还能", "想做"
+  if (LEADS.includes(s[0]) && !/^[对對]比$/.test(s) && Array.from(s).every((c, i) => LEADS.includes(c) || (i && '不没想要会能就再都只'.includes(s[0]) && DOING.includes(c)))) return 'link'
+  if (/[们們]$/.test(s)) return 'they'
+  return NUMERAL.includes(s[0]) || '每第'.includes(s[0]) ? countedBy(s) : 'word'
 }
 
-/** from here on a break is a mistake (a split word, "8 / 件事"), not a matter of taste */
-const BAD = 0.8
+function countedBy(s: string): Role {
+  if (/(?:[年天周岁点]|月|小时|分钟)$/.test(s)) return 'time'
+  return OF_THINGS.includes(s[s.length - 1]) ? 'counted' : 'word'
+}
 
-/** Every place a title may break, with how much it hurts to break there. */
-function titleBreaks(runs: Run[], opt: BreakOptions): { at: number; cost: number }[] {
-  const text = runs.map((r) => r.text).join('')
-  const wordStart = new Set<number>()
-  // a particle on its own ("的"), not the first half of a word ("的确", "下午")
-  const particle = new Set<number>()
-  // where the characters on both sides belong together all the same
-  const leans = new Map<number, number>()
-  if (words) {
-    const segs = [...words.segment(text)]
-    const han = (i: number) => (HAN_ONLY.test(segs[i]?.segment ?? '') ? segs[i].segment : '')
-    segs.forEach((w, i) => {
-      wordStart.add(w.index)
-      if (PARTICLE.has(w.segment)) particle.add(w.index)
-      const prev = han(i - 1)
-      if (!prev || !han(i)) return
-      if (NUMERAL.includes(prev.at(-1)!) && COUNTER.includes(w.segment[0])) leans.set(w.index, BAD)
-      else if (COUNTED.test(prev)) leans.set(w.index, 0.5)
-    })
-    // A run of single characters is made of words the dictionary lacks. They go
-    // in pairs ("腌|菜|坛|子"); an odd one ends the word before it ("咖啡|机|选|购")
-    // or, after a little word, starts the next ("的|菜|市场").
-    const lone = (i: number) => han(i).length === 1 && !FUNCTION.has(han(i)) && !leans.has(segs[i].index)
-    for (let i = 0; i < segs.length; i++) {
-      if (!lone(i)) continue
-      let end = i
-      while (lone(end)) end++
-      let from = i
-      if ((end - i) % 2 && han(i - 1).length > 1 && !/^[了着过得]/.test(han(end))) leans.set(segs[from++].index, 0.5)
-      for (let k = from + 1; k < end; k++) if ((k - from) % 2 || k === end - 1) leans.set(segs[k].index, 0.5)
-      if (end - from === 1 && han(end) && !FUNCTION.has(han(end)[0])) leans.set(segs[end].index, 0.5)
-      i = end
+interface Word {
+  at: number
+  s: string
+  role: Role
+}
+
+/** The words of a title and what each is there for. */
+function wordsIn(text: string): Word[] {
+  const out: Word[] = []
+  for (const { index, segment } of words?.segment(text) ?? []) {
+    if (!segment.trim()) continue
+    const two = TWO_IN_ONE.exec(segment)
+    let at = index
+    for (const s of two ? two.slice(1) : [segment]) {
+      const prev = out[out.length - 1]
+      const before = prev?.role ?? 'mark'
+      let role = roleOf(s)
+      if (before === 'mark' && PLACES.includes(s)) role = 'thing'
+      // 写好, 一封信; 三年时间
+      if ((s === '好' && (before === 'doing' || before === 'thing')) || (/^[时時][间間]$/.test(s) && before === 'time')) role = 'tail'
+      // 整理好衣柜, 日子过成诗
+      if ('好过'.includes(s) && before === 'word') role = 'joint'
+      if (role === 'doing' && before === 'counted') role = 'thing'
+      // a number and what it counts by are one word, and so are 一个人 and 该不该
+      const counts =
+        prev && ((endsInNumber(prev.s) && (COUNTER.includes(s[0]) || isNumber(s)) && !/^年[终度底]/.test(s)) || (before === 'counted' && s === '人'))
+      if (counts || (prev && s[0] === '不' && prev.s.endsWith(s[1]))) {
+        prev.s = text.slice(prev.at, at + s.length)
+        prev.role = !counts ? 'they' : isNumber(s) ? 'number' : countedBy(s)
+      } else out.push({ at, s, role })
+      at += s.length
     }
-  }
-  const atoms = atomize(runs, opt)
-  const out: { at: number; cost: number }[] = []
-  let at = 0
-  let inTitle = false
-  const mixed = CJK_RE.test(text)
-  for (let i = 0; i < atoms.length - 1; i++) {
-    at += atoms[i].text.length
-    if (atoms[i].text === '《') inTitle = true
-    if (atoms[i].text === '》') inTitle = false
-    const next = atoms[i + 1]
-    if (next.glue || next.kind === 'space') continue
-    const spaced = atoms[i].kind === 'space'
-    const prev = spaced ? atoms[i - 1] : atoms[i]
-    if (!prev) continue
-    const end = Array.from(prev.text).pop()!
-    const start = Array.from(next.text)[0]
-    const latin = prev.kind === 'word' && next.kind === 'word'
-    let cost = 0.16
-    if (inTitle) cost = BAD
-    // the dot in a name ("卡尔·马克思"), not one between two parts
-    else if (end === '·' && !spaced) cost = 0.5
-    else if (PAUSE.has(end)) cost = -0.25
-    else if (PHRASE_START.has(start)) cost = 0
-    // inside a Chinese title, Latin words in a row are usually one name
-    else if (latin) cost = mixed ? 0.4 : LEANS_ON_NEXT.test(prev.text) ? 0.2 : 0.05
-    // "8 件事": a number stays with what it counts
-    else if (/\d$/.test(prev.text) && next.kind === 'cjk') cost = BAD
-    else if (particle.has(at)) cost = BAD
-    // a space typed between Chinese words is a pause
-    else if (spaced && prev.kind === 'cjk' && next.kind === 'cjk') cost = -0.2
-    else if (words && !wordStart.has(at)) cost = 1
-    // 好好, 慢慢: a doubled character is one word
-    else if (end === start && next.kind === 'cjk') cost = BAD
-    else if (leans.has(at)) cost = leans.get(at)!
-    else if (PARTICLE.has(end)) cost = 0.04
-    out.push({ at, cost })
   }
   return out
 }
 
-/** Past this a "title" is really a paragraph: even lines are enough. */
-const TITLE_LINES = 6
+/** What it costs to end a line before each word of a title. */
+function phraseCosts(text: string): Map<number, number> {
+  const w = wordsIn(text)
+  const role = (i: number): Role => w[i]?.role ?? 'mark'
+  const plain = (i: number) => role(i) === 'word' || role(i) === 'latin'
+  // Single characters are what is left of words the dictionary lacks. They go in
+  // pairs ("腌|菜|坛|子"); an odd one ends the word before it ("咖啡|机") or, where
+  // there is none, begins the next ("的|菜|市场")
+  const leans = new Set<number>()
+  for (let i = 0, end; i < w.length; i = end) {
+    end = i + 1
+    if (role(i) !== 'thing') continue
+    while (role(end) === 'thing') end++
+    let from = i
+    const before = role(i - 1)
+    const odd = (end - i) % 2 && !['mark', 'tail', 'lead', 'joint'].includes(before) && (before !== 'counted' || end - i === 1)
+    if (odd || before === 'doing') leans.add(from++)
+    for (let k = from + 1; k < end; k++) if ((k - from) % 2 || k === end - 1) leans.add(k)
+    if (end - from === 1 && ['word', 'latin', 'number', 'doing'].includes(role(end))) leans.add(end)
+  }
+  const cost = (i: number): number => {
+    const [a, b] = [w[i - 1], w[i]]
+    const { at } = b
+    const han = HAN.test(b.s)
+    if (/^(?:别|別|.?[不没沒未勿莫])$/.test(a.s)) return NEVER
+    if (leans.has(i)) return BAD
+    if (isNumber(b.s[0]) && HAS_NUMBER.test(text.slice(0, at))) return BAD
+    // 走着走着, 慢慢
+    if (han && (text[at] === text[at - 1] || text.slice(at - 2, at) === text.slice(at, at + 2))) return BAD
+    // a single character at the end has to lean on something: 告诉 / 你, 有趣的 / 人
+    if (han && b.s.length === 1 && b.role !== 'tail' && (role(i + 1) === 'mark' || w[i + 1].s === '的')) return BAD
+    // 给了你: here it is the person at the other end
+    if (role(i - 2) === 'tail' && a.role === 'who') return 0.1
+    if (a.role === 'tail' && b.role === 'who') return 0.5
+    if (/[的了着]$/.test(a.s)) return Math.max(0.04, COST[b.role][0] < BAD ? 0 : COST[b.role][0])
+    if (a.role === 'link' && /[不没别沒別]/.test(a.s)) return 0.6
+    if (/^[为為]什[么麼]$/.test(a.s)) return 0.1
+    // two plain words on their own are mostly one thing ("通货膨胀"), more of them may part anywhere
+    if (plain(i - 1) && plain(i) && !plain(i - 2) && !plain(i + 1)) return 0.4
+    // the worse of two bad signs, or else the better of two good ones
+    const signs = [COST[a.role][1], COST[b.role][0]]
+    return Math.max(...signs) > PLAIN ? Math.max(...signs) : Math.min(...signs)
+  }
+  return new Map(w.slice(1).map((b, i) => [b.at, cost(i + 1)]))
+}
 
-/**
- * Wrap a title. Among all ways to set it in the fewest lines (or one more, if a
- * word would be split), take the one that keeps words whole, breaks at pauses, and has lines about equally long.
- */
-export function breakBalanced(runs: Run[], opt: BreakOptions): Line[] {
-  const lines = breakRaw(runs, opt, opt.maxWidth)
-  const n = lines.length
-  if (n < 2 || lines.some((l, i) => l.last && i < n - 1)) return lines
-  if (n > TITLE_LINES) return breakEven(runs, opt, lines)
-  const ways = titleWays(runs, opt, n + 1)
-  const way = ways[n - 1]
-  if (way && !way.bad) return way.lines
-  // one more line is a fair price for not splitting a word
-  const longer = ways[n]
-  if (longer && !longer.bad) return longer.lines
-  return way?.lines ?? breakEven(runs, opt, lines)
+interface Stop {
+  /** the atom the next line begins with */
+  at: number
+  cost: number
+}
+
+/** Every place a title may break, with how much it hurts to break there. */
+function titleBreaks(atoms: Atom[]): Stop[] {
+  // in a column the digits of a year have characters of their own (vertical.ts)
+  const text = atoms.map((a) => a.text).join('').replace(/[\ue010-\ue019]/g, (c) => String(c.charCodeAt(0) - 0xe010))
+  const mixed = CJK_RE.test(text)
+  const phrases = phraseCosts(text)
+  const out: Stop[] = []
+  let pos = 0
+  let inTitle = false
+  for (let i = 1; i < atoms.length; i++) {
+    pos += atoms[i - 1].text.length
+    if (atoms[i - 1].text === '《') inTitle = true
+    if (atoms[i - 1].text === '》') inTitle = false
+    const next = atoms[i]
+    if (next.glue || next.kind === 'space') continue
+    const spaced = atoms[i - 1].kind === 'space'
+    const prev = spaced ? atoms[i - 2] : atoms[i - 1]
+    if (!prev) continue
+    const end = Array.from(prev.text).pop()!
+    let cost = phrases.get(pos) ?? (words ? WORSE : 0.2)
+    if (next.hard) cost = WORSE
+    // "small- / town", and inside 《》
+    else if (next.tight || inTitle) cost = BAD
+    // the dot in "卡尔·马克思" or "北京·上海", not one between two parts
+    else if (end === '·' && !spaced) cost = 0.7
+    else if (/[。；：！？—｜|:;!?·]/.test(end)) cost = -0.5
+    else if (/[，、,]/.test(end)) cost = -0.25
+    // a quoted word is a word like any other, and 《 begins a phrase
+    else if (CLOSERS.has(end)) cost = cost < BAD ? 0.08 : cost
+    else if (OPENERS.has(next.text)) cost = cost < BAD ? 0 : cost
+    else if (EMOJI.test(next.text)) cost = BAD
+    else if (/^[\u3041-\u309f]/.test(next.text)) cost = BAD
+    // Latin words in a row are one name in a Chinese title
+    else if (prev.kind === 'word' && next.kind === 'word') cost = mixed ? BAD : LEANS_ON_NEXT.test(prev.text) ? 0.2 : 0.05
+    // a space typed between Chinese words is a pause
+    else if (spaced && prev.kind === 'cjk' && next.kind === 'cjk') cost = -0.2
+    out.push({ at: i, cost })
+  }
+  return out
 }
 
 /** A bar or a dash between two parts of a title: at the end of a line the line end does its work. */
-const SEPARATOR = /(?:\s*[｜|]|\s+[·•–-]|[—–]{1,2})\s*$/
+const BAR = /^(?:[｜|]|[—–]{1,2})$/
+/** So does it for these if they stand free ("周末 · 两天", not "北京·上海"), */
+const DOT = /^[·•–-]$/
+/** and on a poster for these. A question or a cry stays one. */
+const PAUSE = /[，,、：:]$/
+
+/** The atoms of a line, less what its end makes needless. */
+function trimmed(atoms: Atom[], opt: BreakOptions, poster: boolean): Atom[] {
+  let n = atoms.length
+  const at = (i: number) => atoms[i] ?? { text: '' }
+  while (at(n - 1).kind === 'space' || BAR.test(at(n - 1).text) || (DOT.test(at(n - 1).text) && at(n - 2).kind === 'space')) n--
+  const end = atoms[n - 1]
+  if (!end || !poster || !PAUSE.test(end.text)) return atoms.slice(0, n)
+  const text = end.text.replace(PAUSE, '')
+  return [...atoms.slice(0, n - 1), ...(text ? [{ ...end, text, w: opt.measure.width(text, end.font) }] : [])]
+}
 
 /** A title in so many lines; `cost`: how much its breaks hurt, `bad`: one of them is a mistake. */
 export type InLines = { lines: Line[]; bad: boolean; cost: number } | null
 
 export const titleInLines = (runs: Run[], opt: BreakOptions, n: number): InLines => titleWays(runs, opt, n)[n - 1]
 
-/** The best way to set a title in one line, in two, … up to `most`. */
-export function titleWays(runs: Run[], opt: BreakOptions, most: number): InLines[] {
-  const total = runs.reduce((s, r) => s + r.text.length, 0)
-  const stops = [{ at: 0, cost: 0 }, ...titleBreaks(runs, opt), { at: total, cost: 0 }]
+/**
+ * The best way to set a title in one line, in two, … up to `most`. `poster`:
+ * every line is going to fill the sheet, so all of them are measured to the ink.
+ */
+export function titleWays(runs: Run[], opt: BreakOptions, most: number, poster = false): InLines[] {
+  const atoms = openUp(atomize(runs, opt), opt, opt.maxWidth)
+  const stops = [{ at: 0, cost: 0 }, ...titleBreaks(atoms), { at: atoms.length, cost: 0 }]
   const end = stops.length - 1
-  const whole = breakRaw(runs, opt, Infinity)[0].width
-  // every piece between two stops as a line. Measuring is the slow part, and it
-  // is the same for any number of lines
-  const pieces: (Line | undefined)[][] = stops.map(() => [])
-  for (let i = 0; i < end; i++) {
-    const rest = splitRuns(runs, stops[i].at)[1]
-    // a piece counts its runs from its own start: give each atom back its run in the title
-    let gone = 0
-    for (let pos = 0; gone < runs.length && (pos += runs[gone].text.length) <= stops[i].at; ) gone++
+  // every piece between two stops as a line, and what it costs to end it there:
+  // the same for any number of lines
+  const pieces: ({ line: Line; cost: number } | undefined)[][] = stops.map(() => [])
+  for (let i = 0; i < end; i++)
     for (let j = i + 1; j <= end; j++) {
-      const [piece] = splitRuns(rest, stops[j].at - stops[i].at)
-      const tail = piece[piece.length - 1]
-      if (j < end && tail) piece[piece.length - 1] = { ...tail, text: tail.text.replace(SEPARATOR, '') }
-      const set = breakRaw(piece, opt, opt.maxWidth)
-      if (set.length !== 1) break
-      pieces[i][j] = { ...set[0], atoms: set[0].atoms.map((a) => ({ ...a, run: a.run + gone })) }
+      const of = atoms.slice(stops[i].at, stops[j].at)
+      const line = place(j < end ? trimmed(of, opt, poster) : of, j === end && !poster, opt.maxWidth, 0, opt)
+      if (line.width > opt.maxWidth + 0.01) break
+      const lonely = of.reduce((n, a) => n + lettersOf(a), 0) <= 1
+      pieces[i][j] = { line, cost: stops[j].cost + (lonely ? BAD : 0) }
     }
-  }
+  const whole = widthOf(atoms)
   return Array.from({ length: most }, (_, m) => {
     const n = m + 1
     const target = whole / n
@@ -498,11 +658,12 @@ export function titleWays(runs: Run[], opt: BreakOptions, most: number): InLines
     best[0][0].cost = 0
     for (let i = 0; i < end; i++)
       for (let j = i + 1; pieces[i][j]; j++) {
-        const off = (pieces[i][j]!.width - target) / target
-        const cost = off * off + stops[j].cost
+        const off = (pieces[i][j]!.line.width - target) / target
+        const cost = off * off + pieces[i][j]!.cost
         for (let k = 0; k < n; k++) {
           const c = best[k][i].cost + cost
-          if (c < best[k + 1][j].cost - 1e-9) best[k + 1][j] = { cost: c, from: i }
+          // of two ways as good as each other, the one with the longer first line
+          if (c < best[k + 1][j].cost + 1e-9) best[k + 1][j] = { cost: c, from: i }
         }
       }
     if (best[n][end].cost === Infinity) return null
@@ -511,29 +672,32 @@ export function titleWays(runs: Run[], opt: BreakOptions, most: number): InLines
     let cost = 0
     for (let k = n, i = end; k > 0; k--) {
       const { from } = best[k][i]
-      bad ||= stops[i].cost >= BAD
-      cost += Math.max(0, stops[i].cost)
-      lines.unshift({ ...pieces[from][i]!, last: k === n })
+      const piece = pieces[from][i]!
+      bad ||= piece.cost >= BAD
+      cost += piece.cost
+      lines.unshift(piece.line)
       i = from
     }
     return { lines, bad, cost }
   })
 }
 
-/** The narrowest measure that still gives the same number of lines. */
-function breakEven(runs: Run[], opt: BreakOptions, lines: Line[]): Line[] {
-  let lo = opt.maxWidth / lines.length
-  let hi = opt.maxWidth
-  let best = lines
-  for (let i = 0; i < 12; i++) {
-    const mid = (lo + hi) / 2
-    const tryLines = breakRaw(runs, opt, mid)
-    if (tryLines.length <= lines.length) {
-      best = tryLines
-      hi = mid
-    } else lo = mid
-  }
-  return best
+/** Past this a "title" is really a paragraph. */
+const TITLE_LINES = 10
+/** How much better its breaks have to be for a title to take one more line. */
+const ONE_MORE = 0.3
+
+/**
+ * Wrap a title: in the fewest lines, or in one or two more where that saves a
+ * phrase from being split. Breaks fall between phrases, and lines are about equally long.
+ */
+export function breakBalanced(runs: Run[], opt: BreakOptions): Line[] {
+  const lines = breakLines(runs, opt)
+  const n = lines.length
+  if (n < 2 || n > TITLE_LINES || lines.some((l, i) => l.last && i < n - 1)) return lines
+  const ways = titleWays(runs, opt, n + 2).filter((w) => w !== null)
+  const loss = (w: (typeof ways)[number]) => w.cost + w.lines.length * ONE_MORE
+  return ways.length ? ways.reduce((a, b) => (loss(b) < loss(a) ? b : a)).lines : lines
 }
 
 /** Lines of code: what they are indented by stays, and a line that goes on is set in a little further. */
