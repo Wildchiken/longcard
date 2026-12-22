@@ -98,8 +98,9 @@
 .seg button {
   position: relative;
   flex: 1 1 auto;
+  min-width: 0;
   height: 30px;
-  padding: 0 8px;
+  padding: 0 clamp(2px, 0.6em, 8px);
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -197,6 +198,19 @@
 
 .row > .seg {
   flex: 1;
+  min-width: 0;
+}
+
+/* four formats beside an English label, in the narrow column */
+@container (max-width: 250px) {
+  .row {
+    gap: 8px;
+  }
+
+  .row > .seg button {
+    padding: 0;
+    font-size: 12px;
+  }
 }
 
 .toggle {

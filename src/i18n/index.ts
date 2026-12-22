@@ -386,7 +386,7 @@ const en: Record<Key, string> = {
   copyImage: 'Copy image',
   copied: 'Copied, ready to paste',
   share: 'Save or share',
-  zip: 'Download {n} image{s} (ZIP)',
+  zip: 'Download {n} (ZIP)',
   close: 'Close',
   delete: 'Delete',
   deleted: 'Deleted “{title}”',
