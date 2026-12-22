@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { breakBalanced, breakLines } from '../linebreak'
+import { describe, expect, it, vi } from 'vitest'
+import { breakBalanced, breakLines, codeLines, tokens, type Line } from '../linebreak'
 import { fakeMeasurer } from '../measure'
 import type { Run } from '../types'
+import { badEnds, plain, TITLES } from './titles'
 
 const opt = (maxWidth: number, extra = {}) => ({
   maxWidth,
@@ -10,8 +11,10 @@ const opt = (maxWidth: number, extra = {}) => ({
   measure: fakeMeasurer(),
   ...extra,
 })
-const text = (runs: Run[], w: number, extra = {}) =>
-  breakLines(runs, opt(w, extra)).map((l) => l.atoms.map((a) => a.text).join(''))
+const said = (lines: Line[]) => lines.map((l) => l.atoms.map((a) => a.text).join(''))
+const text = (runs: Run[], w: number, extra = {}) => said(breakLines(runs, opt(w, extra)))
+/** like most of our fonts, which give these a whole square */
+const square = { measure: { width: (t: string, f: string) => fakeMeasurer().width(t.replace(/[“”‘’—…]/g, '一'), f) } }
 
 describe('breakLines', () => {
   it('breaks between any two Chinese characters', () => {
@@ -84,11 +87,112 @@ describe('breakLines', () => {
   })
 })
 
+describe('marks that Chinese and English share', () => {
+  it('leaves no hole in “don’t”', () => {
+    const [l] = breakLines([{ text: 'I don’t “see” it' }], opt(500, square))
+    expect(l.width).toBeCloseTo(13 * 5 + 2.8 + 5 + 5)
+    expect(said([l])).toEqual(['I don’t “see” it'])
+    // its ink is in the right half of the square
+    expect(l.atoms.find((a) => a.text.startsWith('“'))!.shift).toBe(-0.5)
+  })
+
+  it('asks every quote for its own width', () => {
+    // a font may have wide “ ” and leave ’ to another
+    const only = { measure: { width: (t: string, f: string) => fakeMeasurer().width(t.replace(/[“”]/g, '一'), f) } }
+    const [l] = breakLines([{ text: '“don’t”' }], opt(500, only))
+    expect(l.width).toBeCloseTo(5 + 5 * 5 + 5)
+  })
+
+  it('does not lose a word that begins with a quote', () => {
+    expect(text([{ text: '“Must” goes on the left' }], 60, square)).toEqual(['“Must” goes', 'on the left'])
+    expect(text([{ text: 'rock ’n’ roll' }], 30, square)).toEqual(['rock', '’n’', 'roll'])
+  })
+
+  it('sets them close together in Chinese', () => {
+    // 。 ” and ？ each give up their blank half
+    const [l] = breakLines([{ text: '他说“好。”“真的？”' }], opt(500, square))
+    expect(l.width).toBeCloseTo(110 - 15)
+  })
+
+  it('keeps —— and …… in one piece, also in a line that is spread', () => {
+    const [l] = breakLines([{ text: '一二——三四五六七八九十甲乙' }], opt(105, { ...square, justify: true }))
+    expect(l.atoms.map((a) => a.text)).toContain('——')
+    expect(tokens('等等……他——我')).toEqual(['等', '等', '……', '他', '——', '我'])
+  })
+
+  it('never drops a dash that stands between spaces', () => {
+    for (let w = 25; w < 90; w++) expect(text([{ text: 'one two — three four' }], w).join('').replace(/ /g, '')).toBe('onetwo—threefour')
+  })
+})
+
+describe('long words', () => {
+  it('breaks after a hyphen or a dash between letters', () => {
+    expect(text([{ text: 'a well-known trick' }], 40)).toEqual(['a well-', 'known', 'trick'])
+    expect(text([{ text: 'work not done—that is all' }], 70)).toEqual(['work not done—', 'that is all'])
+  })
+
+  it('but never inside GPT-4, 2020—2026 or e-mail', () => {
+    for (const t of ['GPT-4', '2020—2026', 'e-mail']) expect(text([{ text: '一二三四' + t }], 55).join('/')).toContain(t)
+  })
+
+  it('breaks an address after its marks, and leaves no gap before it', () => {
+    const lines = text([{ text: '更多例子见 https://www.example.com/articles/2026/business-english?lang=zh&page=2' }], 100)
+    expect(lines[0]).toBe('更多例子见 https://')
+    for (const l of lines.slice(0, -1)) expect(l).toMatch(/[/?&=_.@-]$/)
+  })
+
+  it('leaves the words of code whole', () => {
+    const rows = codeLines('brew install --cask visual-studio-code', opt(150))
+    expect(said(rows.map((r) => r.line))).toEqual(['brew install --cask', 'visual-studio-code'])
+  })
+})
+
+describe('emoji', () => {
+  it('are cells of their own', () => {
+    expect(tokens('海🌊🌿👨‍👩‍👧🇨🇳🇯🇵1️⃣©Tom™')).toEqual(['海', '🌊', '🌿', '👨‍👩‍👧', '🇨🇳', '🇯🇵', '1️⃣', '©Tom™'])
+    expect(text([{ text: '🌊🌿🚄🐚' }], 10)).toEqual(['🌊🌿', '🚄🐚'])
+  })
+})
+
+describe('paragraphs', () => {
+  const edge = (l: Line) => l.atoms.at(-1)!.x + l.atoms.at(-1)!.w
+
+  it('lets the marks give a little before the letters are spread', () => {
+    // six characters are 2 units too wide: the comma has a quarter em to spare
+    const [l] = breakLines([{ text: '一二，三四五六七八九十甲乙' }], opt(58, { justify: true }))
+    expect(said([l])).toEqual(['一二，三四五'])
+    expect(edge(l)).toBeCloseTo(58)
+  })
+
+  it('gives a last character company', () => {
+    const lines = text([{ text: '一二三四五六七八九十甲乙丙丁戊己庚辛壬癸子' }], 100, { justify: true })
+    expect(lines.length).toBe(3)
+    expect(lines[2].length).toBeGreaterThan(1)
+  })
+
+  it('looks ahead: a character more on the second line leaves no hole in it', () => {
+    const t = 'D1 成都—康定，全程约 280km，走雅康高速 G4218，大约 4 小时。'
+    expect(text([{ text: t }], 100, { justify: true })).toEqual(['D1 成都—康定，全程', '约 280km，走雅康高速', 'G4218，大约 4 小时。'])
+  })
+
+  it('loses nothing and stays inside, whatever the text and the measure', () => {
+    const all = [
+      '他说：“好。”——然后走了……没有再回来过。', '「『《一》』」（二）【三】', '北京 — 上海 — 广州', '“‘嵌套’的引号”和 “Let’s go”，都一样。', 'state-of-the-art，2020—2026',
+      '🌊🌿 三天🇨🇳', '一\n\n二', '—', '”', ' ', '', 'a', 'Supercalifragilistic 很长', '价格 ￥100，合 $15。', ...TITLES.map(plain),
+    ]
+    for (const t of all)
+      for (const em of [3, 5, 8, 11.3, 14, 19])
+        for (const justify of [true, false]) {
+          const lines = breakLines([{ text: t }], opt(em * 10, { ...square, justify }))
+          expect(said(lines).join('').replace(/\s/g, '')).toBe(t.replace(/\s/g, ''))
+          for (const l of lines) expect(l.width).toBeLessThanOrEqual(em * 10 + 0.02)
+        }
+  })
+})
+
 describe('breakBalanced', () => {
-  it('evens out title lines', async () => {
-    const { breakBalanced } = await import('../linebreak')
-    const lines = breakBalanced([{ text: '一二三四五六七' }], opt(60))
-    expect(lines.map((l) => l.atoms.map((a) => a.text).join(''))).toEqual(['一二三四', '五六七'])
+  it('evens out title lines', () => {
+    expect(said(breakBalanced([{ text: '一二三四五六七' }], opt(60)))).toEqual(['一二三四', '五六七'])
   })
 })
 
@@ -118,7 +222,7 @@ describe('titles', () => {
   })
 
   it('never loses or adds a character, and never overflows', () => {
-    const all = ['读完《人类简史》之后，我对“进步”这个词有了新的理解', '杭州周末两日游｜不赶路版本 🍵', 'How to write a great README in 10 minutes', '一二三四五六七八九十甲乙']
+    const all = ['读完《人类简史》之后，我对“进步”这个词有了新的理解', '杭州周末两日游｜不赶路版本 🍵', 'How to write a great README in 10 minutes', '2025—2026 赛季总结', '一二三四五六七八九十甲乙']
     for (const t of all)
       for (let em = 3; em <= 14; em++) {
         const lines = breakBalanced([{ text: t }], opt(em * 10))
@@ -134,9 +238,73 @@ describe('titles', () => {
     ['给新手的咖啡机选购建议', 7, ['给新手的', '咖啡机选购建议']],
     ['和楼下面馆老板聊了二十分钟', 8, ['和楼下面馆老板', '聊了二十分钟']],
     ['第一次一个人去看病', 7, ['第一次', '一个人去看病']],
+    ['第一次一个人去看病', 4, ['第一次', '一个人', '去看病']],
     ['凌晨四点的菜市场', 7, ['凌晨四点的', '菜市场']],
+    ['如何成为一个有趣的人', 7, ['如何成为', '一个有趣的人']],
+    ['写给高一新生的信', 6, ['写给高一', '新生的信']],
+    ['五月天演唱会抢票攻略', 8, ['五月天演唱会', '抢票攻略']],
+    ['为什么你在家长会上不敢说话', 7, ['为什么', '你在家长会上', '不敢说话']],
+    ['当代年轻人的内卷与躺平', 9, ['当代年轻人的', '内卷与躺平']],
+    ['一个产品经理的自白', 6, ['一个', '产品经理的', '自白']],
+    ['第一次见家长该带什么礼物', 7, ['第一次见家长', '该带什么礼物']],
+    ['我最想再去一次的地方', 7, ['我最想', '再去一次的地方']],
+    ['我们终将学会告别', 6, ['我们', '终将学会告别']],
+    ['当城市开始收缩，我们该如何面对人口减少', 9, ['当城市开始收缩，', '我们该如何', '面对人口减少']],
   ])('does not cut a word the dictionary lacks, or a number from its counter: %s', (t, em, want) => {
     expect(title(t, em).join('/').replace(/\/$/, '')).toBe(want.join('/'))
+  })
+
+  it('keeps a word or two in quotes together', () => {
+    for (let em = 6; em < 12; em++) expect(title('不要相信任何“稳赚不赔”的理财产品', em).join('/')).toContain('“稳赚不赔”')
+  })
+
+  it('does not go on for a word after a pause', () => {
+    expect(title('那年夏天，我们都以为来日方长', 7)).toEqual(['那年夏天，', '我们都以为', '来日方长'])
+  })
+
+  it('ends its lines between phrases', () => {
+    const wrong: string[] = []
+    let many = 0
+    for (const t of TITLES)
+      for (let em = 7; em <= 12; em++) {
+        const lines = title(plain(t), em)
+        if (lines.length > 1) many++
+        if (badEnds(t, lines).length) wrong.push(`${em}: ${lines.join(' / ')}`)
+      }
+    expect(wrong.length / many, wrong.join('\n')).toBeLessThan(0.06)
+  })
+
+  const sayNo = [...TITLES.map(plain), '年轻人开始不愿意结婚', '我从不后悔', '他还没到家', '千万别说这三句话', '从来没有人告诉我', '有些事未必要懂', '请勿打扰']
+  const neverOpposite = (set: typeof breakBalanced) => {
+    for (const t of sayNo) for (let em = 4; em <= 14; em++) for (const l of said(set([{ text: t }], opt(em * 10))).slice(0, -1)) expect(l).not.toMatch(/[不没别未勿莫沒別]$/)
+  }
+
+  it('never says the opposite', () => {
+    neverOpposite(breakBalanced)
+    // nor with 不要 or 没有, where the line has room for more
+    expect(title('在日本坐电车，千万不要大声打电话', 8)).toEqual(['在日本坐电车，', '千万不要大声', '打电话'])
+    expect(title('写作没有灵感怎么办', 5)).toEqual(['写作', '没有灵感', '怎么办'])
+  })
+
+  it('knows its rules in a browser that has no dictionary, too', async () => {
+    vi.stubGlobal('Intl', {})
+    vi.resetModules()
+    const bare = await import('../linebreak')
+    vi.unstubAllGlobals()
+    neverOpposite(bare.breakBalanced)
+    expect(said(bare.breakBalanced([{ text: '为什么越来越多的年轻人开始不愿意结婚' }], opt(80)))).toEqual(['为什么越来越多的', '年轻人开始', '不愿意结婚'])
+  })
+
+  it('keeps the small words of an English title with what they belong to', () => {
+    expect(title('Field notes from a small-town bakery', 8)).toEqual(['Field notes from', 'a small-town', 'bakery'])
+    expect(title('Field notes from a small-town bakery', 10)).toEqual(['Field notes from', 'a small-town bakery'])
+    expect(title('A letter to my younger self', 9)).toEqual(['A letter to', 'my younger self'])
+    expect(title('How to write a great README in 10 minutes', 6)).toEqual(['How to write', 'a great', 'README in', '10 minutes'])
+  })
+
+  it('leaves out a mark at a line end only if nothing else is lost', () => {
+    expect(title('北京·上海·广州', 5).join('')).toBe('北京·上海·广州')
+    expect(title('周末 · 上海两天一夜', 6)).toEqual(['周末', '上海两天一夜'])
   })
 
   it('lets the line end do the work of a bar between two parts', () => {

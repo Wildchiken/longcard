@@ -1,7 +1,7 @@
 import { rng } from '../themes/kit'
 import type { FontSpec, TextStyle, Theme } from '../themes/types'
 import { fontString } from './fonts'
-import { breakBalanced, breakLines, codeLines, tokens, type Line } from './linebreak'
+import { breakBalanced, breakLines, codeLines, EMOJI, tokens, type Line } from './linebreak'
 import type { LayoutInput } from './layout'
 import { posterTitle } from './page/bigtitle'
 import { makeKit, shift, type Box, type Kit } from './page/kit'
@@ -16,7 +16,6 @@ import { PAGE_WIDTH, RATIO_HEIGHT, type Block, type Measurer, type Op, type Page
 /** four digits before 年 are stacked one by one; marked with private-use characters */
 const STACK = 0xe010
 const STACKED = /^[\ue010-\ue019]+$/
-const EMOJI = /\p{Extended_Pictographic}/u
 const SIDEWAYS = new Set(Array.from('（）「」『』《》〈〉【】〔〕—…～｜〜ー'))
 const CORNER = new Set(Array.from('，。、'))
 const MIDDLE = new Set(Array.from('！？：；·・'))

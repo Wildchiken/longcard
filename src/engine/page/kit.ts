@@ -203,7 +203,7 @@ export function makeKit(input: LayoutInput) {
         else along(under, 'mark', a, ax, size * 0.1, 0.92, size * 1.18, color)
       }
       const color = st.color(run)
-      ops.push({ k: 'text', x: ax, y: base, text: a.text, font: st.font(run), color })
+      ops.push({ k: 'text', x: ax + (a.shift ?? 0) * size, y: base, text: a.text, font: st.font(run), color })
       if (run.strike) along(over, 'strike', a, ax, 0, 0.32, Math.max(2, size * 0.06), color)
       if (run.link) along(over, 'link', a, ax, 0, -0.14, Math.max(2, size * 0.05), color)
     }
