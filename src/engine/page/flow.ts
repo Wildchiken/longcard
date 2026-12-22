@@ -379,7 +379,7 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
   const closing = lastSection < 0 ? -1 : blocks.findIndex((b, i) => i > lastSection && b.type === 'hr' && b.quote === 0)
 
   // a text without a title is signed all the same
-  if (untitled && rail && SEC!.meta && !isSection(blocks[0]) && !kit.cards) boxes.push(railOpener(kit))
+  if (blocks.length && untitled && rail && SEC!.meta && !isSection(blocks[0]) && !kit.cards) boxes.push(railOpener(kit))
 
   blocks.forEach((b, i) => {
     if (i < done) return
