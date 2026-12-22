@@ -112,6 +112,24 @@ const READ: Record<string, [string, string]> = {
     '登鹳雀楼\n[唐] 王之涣\n白日依山尽，黄河入海流。\n欲穷千里目，更上一层楼。\n\n注释\n①鹳雀楼：在今山西永济。\n②穷：尽，使达到极点。',
     '# 登鹳雀楼\n\n\\[唐\\] 王之涣\n\n白日依山尽，黄河入海流。\n欲穷千里目，更上一层楼。\n\n## 注释\n\n1. 鹳雀楼：在今山西永济。\n2. 穷：尽，使达到极点。',
   ],
+  'parts that begin with a very short line': [
+    '喜宴菜单\n\n冷盘\n五香牛肉、白切鸡\n\n热菜\n清蒸石斑鱼\n黑椒牛柳\n\n水果\n时令水果拼盘',
+    '# 喜宴菜单\n\n## 冷盘\n\n五香牛肉、白切鸡\n\n## 热菜\n\n清蒸石斑鱼\n黑椒牛柳\n\n## 水果\n\n时令水果拼盘',
+  ],
+  'verses are no such parts': ['雨停了\n我还在等你的消息\n\n天亮了\n街上没有人\n\n风起了\n你也没有来', '雨停了\n我还在等你的消息\n\n天亮了\n街上没有人\n\n风起了\n你也没有来'],
+  'a week': ['一周健身计划\n周一 胸\n周二 背\n周三 休息', '# 一周健身计划\n\n周一 胸\n周二 背\n周三 休息'],
+  'a poem with long lines': [
+    '如梦令\n李清照（宋）\n昨夜雨疏风骤，浓睡不消残酒。\n试问卷帘人，却道海棠依旧。',
+    '# 如梦令\n\n李清照（宋）\n\n昨夜雨疏风骤，浓睡不消残酒。\n试问卷帘人，却道海棠依旧。',
+  ],
+  'the parts of a song': [
+    '海边的信\n词曲：小林\n\n主歌\n潮水退去的时候\n副歌\n我把信折成一只船\n主歌\n灯塔亮起的时候\n副歌\n我把信折成一只船',
+    '# 海边的信\n\n词曲：小林\n\n## 主歌\n\n潮水退去的时候\n\n## 副歌\n\n我把信折成一只船\n\n## 主歌\n\n灯塔亮起的时候\n\n## 副歌\n\n我把信折成一只船',
+  ],
+  'a policy and its date': [
+    'Privacy Policy\nLast updated: December 1, 2026\n\nWhat we collect\nWe collect your email address when you sign up.\n\nHow we use it\nWe use it to send you receipts and nothing else.',
+    '# Privacy Policy\n\nLast updated: December 1, 2026\n\n## What we collect\n\nWe collect your email address when you sign up.\n\n## How we use it\n\nWe use it to send you receipts and nothing else.',
+  ],
   'lines cut to the width of a page': [
     '随着人工智能技术的快速发展，越来越多的企业开始\n尝试将其应用到日常工作中。然而，如何衡量投入与产\n出，仍然是一个没有标准答案的问题。\n本文结合三个案例，讨论中小企业在引入人工智能时常\n见的误区，并给出若干建议。',
     '随着人工智能技术的快速发展，越来越多的企业开始尝试将其应用到日常工作中。然而，如何衡量投入与产出，仍然是一个没有标准答案的问题。\n\n本文结合三个案例，讨论中小企业在引入人工智能时常见的误区，并给出若干建议。',

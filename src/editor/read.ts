@@ -10,6 +10,8 @@ export interface Line extends Read {
   el: HTMLElement
   /** headings of one kind are of one level */
   kind?: string
+  /** a line of a poem */
+  verse?: boolean
 }
 
 const make = (tag: string, words = '') => Object.assign(document.createElement(tag), { textContent: words })
@@ -152,6 +154,8 @@ const isLabel = (l: Line, s = l.text) =>
 const isBold = (l: Line) => !!l.text && Array.from(l.el.querySelectorAll('strong')).map((b) => b.textContent).join('').trim() === l.text
 const EMOJI = /^(?!\d)\p{Extended_Pictographic}/u
 const BRACKETS = /^(?:【[^】]+】[^，。！？；]{0,14}|\[[^\]]+\]|([—=~·☆★])\1*\s*\S.*\S\s*\1+)$/
+/** the parts of a song */
+const PART = /^[（([]?(?:重复)?(?:前奏|主歌|副歌|间奏|桥段|尾奏|verse|pre-?chorus|chorus|bridge|intro|outro|hook)[^。，]{0,6}$/i
 /** "周一" and "周二", "3月" and "4月" are the same thing counted */
 const shapeOf = (s: string) => s.replace(/(?<=周|星期|礼拜)[一二三四五六日天末]/g, '0').replace(/[一二三四五六七八九十]+|\d+/g, '0')
 /** a price, a telephone number, a time; but v2.1.0 and 12月 can be headings */
@@ -177,7 +181,7 @@ function findLabels(lines: Line[]) {
   }
   // several of a kind: 📍Day1 📍Day2, 【时间】【地点】, 周一 周二, or bold ones
   all((l) => EMOJI.test(l.text) && isLabel(l))
-  all((l) => BRACKETS.test(l.text))
+  all((l) => BRACKETS.test(l.text) || PART.test(l.text))
   all((l) => isBold(l) && !/[。，；]$/.test(l.text), 24)
   // 用料： 做法：, but a name that comes back is somebody who speaks
   const isNamed = (l: Line) => /[：:]$/.test(l.text) && isLabel(l, l.text.slice(0, -1)) && !/^(?:比如|例如|其中|所以|但是|因此)/.test(l.text)
@@ -197,6 +201,12 @@ function findLabels(lines: Line[]) {
       found.add(l)
     }
   }
+
+  // 冷盘, 热菜, 点心: every part of the page begins with a very short line
+  const starts = lines.flatMap((l, i) => (l.gap ? [i] : []))
+  const parts = starts.map((i, k) => lines.slice(i, starts[k + 1])).filter((part, k) => k && part.length > 1)
+  const isShort = ([l, ...under]: Line[]) => isLabel(l) && ems(l.text) <= 6 && under.reduce((n, x) => n + ems(x.text), 0) >= ems(l.text) * 1.5 * under.length
+  if (parts.length > 2 && parts.every(isShort) && new Set(parts.map(([l]) => l.text)).size === parts.length) parts.forEach(([l]) => found.add(l))
 
   // one above a list, a series, or facts
   const under = new Set<string>()
@@ -238,7 +248,7 @@ function findSubheads(lines: Line[]) {
       const [before, below] = [lines[i - 1], lines[i + 1]]
       if (i === 1 && before.as === 'title' && byline(l.text)) return false
       const least = Math.max(!sure ? 10 : /[？?]$/.test(l.text) ? 12 : 16, ems(l.text) * 1.5)
-      return isLabel(l) && !!below?.text && !below.as && isSaid(below.text) && !SAYS.test(below.text) && ems(below.text) >= least && (!before?.text || before.as || isSaid(before.text))
+      return isLabel(l) && !!below?.text && !below.as && isSaid(below.text) && !SAYS.test(below.text) && ems(below.text) >= least && (l.gap || !before?.text || before.as || isSaid(before.text))
     })
   // where there are some, others need not have as much under them
   if (above(true).length < 2 && !lines.some((l) => l.as === 'head' && !l.mark)) return
@@ -279,6 +289,9 @@ function hasTitle(lines: Line[]): boolean {
   // facts, a letter, a paragraph
   const [own, a, b, c] = [first, ...group].map((l) => (SAYS.test(l.text) ? 2 : 0) | rowOf(l.text))
   if (a & b & ~own || (a && b && c && !own)) return true
+  // 周一 腿, 周二 背
+  const lead = (l?: Line) => shapeOf(/^[^\s：:、，,]*/.exec(l?.text ?? '')![0])
+  if (/0/.test(lead(next)) && lead(next) === lead(group[1]) && lead(next) !== lead(first)) return true
   if (/[：:]$/.test(next.text) && (!SAYS.test(next.text) || /^(?:亲爱|尊敬|敬爱|各位|dear )/i.test(next.text))) return true
   if (said(next) && ems(next.text) >= Math.max(20, ems(first.text) * 1.5)) return true
   // verse, with or without its poet
@@ -286,14 +299,20 @@ function hasTitle(lines: Line[]): boolean {
   if (broken(group.slice(0, 2)) && !isSaid(first.text)) return true
   // a second line: who wrote it and when, or more of the title; and then the text
   if (byline(next.text)) {
-    if (broken(group.slice(1))) third.gap = true
-    return (third?.gap && (size >= 40 || broken(group.slice(1)))) || group.slice(1, 3).some(long)
+    const poem = broken(group.slice(1))
+    if (poem) {
+      third.gap = true
+      for (const l of rest) l.verse = ems(l.text) <= 20
+    }
+    return poem || (third?.gap && size >= 40) || group.slice(1, 3).some(long)
   }
   const inTwoTongues = isLatin(first.text) !== isLatin(next.text) && blank(1) - 1 !== 2
-  return group.length === 1 && !!third && !said(next) && ems(next.text) <= 20 && (!!third.as || long(third) || inTwoTongues)
+  return group.length === 1 && !!third && !said(next) && ems(next.text) <= 20 && (!!third.as || long(third) || inTwoTongues || (isLabel(third) && said(rest[2])))
 }
 
-const byline = (s: string) => (ems(s) <= 4 && !/[\d，。！？]/.test(s)) || /^(?:作者|文|撰文|来源|by)(?:[\s：:/｜|]|$)|^[[【（(〔]?(?:先秦|两?汉|魏晋|南北朝|隋|唐|五代|宋|元|明|清|近代|现代|当代)代?[\]】）)〕·・\s]|^(?:19|20)\d\d[-./年]\s?\d{1,2}[-./月]/i.test(s)
+const AGE = '(?:先秦|两?汉|魏晋|南北朝|隋|唐|五代|宋|元|明|清|近代|现代|当代)代?'
+const BYLINE = new RegExp(`^(?:作者|文|撰文|来源|by)(?:[\\s：:/｜|]|$)|^[[【（(〔]?${AGE}[\\]】）)〕·・\\s]|[[【（(〔]${AGE}[\\]】）)〕]$|^(?:19|20)\\d\\d[-./年]\\s?\\d{1,2}[-./月]`, 'i')
+const byline = (s: string) => (ems(s) <= 4 && !/[\d，。！？]/.test(s)) || BYLINE.test(s)
 
 // ── building ───────────────────────────────────────────────────
 
@@ -331,7 +350,7 @@ function build(lines: Line[], split: boolean): HTMLElement {
   const flush = (list = false) => {
     const ends = group.map((l) => isSaid(l.text) && !rowOf(l.text))
     const many = ends.filter(Boolean).length
-    const apart = pars && many > 0 && many * 2 >= group.filter((l) => !rowOf(l.text)).length && !group.some((l) => /[，、,]$/.test(l.text))
+    const apart = pars && !group.some((l) => l.verse) && many > 0 && many * 2 >= group.filter((l) => !rowOf(l.text)).length && !group.some((l) => /[，、,]$/.test(l.text))
     // a text and its translation, line by line
     const twins = group.length > 1 && group.every((l, i) => !i || isLatin(l.text) !== isLatin(group[i - 1].text))
     const verse = group.every((l) => ems(l.text) <= 20)

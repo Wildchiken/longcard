@@ -97,7 +97,7 @@ describe('autoHeadings', () => {
     expect(shape(ten.join('\n\n')).at(-1)).toBe('10 第癸')
     expect(shape('1.1 甲\n\n正文\n\n1.2 乙\n\n正文\n\n2.1 丙\n\n正文').filter((x) => x[0] === 'h')).toEqual(['h2:1.1 甲', 'h2:1.2 乙', 'h2:2.1 丙'])
     expect(['•甲', '· 乙', '- 丙', '-丁', '■ 戊', 'o\tE'].map((s) => markOf(s)?.n)).toEqual([0, 0, 0, 0, 0, 0])
-    expect(['步骤1：甲', '方法二 乙', '§ 3 C', '问题三个', 'over'].map((s) => markOf(s)?.n)).toEqual([1, 2, 3, undefined, undefined])
+    expect(['步骤1：甲', '方法二 乙', '§ 3 C', '议题四', '问题三个', 'over'].map((s) => markOf(s)?.n)).toEqual([1, 2, 3, 4, undefined, undefined])
   })
 
   it('evens out the levels that were typed', () => {

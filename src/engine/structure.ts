@@ -36,7 +36,7 @@ const GAP = '[\\s、：:．.|｜·]*'
 const MARKS: [string, RegExp][] = [
   ['第', new RegExp(`^第(?<n>${N}|\\d{1,3})(?:(?<of>[章节讲篇课幕回卷辑]|部分|单元)|(?<at>[步天周条期站集招关点]|阶段)${STOP})${GAP}`)],
   ['en', new RegExp(`^(?<of>day|step|part|chapter|section|lesson|unit|week|module|phase|stage|rule|tip|article|act|top|no\\.?|d|§) ?(?<n>\\d{1,3})${STOP}[)）—–-]*${GAP}`, 'i')],
-  ['名', new RegExp(`^(?<of>步骤|方法|技巧|原因|理由|建议|方案|案例|误区|问题|阶段|要点|例) ?(?<n>${N}|\\d{1,3})${STOP}${GAP}`)],
+  ['名', new RegExp(`^(?<of>步骤|方法|技巧|原因|理由|建议|方案|案例|误区|问题|阶段|要点|议题|任务|例) ?(?<n>${N}|\\d{1,3})${STOP}${GAP}`)],
   ['一、', new RegExp(`^(?<n>${N})(?:[、．.]\\s*|\\s+(?=\\S))`)],
   ['（一）', new RegExp(`^[（(](?<n>${N})[）)]、?\\s*`)],
   ['（1）', /^[（(](?<n>\d{1,3})[）)]、?\s*/],
