@@ -29,7 +29,7 @@ const c = (zh: string, en: string, bg: string, text: string, heading: string, ac
   colors: { bg, text, heading, accent, muted },
 })
 
-// Eight kinds of page. Each is modelled on something printed and keeps its own
+// Nine kinds of page. Each is modelled on something printed and keeps its own
 // structure on every page, headings or not; colours live inside a style as palettes.
 export const PRESETS: Preset[] = [
   // A bound book: the fold and the page edges, a running head with the folio in
@@ -203,6 +203,28 @@ export const PRESETS: Preset[] = [
       c('墨黑', 'Black', '#F8F6F1', '#1B1A18', '#1B1A18', '#D8402A', '#807C74'),
       c('墨绿', 'Green', '#EDF3EA', '#145A40', '#145A40', '#E2571E', '#5E8A76'),
       c('夜', 'Night', '#15181F', '#D5DCF0', '#A9BBF0', '#FF7A5C', '#7580A3'),
+    ],
+  ),
+  // Photographs taped to a coloured board, with slips of paper between them.
+  // Prints keep the shape of the photograph, however many there are.
+  p(
+    'collage',
+    '拼贴',
+    'Collage',
+    {
+      fonts: { heading: 'sans', body: 'sans' },
+      size: { title: 30, h2: 15, body: 14.5, line: 1.72, para: 8, padX: 18, padY: 32, titleGap: 16 },
+      detail: {
+        layout: 'collage', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'line', list: 'dot',
+        mark: 'band', meta: true, justify: false, footer: 'split', number: 'slash',
+      },
+    },
+    [
+      // text is on the slips, heading the label of the title, accent the tape
+      c('雾蓝', 'Mist', '#B9C7C9', '#22292B', '#22292B', '#F0D682', '#3D4A4D'),
+      c('陶土', 'Clay', '#DDB79F', '#33231B', '#3A2219', '#EFCB82', '#6B4736'),
+      c('苔绿', 'Moss', '#B4BF9E', '#262C1C', '#28331C', '#EBD57E', '#4B5738'),
+      c('夜', 'Night', '#1E2325', '#25292B', '#EFECE4', '#D9B85C', '#8D9695'),
     ],
   ),
 ]

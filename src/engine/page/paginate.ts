@@ -127,6 +127,9 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean, trim = 0): {
       bandFrom = edge
     }
     y += gap
+    // the rest of a sheet: its margin is there already, the gap goes
+    const lead = empty && bleed ? (box.panel?.lead ?? 0) : 0
+    y -= lead
     // nothing new starts in the rail beside the last thing in it
     if (box.reach !== undefined) {
       if (!empty) y = Math.max(y, railEnd + box.mt)
@@ -143,7 +146,7 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean, trim = 0): {
     if (panel && panel.of.id !== box.panel?.id) closePanel(0, false)
     if (box.panel) {
       if (panel) panel.to = y + box.h
-      else panel = { of: box.panel, from: y, to: y + box.h, cut: bleed }
+      else panel = { of: box.panel, from: y + lead, to: y + box.h, cut: bleed }
       bleed = 0
     }
     cur.ops.push(...shift(box.ops, y))
@@ -163,6 +166,7 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean, trim = 0): {
 
   const lower = (p: Sheet, dy: number) => {
     p.ops = shift(p.ops, dy)
+    p.floor = shift(p.floor, dy)
     p.under = shift(p.under, dy)
     p.marks = p.marks.map((m) => ({ ...m, pos: m.pos + dy }))
     p.bottom += dy
@@ -172,8 +176,13 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean, trim = 0): {
     lower(cur, (full - height) / 2)
     height = full
   }
+  // how full the last card is, before anything is moved to the middle
+  const fill = pages.length ? (pages[pages.length - 1].bottom - top) / (limit - top) : 1
   // a quote sits in the middle of its card
   if (cards && T.quoteCard) for (const p of pages) lower(p, Math.max(0, (limit - p.bottom) / 2))
+
+  // a board is hung in the middle too, a little high
+  if (cards && T.collage) for (const p of pages) lower(p, Math.max(0, (limit - p.bottom) * 0.42))
 
   const manual = cards && T.section?.kind === 'bands'
   if (manual && !stepPerCard && pages.length > 1 && pages.length <= 24) pages.forEach((p, i) => p.under.push(...progress(i + 1, pages.length)))
@@ -182,7 +191,7 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean, trim = 0): {
 
   const last = pages[pages.length - 1]
   return {
-    fill: last ? (last.bottom - top) / (limit - top) : 1,
+    fill,
     // the last card may be drawn in by setting the text a touch smaller
     loose: cards && pages.length > 1 && !last.manual && !stepPerCard,
     pages: pages.map((p, i) => ({

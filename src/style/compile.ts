@@ -44,10 +44,13 @@ export function compileStyle(spec: StyleSpec, id = 'custom'): Theme {
 }
 
 function build(S: StyleSpec, id: string): Theme {
-  const C = S.colors
   const D = S.detail
+  // on a board all text but the title is on paper slips: the tape's colour and
+  // the label's stay out of it
+  const isBoard = D.layout === 'collage'
+  const C = isBoard ? { ...S.colors, heading: S.colors.text, accent: S.colors.text } : S.colors
   const z = S.size
-  const dark = isDark(C.bg)
+  const dark = isBoard ? !isDark(C.text) : isDark(C.bg)
   const hf: FontSpec = { family: familyOf(S.fonts.heading), weight: D.headingBold ? 700 : 400 }
   const bf: FontSpec = { family: familyOf(S.fonts.body), weight: 400 }
   const body = z.body * U
@@ -470,7 +473,7 @@ function build(S: StyleSpec, id: string): Theme {
     title: {
       font: { ...hf, weight: D.headingBold ? 900 : 400 },
       // on a grid or over a contents list the title grows to fill the width
-      size: Math.min(z.title * (isRail || isBands ? 2.6 : isTalk || isForm ? 2 : poster ? 1.75 : 1.3), isRail || isBands ? 96 : 62) * U,
+      size: Math.min(z.title * (isRail || isBands ? 2.6 : isTalk || isForm || isBoard ? 2 : poster ? 1.75 : 1.3), isRail || isBands ? 96 : 62) * U,
       lineHeight: 1.25,
       color: C.heading,
       align: D.titleAlign,
@@ -478,7 +481,7 @@ function build(S: StyleSpec, id: string): Theme {
     sub: { font: bf, size: (z.body + 0.5) * U, lineHeight: 1.75, color: C.muted, align: D.titleAlign },
     valign: D.cover === 'bottom' ? 'bottom' : D.cover === 'top' || poster ? 'top' : 'center',
     paint(ctx, w, h, info) {
-      if (D.layout === 'cover' || running || isRail || isBands || isTalk || isForm || (D.layout === 'vertical' && info.page.ops[0]?.k === 'rect')) return
+      if (D.layout === 'cover' || running || isRail || isBands || isTalk || isForm || isBoard || (D.layout === 'vertical' && info.page.ops[0]?.k === 'rect')) return
       const x = cardPadding.x
       ctx.fillStyle = C.muted
       ctx.font = fontString(bf, 11 * U)
@@ -544,6 +547,10 @@ function build(S: StyleSpec, id: string): Theme {
   const talk: Theme['talk'] = isTalk
     ? { left: { fill: C.accent, ink: isDark(C.accent) ? '#FFFFFF' : isDark(C.bg) ? C.bg : C.heading }, right: { fill: right, ink: C.text }, name: C.heading }
     : undefined
+  // paper that suits the text: light, unless someone picks light text
+  const collage: Theme['collage'] = isBoard
+    ? { print: isDark(C.bg) ? '#EFECE4' : '#FFFFFF', slip: dark ? mix(C.bg, C.text, 0.12) : isDark(C.bg) ? '#EFECE4' : '#FBFAF5', tape: hexA(S.colors.accent, 0.84), label: S.colors.heading, ink: isDark(S.colors.heading) ? '#FBFAF5' : isDark(C.bg) ? C.bg : C.text }
+    : undefined
   const form: Theme['form'] = isForm
     ? { font: { ...bf, family: familyOf(S.fonts.heading) }, line: C.heading, paper: C.bg, done: hexA(C.text, 0.5), tick: C.accent }
     : undefined
@@ -568,6 +575,7 @@ function build(S: StyleSpec, id: string): Theme {
     vertical,
     talk,
     form,
+    collage,
     hero: heroBlock,
     quoteCard,
     minAspect: isQuote ? 4 / 3 : undefined,
@@ -583,7 +591,7 @@ function build(S: StyleSpec, id: string): Theme {
     bold: { font: { ...bf, weight: isQuote ? 900 : 700 }, color: C.heading },
     italic: { font: { family: familyOf('kai'), weight: 400 }, color: C.text },
     mark: {
-      color: { band: tint(0.24), under: tint(0.55), box: tint(0.14), invert: C.accent }[D.mark],
+      color: isBoard ? hexA(S.colors.accent, 0.7) : { band: tint(0.24), under: tint(0.55), box: tint(0.14), invert: C.accent }[D.mark],
       kind: D.mark,
       text: C.bg,
     },

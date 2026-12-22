@@ -10,9 +10,9 @@ Set a piece of writing as one long image, or a set of cards.
 
 <br />
 
-<img src="docs/readme/hero.jpg" alt="Book, Poster, Quote, Vertical, Rail, Steps, Talk and List pages" />
+<img src="docs/readme/hero.jpg" alt="Book, Poster, Quote, Vertical, Rail, Steps, Talk, List and Collage pages" />
 
-<sub>Book　·　Poster　·　Quote　·　Vertical<br />Rail　·　Steps　·　Talk　·　List</sub>
+<sub>Book　·　Poster　·　Quote<br />Vertical　·　Rail　·　Steps<br />Talk　·　List　·　Collage</sub>
 
 </div>
 
@@ -20,7 +20,7 @@ Set a piece of writing as one long image, or a set of cards.
 
 | Paste | Pick | Save |
 | :-- | :-- | :-- |
-| Paste plain text; the title and numbered headings are found for you | Eight kinds of page with a few colour schemes each, previewed with your own text | A long image or 3:4, 1:1, 9:16 cards as PNG, JPEG or PDF, straight to the photo library on phones |
+| Paste plain text; the title and numbered headings are found for you | Nine kinds of page with a few colour schemes each, previewed with your own text | A long image or 3:4, 1:1, 9:16 cards as PNG, JPEG or PDF, straight to the photo library on phones |
 
 <br />
 
@@ -61,7 +61,7 @@ Write on the left, watch it change on the right; save sits under the preview, or
 - Suggestions: after a paste, the style that suits the text is pointed out, such as Steps for a how-to or Vertical for a Chinese poem.
 - Documents: saved in the browser as you type; search titles and text, or duplicate one; deleted ones can be restored for 30 days; back up every text, picture, template and font to one file and restore it on any device.
 - Formats: headings, bold, italic, `==highlight==`, quotes, lists, to-dos, code, rules, tables and images. A line with only `+++` starts a new card.
-- Pages: **Book** (an open book with page edges, a running head and indented paragraphs), **Poster** (a sheet of colour, every title line filling the width), **Quote** (solid colour and heavy corner brackets; a line starting with “——” is the speaker), **Rail** (heavy rules between sections, numbers in a left column, text beside them), **Steps** (giant numbers; as cards, one step each and a contents cover), **Vertical** (Chinese set in columns on ruled letter paper, read from right to left and signed with a seal; as cards, the cover is a stitched book), **Talk** (speech bubbles on both sides; names are read from lines like “Tom: …” or “Q: …”, and without names the headings ask and the text answers), **List** (a printed form with a box to tick for every item; `- [x]` ticks it, words after a colon become the remark, and the cover counts each group).
+- Pages: **Book** (an open book with page edges, a running head and indented paragraphs), **Poster** (a sheet of colour, every title line filling the width), **Quote** (solid colour and heavy corner brackets; a line starting with “——” is the speaker), **Rail** (heavy rules between sections, numbers in a left column, text beside them), **Steps** (giant numbers; as cards, one step each and a contents cover), **Vertical** (Chinese set in columns on ruled letter paper, read from right to left and signed with a seal; as cards, the cover is a stitched book), **Talk** (speech bubbles on both sides; names are read from lines like “Tom: …” or “Q: …”, and without names the headings ask and the text answers), **List** (a printed form with a box to tick for every item; `- [x]` ticks it, words after a colon become the remark, and the cover counts each group), **Collage** (photographs as taped prints with slips of paper beside them; any number, any shape, never cropped except on the cover, which the first one fills).
 - More settings: sizes, spacing, margins, colours, fonts, the look of titles and quotes, paper, footer, page numbers.
 - Export: PNG, JPEG, WebP, PDF at 1× to 3×; copy to the clipboard; several cards as a ZIP; the share sheet on phones.
 - Signature, date and watermark; recent documents in the menu by the title; Chinese or English interface, light and dark.

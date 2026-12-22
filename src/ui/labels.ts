@@ -13,6 +13,7 @@ export const OPTION_LABELS: { [K in keyof typeof DETAIL_OPTIONS]: Record<(typeof
     vertical: { zh: '竖排', en: 'Vertical' },
     talk: { zh: '对话', en: 'Conversation' },
     list: { zh: '清单', en: 'Checklist' },
+    collage: { zh: '拼贴', en: 'Collage' },
   },
   titleAlign: { left: { zh: '左对齐', en: 'Left' }, center: { zh: '居中', en: 'Centre' } },
   titleDeco: {
