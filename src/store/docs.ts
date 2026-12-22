@@ -57,6 +57,8 @@ function makeDoc(content: string): Doc {
 interface State {
   ready: boolean
   doc: Doc | null
+  /** goes up when another text is opened, but not when the open one goes on under a new id: somebody is writing in it */
+  opened: number
   docs: Doc[]
   /** deleted texts, newest first */
   bin: Doc[]
@@ -87,6 +89,7 @@ interface State {
 export const useDocs = create<State>((_, get) => ({
   ready: false,
   doc: null,
+  opened: 0,
   docs: [],
   bin: [],
   dirty: false,
@@ -210,8 +213,8 @@ let started = false
 /** the database has been read: `texts` are all there are */
 let read = false
 
-/** Show what there is, and one text to write in: this one, the last one, the newest, or a new one. */
-function show(id = useDocs.getState().doc?.id) {
+/** Show what there is, and one text to write in: this one, the last one, the newest, or a new one. `same`: the open one, under a new id. */
+function show(id = useDocs.getState().doc?.id, same = false) {
   const all = [...texts.values()]
   const bin = all.filter((d) => d.deletedAt).sort((a, b) => b.deletedAt! - a.deletedAt!)
   const docs = all.filter((d) => !d.deletedAt).sort((a, b) => b.updatedAt - a.updatedAt)
@@ -224,7 +227,7 @@ function show(id = useDocs.getState().doc?.id) {
     docs.push(d)
   }
   const doc = docs.find((d) => d.id === id) ?? docs.find((d) => d.id === last) ?? docs[0]
-  useDocs.setState({ ready: true, doc, docs, bin, dirty: drafts.size > 0 })
+  useDocs.setState((was) => ({ ready: true, doc, opened: was.opened + Number(!same && doc.id !== was.doc?.id), docs, bin, dirty: drafts.size > 0 }))
 }
 
 const draftOf = (base?: Doc, tried: number[] = []): Draft => ({ base, tried, other: uid() })
@@ -358,7 +361,7 @@ async function store(id: string) {
     sayBothKept()
     if (open) local.set(LAST_KEY, here.id)
   }
-  show(open ? here.id : undefined)
+  show(open ? here.id : undefined, open)
 }
 
 async function drop(id: string) {

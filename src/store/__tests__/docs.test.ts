@@ -298,11 +298,18 @@ describe('two tabs', () => {
     db.tabs = []
     a().setContent('甲写的')
     await wait(600)
+    const { doc, opened } = b()
     b().setContent('乙写的')
     await wait(600)
     expect(words()).toEqual(expect.arrayContaining(['甲写的', '乙写的']))
     expect(b().bothKept).toBe(1)
     expect(b().doc!.content).toBe('乙写的')
+    // under a new id, but it is still the page somebody is writing on
+    expect(b().doc!.id).not.toBe(doc!.id)
+    expect(b().opened).toBe(opened)
+    await b().open(doc!.id)
+    expect(b().opened).toBe(opened + 1)
+    await b().open(b().docs.find((d) => d.id !== doc!.id)!.id)
     // and goes on in its own
     b().setContent('乙写的，更多')
     await wait(600)
