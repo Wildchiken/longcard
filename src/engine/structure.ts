@@ -121,6 +121,8 @@ export interface Line {
   indent: number
   as?: 'title' | 'head' | 'item'
   mark?: Mark
+  /** headings of one kind are of one level; the mark says it, if there is one */
+  kind?: string
   /** the characters that make the heading */
   cut?: number
   /** lists in lists */
@@ -227,21 +229,18 @@ const major = (kind: string) => kind[0] === '第' || kind === '一、'
 
 /**
  * Which headings stand above the others: 第一章, then 一、, then what came
- * first. `bare`: those with another heading right above them.
+ * first. Next to headings that were typed, 一、 are sections, 1、 go under those.
  */
-export function rankOf(kinds: string[], bare: boolean[]): (2 | 3)[] {
+export function depthsOf(lines: Line[], typed: { level: number; kind?: string }[]): number[] {
+  const heads = lines.flatMap((l, i) => (l.as === 'head' ? [{ kind: l.mark?.kind ?? l.kind ?? 'label', bare: lines[i - 1]?.as === 'head' }] : []))
+  const kinds = heads.map((h) => h.kind)
   const weight = (k: string) => (k[0] === '第' ? 0 : major(k) ? 1 : 2)
   const top = [...new Set(kinds)].sort((a, b) => weight(a) - weight(b))[0]
   const [first, last] = [kinds.indexOf(top), kinds.lastIndexOf(top)]
-  // an appendix after the last chapter is not a part of it
-  const under = (k: string) => kinds.some((x, i) => x === k && i > first && i < last) || (kinds.slice(last).filter((x) => x === k).length > 1 && (weight(top) < 2 || bare[last + 1]))
-  return kinds.map((k, i) => (k === top || i < first || !under(k) ? 2 : 3))
-}
-
-/** The same next to headings that were typed: 一、 are sections, 1、 go under those. */
-export function depthsOf(kinds: string[], bare: boolean[], typed: { level: number; kind?: string }[]): number[] {
+  // an appendix after the last chapter is not a part of it; steps right under their heading are
+  const under = (k: string) => kinds.some((x, i) => x === k && i > first && i < last) || (kinds.slice(last).filter((x) => x === k).length > 1 && (weight(top) < 2 || heads[last + 1].bare))
   const base = !typed.length || (kinds.some(major) && !typed.some((t) => t.kind && major(t.kind))) ? 0 : Math.min(...typed.map((t) => t.level)) - 1
-  return rankOf(kinds, bare).map((r) => r + base)
+  return kinds.map((k, i) => (k === top || i < first || !under(k) ? 2 : 3) + base)
 }
 
 // ── titles ─────────────────────────────────────────────────────
@@ -341,8 +340,7 @@ export function autoHeadings(blocks: Block[]): Block[] {
   const title = titleOf(blocks)
   const typed = blocks.filter((b): b is Heading => isHeading(b) && b !== title)
   if (!typed.length && !lines.some((l) => l.as)) return blocks
-  const heads = lines.filter((l) => l.as === 'head')
-  const depths = depthsOf(heads.map((l) => l.mark!.kind), heads.map((l) => lines[lines.indexOf(l) - 1]?.as === 'head'), typed.map((b) => ({ level: b.level, kind: kindOf(b) })))
+  const depths = depthsOf(lines, typed.map((b) => ({ level: b.level, kind: kindOf(b) })))
   const depth = new Map<Block, number>(typed.map((b) => [b, b.level]))
 
   const out: Block[] = []

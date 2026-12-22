@@ -8,14 +8,13 @@ import { depthsOf, ems, FACT, findMarks, isTitle, markOf, nest, oneOfMany, SAYS,
 
 export interface Line extends Read {
   el: HTMLElement
-  /** headings of one kind are of one level */
-  kind?: string
   /** a line of a poem */
   verse?: boolean
 }
 
 const make = (tag: string, words = '') => Object.assign(document.createElement(tag), { textContent: words })
-const isHead = (l: Line) => /^H[1-3]$/.test(l.el.tagName)
+/** ## and ###, typed as such */
+const isTyped = (l: Line) => /^H[23]$/.test(l.el.tagName)
 const isFixed = (l: Line) => !l.text
 
 // ── lines ──────────────────────────────────────────────────────
@@ -156,8 +155,9 @@ const isBold = (l: Line) => !!l.text && Array.from(l.el.querySelectorAll('strong
 const BRACKETS = /^(?:【[^】]+】[^，。！？；]{0,14}|\[[^\]]+\]|([—=~·☆★])\1*\s*\S.*\S\s*\1+)$/
 /** the parts of a song */
 const PART = /^[（([]?(?:重复)?(?:前奏|主歌|副歌|间奏|桥段|尾奏|verse|pre-?chorus|chorus|bridge|intro|outro|hook)[^。，]{0,6}$/i
-/** "周一" and "周二", "3月" and "4月" are the same thing counted */
-const shapeOf = (s: string) => s.replace(/(?<=周|星期|礼拜)[一二三四五六日天末]/g, '0').replace(/[一二三四五六七八九十]+|\d+/g, '0')
+const PRICED = /^[^\s\d]{1,10}\s*(?:[¥￥$€]\s?\d+(?:\.\d+)?|\d+(?:\.\d+)?\s?元)(?:\/\S{1,2})?$/
+/** "周一" and "周二", "3月" and "4月" are the same thing counted, and so are 小点 ¥16 and 大点 ¥28 */
+const shapeOf = (s: string) => s.replace(PRICED, '¥0').replace(/(?<=周|星期|礼拜)[一二三四五六日天末]/g, '0').replace(/[一二三四五六七八九十]+|\d+/g, '0')
 /** a price, a telephone number, a time; but v2.1.0 and 12月 can be headings */
 const isAmount = (s: string) => (/^\D{0,2}\d[\d.,:]*\s*\D{0,2}$/.test(s) && !/[年月日号周楼]|^v/i.test(s)) || /^[\s()+-]*(?:\d[\s()+-]*){10,}$|^[\d\s./-]+:\d\d(?::\d\d)?$/.test(s)
 const isLatin = (s: string) => /[a-z]/i.test(s) && !/[\u4e00-\u9fff]/.test(s)
@@ -165,8 +165,8 @@ const isLatin = (s: string) => /[a-z]/i.test(s) && !/[\u4e00-\u9fff]/.test(s)
 /** 步骤1 and 步骤2, ✅ and ✅: a list of which each line keeps its mark */
 const isSeries = (a?: Line, b?: Line) => !!a?.mark && a.mark.n < 2 && a.mark.kind === b?.mark?.kind && b.mark.n === a.mark.n * 2
 
-/** Short lines that stand above a list, a column of facts, or their own paragraphs. */
-function findLabels(lines: Line[]) {
+/** Short lines, several of a kind, that part a text: 📍Day1 📍Day2, 【时间】【地点】, 周一 周二, or bold ones. */
+function labelsOfAKind(lines: Line[]): Set<Line> {
   const found = new Set<Line>()
   /** the words under a line: none if it is a picture, nothing at all at the end */
   const next = new Map(lines.map((l, i) => [l, lines[i + 1]?.text]))
@@ -179,7 +179,6 @@ function findLabels(lines: Line[]) {
       found.add(l)
     }
   }
-  // several of a kind: 📍Day1 📍Day2, 【时间】【地点】, 周一 周二, or bold ones
   all((l) => EMOJI.test(l.text) && isLabel(l))
   all((l) => BRACKETS.test(l.text) || PART.test(l.text))
   all((l) => isBold(l) && !/[。，；]$/.test(l.text), 24)
@@ -190,12 +189,12 @@ function findLabels(lines: Line[]) {
   // 09:00 外滩, 12月24日 抵达: what is done then comes under it
   all((l) => !l.mark && /^\d[\d:./年月日号点-]*\s+[^\s\d，。；！？：:][^，。；！？：:]*$/.test(l.text) && isSaid(next.get(l) ?? ''), 20, 'time')
   // 《秋园》杨本芬 above what is said of it; under the words it is their source
-  if (!BOOK.test(lines[lines.length - 1].text)) all((l) => BOOK.test(l.text))
+  if (!BOOK.test(lines.at(-1)?.text ?? '')) all((l) => BOOK.test(l.text))
   const shapes = new Map<string, Line[]>()
   for (const l of lines) if (isLabel(l) && !isAmount(l.text)) shapes.set(shapeOf(l.text), [...(shapes.get(shapeOf(l.text)) ?? []), l])
-  for (const [shape, some] of shapes) {
-    const above = some.every((l) => shapeOf(next.get(l) ?? shape) !== shape)
-    if (!/0/.test(shape) || !above || new Set(some.map((l) => l.text)).size < 2) continue
+  for (const [shape, same] of shapes) {
+    const some = same.filter((l) => next.get(l) !== undefined)
+    if (!/0/.test(shape) || some.some((l) => shapeOf(next.get(l)!) === shape) || new Set(some.map((l) => l.text)).size < 2) continue
     for (const l of some) {
       if (!found.has(l)) l.kind = shape
       found.add(l)
@@ -207,8 +206,12 @@ function findLabels(lines: Line[]) {
   const parts = starts.map((i, k) => lines.slice(i, starts[k + 1])).filter((part, k) => k && part.length > 1)
   const isShort = ([l, ...under]: Line[]) => isLabel(l) && ems(l.text) <= 6 && under.reduce((n, x) => n + ems(x.text), 0) >= ems(l.text) * 1.5 * under.length
   if (parts.length > 2 && parts.every(isShort) && new Set(parts.map(([l]) => l.text)).size === parts.length) parts.forEach(([l]) => found.add(l))
+  return found
+}
 
-  // one above a list, a series, or facts
+/** Those, and any that stands above a list, a series, or a column of facts. */
+function findLabels(lines: Line[]) {
+  const found = labelsOfAKind(lines)
   const under = new Set<string>()
   const thin: Line[] = []
   let rows = 0
@@ -222,7 +225,7 @@ function findLabels(lines: Line[]) {
       if (before && (n ? n === before.mark!.n + 1 : !under.has(kind))) return void found.delete(l)
       under.add(kind)
       found.add(l)
-    } else if (/^(?:UL|OL|TABLE)$/.test(below.el.tagName) || isSeries(below, lines[i + 2]) || (below.as === 'head' && below.mark!.n === 1)) found.add(l)
+    } else if (/^(?:UL|OL|TABLE)$/.test(below.el.tagName) || (isSeries(below, lines[i + 2]) && l.mark?.kind !== below.mark!.kind) || (below.as === 'head' && below.mark!.n === 1)) found.add(l)
     else {
       let alike = rowOf(below.text) & ~rowOf(l.text)
       let j = i + 1
@@ -260,8 +263,42 @@ function findSubheads(lines: Line[]) {
 
 // ── the title ──────────────────────────────────────────────────
 
-/** names of what a text is: 作息表, 搬家清单, Today's menu */
-const NAMED = /(?:表|单|计划|安排|笔记|指南|攻略|说明|通知|总结|目录|大纲|方案|协议|合同|日志|须知|教程|食谱|合集|menu|list|notes|schedule|timetable|guide)$/i
+/** What lists and notes are called: 作息表, 复习重点, Packing list, How to … */
+const NAMED = new RegExp(
+  '(?:[表单]|计划|安排|笔记|指南|攻略|说明|通知|总结|目录|大纲|方案|协议|合同|日志|须知|教程|食谱|合集|规[则定矩]|守则|制度|要求|事项|问题|[重要考]点|技巧|方法|步骤|流程|进[展度]|[日行]程|日游|推荐|目标|愿望|建议|心得|记录|纪要|汇总|介绍|配方|作业|分工|检查|设置|调整|装备' +
+    '|\\b(?:list|menu|notes|schedule|timetable|guide|rules|tips|plan|goals|ideas|recap|agenda|questions|recipe|reminders))$' +
+    '|^(?:things|how to|why|what) ',
+  'i',
+)
+/** 家里的规矩, 周末想做的事 */
+const NOUN = /^[^，,]*的[^的不很都太是有在了没会]{1,6}$/
+/** words of what is said, not of a name for it */
+const TALK = /[我你您他她它了吧吗呢啊呀就是没很不]|\b(?:i|you|we|he|she|they|my|your|our|is|are|was|were)\b/i
+
+/** 小马 扫地; 云南，坚果味 */
+const PAIR = /^[\u4e00-\u9fff]{1,6} [\u4e00-\u9fff]|^[^，。！？；：:]{1,10}，[^，。！？；：:]{1,12}$/
+
+/** A title is unlike the lines below it, if there are some. */
+function isUnlike(first: string, rest: string[]): boolean {
+  // they begin alike: 周一, 周二; or three times git
+  const lead = (s: string) => /^(?:[^\s：:、，,]*?0|\w+|\S)/.exec(shapeOf(s))![0]
+  const same = lead(rest[0])
+  const many = /0/.test(same) ? 2 : 3
+  if (rest.length >= many && lead(first) !== same && rest.slice(0, many).every((s) => lead(s) === same)) return true
+  const talks = TALK.test(first) || lead(first) === same
+  // each has two parts, and it does not
+  if (!talks && !PAIR.test(first) && rest.length > 1 && rest.every((s) => PAIR.test(s))) return true
+  if (rest.length < 3) return false
+  // it is a name for all of them
+  const name = NAMED.exec(first)?.[0]
+  if (name ? !rest.some((s) => NAMED.exec(s)?.[0] === name) : NOUN.test(first) && rest.filter((s) => NOUN.test(s)).length * 2 < rest.length) return true
+  if (talks) return false
+  // it is much shorter, or longer than the things in a list, or they say something and it does not
+  const width = ems(first)
+  const widths = rest.map(ems).sort((a, b) => a - b)
+  const middle = widths[widths.length >> 1]
+  return width <= widths[0] * 0.6 || width >= Math.max(6, middle * 1.4) || (width < middle && rest.filter((s) => TALK.test(s)).length * 2 >= rest.length)
+}
 
 /** Is the first line the title? It need not have an empty line after it. */
 function hasTitle(lines: Line[]): boolean {
@@ -290,33 +327,30 @@ function hasTitle(lines: Line[]): boolean {
   // facts, a letter, a paragraph
   const [own, a, b, c] = [first, ...group].map((l) => (SAYS.test(l.text) ? 2 : 0) | rowOf(l.text))
   if (a & b & ~own || (a && b && c && !own)) return true
-  // 周一 腿, 周二 背; or three times git
-  const word = (l?: Line) => shapeOf(/^[^\s：:、，,]*/.exec(l?.text ?? '')![0])
-  const many = /0/.test(word(next)) ? 2 : 3
-  if (group.length >= many && word(next) !== word(first) && group.slice(0, many).every((l) => word(l) === word(next))) return true
-  if (/[：:]$/.test(next.text) && (!SAYS.test(next.text) || /^(?:亲爱|尊敬|敬爱|各位|dear )/i.test(next.text))) return true
+  const called = (s: string) => /[：:]$/.test(s) && SAYS.test(s)
+  if (/[：:]$/.test(next.text) && (!called(next.text) || (said(group[1]) && texts.filter(called).length < 2))) return true
   if (said(next) && ems(next.text) >= Math.max(20, ems(first.text) * 1.5)) return true
   // verse, with or without its poet
   const broken = (some: Line[]) => some.length > 1 && some.every((l) => ems(l.text) <= 20 && /[，。！？；、,.!?;][”"’」』）)]*$/.test(l.text))
   if (broken(group.slice(0, 2)) && !isSaid(first.text)) return true
   // a second line: who wrote it and when, or more of the title; and then the text
   if (byline(next.text)) {
-    const poem = broken(group.slice(1))
+    const poem = !!third && (broken(group.slice(1)) || POET.test(next.text))
     if (poem) {
       third.gap = true
-      for (const l of rest) l.verse = ems(l.text) <= 20
+      for (const l of rest) l.verse = ems(l.text) <= 30
     }
-    return poem || (third?.gap && size >= 40) || group.slice(1, 3).some(long)
+    if (poem || (third?.gap && size >= 40) || group.slice(1, 3).some(long)) return true
   }
-  // a short line above long ones
-  if (group.length > 2 && group.every((l) => ems(l.text) * 0.6 >= ems(first.text))) return true
+  if (isUnlike(first.text, group.flatMap((l) => l.text || []))) return true
   const inTwoTongues = isLatin(first.text) !== isLatin(next.text) && blank(1) - 1 !== 2
   return group.length === 1 && !!third && !said(next) && ems(next.text) <= 20 && (!!third.as || long(third) || inTwoTongues || (isLabel(third) && said(rest[2])))
 }
 
 const AGE = '(?:先秦|两?汉|魏晋|南北朝|隋|唐|五代|宋|元|明|清|近代|现代|当代)代?'
-const BYLINE = new RegExp(`^(?:作者|文|撰文|来源|译|[作填]?词曲?|作?曲|演唱|原唱|by|words|music|lyrics|written|translated)(?:[\\s：:/｜|]|$)|^[[【（(〔]?${AGE}[\\]】）)〕·・：:\\s]|[[【（(〔]${AGE}[\\]】）)〕]$|^(?:19|20)\\d\\d[-./年]\\s?\\d{1,2}[-./月]`, 'i')
-const byline = (s: string) => (ems(s) <= 4 && !/[\d，。！？]/.test(s)) || BYLINE.test(s)
+const POET = new RegExp(`^[[【（(〔]?${AGE}[\\]】）)〕·・：:\\s]|[[【（(〔]${AGE}[\\]】）)〕]$`)
+const CREDIT = /^(?:作者|文|撰文|来源|译|[作填]?词曲?|作?曲|演唱|原唱|by|words|music|lyrics|written|translated)(?:[\s：:/｜|]|$)|^(?:19|20)\d\d[-./年]\s?\d{1,2}[-./月]/i
+const byline = (s: string) => (ems(s) <= 4 && !/[\d，。！？]/.test(s)) || CREDIT.test(s) || POET.test(s)
 
 // ── building ───────────────────────────────────────────────────
 
@@ -345,9 +379,7 @@ function linesArePars(lines: Line[]): boolean {
 
 function build(lines: Line[], split: boolean): HTMLElement {
   const out = make('div')
-  const heads = lines.filter((l) => l.as === 'head')
-  const typed = lines.filter((l) => isHead(l) && l.el.tagName !== 'H1').map((l) => ({ level: Number(l.el.tagName[1]) }))
-  const depths = depthsOf(heads.map((l) => l.mark?.kind ?? l.kind ?? 'label'), heads.map((l) => lines[lines.indexOf(l) - 1]?.as === 'head'), typed)
+  const depths = depthsOf(lines, lines.filter(isTyped).map((l) => ({ level: Number(l.el.tagName[1]) })))
   const pars = split && linesArePars(lines)
   let lists: { el: HTMLElement; mark: Mark }[] = []
   let group: Line[] = []
@@ -418,7 +450,7 @@ function build(lines: Line[], split: boolean): HTMLElement {
 /** `fresh`: on an empty page, where a text can begin with its title. `split`: a line may be a paragraph. */
 export function understand(lines: Line[], fresh: boolean, split: boolean): HTMLElement {
   // who types ## for a heading leaves other lines what they are
-  const typed = lines.some((l) => /^H[23]$/.test(l.el.tagName))
+  const typed = lines.some(isTyped)
   findMarks(lines, false)
   if (!typed) findLabels(lines)
   if (fresh && !lines.some((l) => l.el.tagName === 'H1') && hasTitle(lines)) lines[0].as = 'title'

@@ -132,6 +132,18 @@ const READ: Record<string, [string, string]> = {
     '# 安全提示 Safety\n\n请勿靠近电梯门 Keep clear of the doors\n儿童须由成人陪同 Children must be accompanied\n火警时请走楼梯 Use the stairs in case of fire',
   ],
   'facts with pictures in front': ['周日读书会第12期\n📖 书目：《我与地坛》\n📍 地点：河边书店二楼\n这一次我们聊聊“地坛”对你意味着什么。', '# 周日读书会第12期\n\n📖 书目：《我与地坛》\n📍 地点：河边书店二楼\n\n这一次我们聊聊“地坛”对你意味着什么。'],
+  'a menu with a price for each size': [
+    '阿婆茶楼点心纸\n小点 ¥16\n虾饺\n凤爪\n中点 ¥22\n叉烧包\n流沙包',
+    '# 阿婆茶楼点心纸\n\n## 小点 ¥16\n\n虾饺\n凤爪\n\n## 中点 ¥22\n\n叉烧包\n流沙包',
+  ],
+  'cups and carrots': [
+    "Lentil soup\n\nIngredients\n2 cups red lentils\n1 onion, chopped\n2 carrots, diced\n\nSteps\n1. Fry the onion.\n2. Add the lentils.",
+    "# Lentil soup\n\n## Ingredients\n\n2 cups red lentils\n1 onion, chopped\n2 carrots, diced\n\n## Steps\n\n1. Fry the onion.\n2. Add the lentils.",
+  ],
+  'a poem in long lines, with its poet': [
+    '浣溪沙\n晏殊〔宋〕\n一曲新词酒一杯，去年天气旧亭台。夕阳西下几时回？\n无可奈何花落去，似曾相识燕归来。小园香径独徘徊。',
+    '# 浣溪沙\n\n晏殊〔宋〕\n\n一曲新词酒一杯，去年天气旧亭台。夕阳西下几时回？\n无可奈何花落去，似曾相识燕归来。小园香径独徘徊。',
+  ],
   'commands': ['Git 常用命令\ngit status 查看状态\ngit add . 添加改动\ngit push 推送', '# Git 常用命令\n\ngit status 查看状态\ngit add . 添加改动\ngit push 推送'],
   'a song with its writer': ["Lantern Street\nWords and music: May Lin\n\nThere's a light on Lantern Street\nWhere we used to meet", "# Lantern Street\n\nWords and music: May Lin\n\nThere's a light on Lantern Street\nWhere we used to meet"],
   'one sentence in three languages': ['中文：请勿触摸展品。\nEnglish: Please do not touch.\n日本語：展示品に触れないでください。', '中文：请勿触摸展品。\n\nEnglish: Please do not touch.\n\n日本語：展示品に触れないでください。'],
@@ -204,11 +216,48 @@ describe('pasting plain text', () => {
     expect(domToMd(html(md))).toBe(md)
   })
 
+  it('reads nothing where there is nothing', () => {
+    for (const text of ['', '\n', ' \n\t\n']) expect(pastedText(text, true)).toBe('')
+  })
+
+  it('finds a table right under lines, without an empty one', () => {
+    expect(pastedText('班委\n先开会\n先报名\n职务\t姓名\n班长\t周航\n学委\t苏晴', true)).toBe(
+      '班委\n先开会\n\n## 先报名\n\n| 职务 | 姓名 |\n| --- | --- |\n| 班长 | 周航 |\n| 学委 | 苏晴 |',
+    )
+  })
+
   it('guesses a title on an empty page only', () => {
     const text = '周末清单\n\n1、买菜\n2、洗车'
     expect(pastedText(text, true)).toBe('# 周末清单\n\n1. 买菜\n2. 洗车')
     expect(pastedText(text)).toBe('## 周末清单\n\n1. 买菜\n2. 洗车')
   })
+})
+
+describe('the title of a paste', () => {
+  const titled = (text: string) => pastedText(text, true).startsWith('# ')
+
+  it.each([
+    ['is a name for the lines below', '复习重点\n函数的单调性\n三角函数图像变换\n数列求和的四种方法'],
+    ['is a name with 的', '周末想做的事\n去海边走走\n把书架整理好\n给外婆打电话'],
+    ['is a name in English', 'House rules\nNo shoes inside\nQuiet after ten\nFeed the cat'],
+    ['begins unlike the lines below', '我的一天\n先洗脸刷牙\n先喝一杯水\n先开窗'],
+    ['stands above lines in two parts', '宿舍值日\n小马 扫地\n阿强 倒垃圾\n老周 拖地'],
+    ['stands above lines with a comma', '三种咖啡豆\n云南保山，坚果味\n埃塞耶加，花香\n巴西，巧克力味'],
+    ['is much shorter', '小满\n麦粒渐满\n雨水渐满\n心事刚刚好'],
+    ['is longer than the things below', '面包店今日上新\n海盐可颂\n黑芝麻贝果\n肉桂卷'],
+    ['only names what the others say', '第三次搬家\n箱子比上次少了一半\n带走的只有书和锅\n钥匙放在鞋柜上了'],
+    ['is an invitation, with a letter below', '诚挚邀请\n张先生阖家：\n我们定于2027年1月16日举行婚礼。'],
+  ])('%s', (_, text) => expect(titled(text)).toBe(true))
+
+  it.each([
+    ['things to buy', '鸡胸肉\n西兰花\n糙米饭\n水煮蛋'],
+    ['things to buy, counted', '胡萝卜两根\n土豆三个\n洋葱一个\n牛腩一斤'],
+    ['a song', '没有什么能够阻挡\n你对自由的向往\n天马行空的生涯\n你的心了无牵挂'],
+    ['a few words broken by hand', '愿你\n有好运气\n如果没有\n愿你在慈悲中学会坚强'],
+    ['lines that begin alike', '一杯敬朝阳\n一杯敬月光\n唤醒我的向往\n温柔了寒窗'],
+    ['books, one a line', '《秋园》，杨本芬，讲母亲的一生\n《也许你该找个人聊聊》，洛莉，写咨询\n《坛经校释》，慧能，一本读了很久的书'],
+    ['an address', 'Marta Silva\nRua das Flores 12\n4050-265 Porto\nPortugal'],
+  ])('is not the first line of %s', (_, text) => expect(titled(text)).toBe(false))
 })
 
 describe('pasting formatted text that is only bold', () => {
