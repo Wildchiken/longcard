@@ -66,6 +66,14 @@ describe('card breaks from the preview', () => {
     }
   })
 
+  it('leaves +++ in code to the code', () => {
+    const md = '前面\n\n```toml\n+++\ntitle = 1\n+++\n```\n\n- 一\n  ~~~\n  +++\n  ~~~\n\n后面'
+    expect(parseMarkdown(md).flatMap((b) => (b.type === 'code' ? [b.text] : []))).toEqual(['+++\ntitle = 1\n+++', '+++'])
+    const cut = addBreak(md, '3')
+    expect(cut).toBe(md.replace('后面', '+++\n\n后面'))
+    expect(removeBreak(cut, '3')).toBe(md)
+  })
+
   it('has no say in what the title is', () => {
     const md = '外婆的坛子\n\n开一次，酸一次，急什么。\n\n—— 外婆'
     expect(autoTitle(md)).toBe('# ' + md)

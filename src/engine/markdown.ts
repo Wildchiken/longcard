@@ -67,9 +67,9 @@ export const markdown = new Marked({
       const m = /^~~(?![\s~])((?:\\.|[^~\\]|~(?!~))*?(?:\\.|[^\s~\\]))~~(?!~)/.exec(src)
       return m ? { type: 'del', raw: m[0], text: m[1], tokens: this.lexer.inlineTokens(m[1]) } : undefined
     },
-    /** An address ends where Chinese begins: there is no space to end it. */
+    /** An address ends where Chinese begins, or the next bold word: there is no space to end it. */
     url(src) {
-      const m = /^(?:https?:\/\/|www\.)[!-;=?-~]+/i.exec(src)
+      const m = /^(?:https?:\/\/|www\.)(?:\\[!-/:;=?@[-`{-~]|(?!\\<|\*\*|~~|`|==[^\s=][^=\n]*==|\[(?:\\.|[^\]\\\n])*\]\()[!-;=?-~])+/i.exec(src)
       if (!m) return /^[\w.+-]+@/.test(src) ? false : undefined
       let raw = m[0]
       for (let cut = ''; cut !== raw; ) {

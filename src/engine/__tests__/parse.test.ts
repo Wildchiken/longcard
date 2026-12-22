@@ -83,6 +83,14 @@ describe('what people write that Markdown takes for marks', () => {
     expect(marked('https://a.com/x\\_y\\_z', 'link')).toEqual(['https://a.com/x_y_z'])
   })
 
+  it('and where bold words, code or a link begin', () => {
+    for (const next of ['**now**', '`now`', '~~now~~', '==now==', '[now](https://b.com)', '[\\[1\\]](https://b.com)'])
+      expect(marked('https://a.com/x?y=1' + next, 'link')[0]).toBe('https://a.com/x?y=1')
+    // two signs of its own are not a mark
+    expect(marked('https://a.com/x?sig=abc== 有效', 'link')).toEqual(['https://a.com/x?sig=abc=='])
+    expect(words('https://a.com/\\`x\\*\\*y')).toEqual(['https://a.com/`x**y'])
+  })
+
   it('takes four spaces for an indent, and ``` for code', () => {
     expect(parseMarkdown('    根据安排，通知如下：\n\n\t祝好！').map((b) => b.type)).toEqual(['paragraph', 'paragraph'])
     expect(words('    根据安排，通知如下：')).toEqual(['根据安排，通知如下：'])

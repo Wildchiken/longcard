@@ -6,14 +6,17 @@ import { markdown, source } from './markdown'
 // a list there. The parser hands addresses out, these functions find them
 // again in the text.
 
-/** A line holding only `+++` forces a new card. */
-const PAGEBREAK_RE = /^[ \t]*\+\+\+[ \t]*$/gm
+/** A line holding only `+++` forces a new card; in code it is a line of the code. */
+const BREAK = /^[ \t>]*(`{3,}|~{3,})[^`\n]*\n[\s\S]*?(?:^[ \t>]*\1[ \t]*$|$(?![\s\S]))|^[ \t]*\+\+\+[ \t]*$/gm
 const PAGEBREAK_HTML = '<!--longcard:pagebreak-->'
+
+/** The text with something in place of its breaks that Markdown can see. */
+export const showBreaks = (src: string, html: string) => source(src).replace(BREAK, (found, fence?: string) => (fence ? found : `\n${html}\n`))
 
 export const isBreak = (t: Token) => t.type === 'html' && (t as Tokens.HTML).text.includes('longcard:pagebreak')
 
 export function lexDocument(src: string): { text: string; tokens: Token[] } {
-  const text = source(src).replace(PAGEBREAK_RE, `\n${PAGEBREAK_HTML}\n`)
+  const text = showBreaks(src, PAGEBREAK_HTML)
   // blank lines are tokens too, but come and go with the title's "# "
   return { text, tokens: markdown.lexer(text).filter((t) => t.type !== 'space') }
 }

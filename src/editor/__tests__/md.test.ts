@@ -68,6 +68,10 @@ describe('a text that nobody changed', () => {
     'https://example.com/a_b_c，后面',
     '用 List\\<String> 和 a\\&lt;b、\\&copy;',
     '3\\*4\\*5、my\\_name、100\\~150、a\\=\\=b、\\[1\\]',
+    '```\n+++\n```\n\n+++\n\n后面',
+    '- **快** **稳**\n- [一](https://a.com) [二](https://b.com)\n- `a` ==b==',
+    '- 一\n- \\---\n- 三',
+    '2. 甲\n\n   3. 乙\n   4. 丙',
   ])('%j is stored as it was', (md) => {
     expect(domToMd(Object.assign(document.createElement('div'), { innerHTML: mdToHtml(md) }))).toBe(md.replace('\\(1\\)', '%281%29'))
   })
@@ -86,6 +90,24 @@ describe('a text that nobody changed', () => {
     const once = roundTrip(md)
     expect(drawn(once)).toEqual(drawn(md))
     expect(roundTrip(once)).toBe(once)
+  })
+
+  // what a page or the toolbar can put side by side, and Markdown cannot say as it is
+  it.each([
+    ['<b>甲</b><b>：乙</b>', '**甲：乙**'],
+    ['<i>一</i><i>二</i> <s>三</s><s>四</s>', '*一二* ~~三四~~'],
+    ['<code>a</code><code>b</code>', '`ab`'],
+    ['<span><b>甲</b></span><b>乙</b>', '**甲乙**'],
+    ['<i>注：</i><b>重点</b>', '注：**重点**'],
+    ['<b>甲<i>（乙）</i>丙</b>', '**甲*（乙）*丙**'],
+    ['https://a.com/x<i>now</i>', 'https://a.com/xnow'],
+    ['<i>see</i> <b>this</b>', '*see* **this**'],
+  ])('%s shows no marks', (html, md) => {
+    const box = Object.assign(document.createElement('div'), { innerHTML: `<p>${html}</p>` })
+    expect(domToMd(box)).toBe(md)
+    expect(drawn(md).map((b) => ('runs' in b ? b.runs.map((r) => r.text).join('') : ''))).toEqual([box.textContent])
+    // reading it does not change what is on the page
+    expect(box.innerHTML).toBe(`<p>${html}</p>`)
   })
 
   it('mends the marks an older version wrote', () => {

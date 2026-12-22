@@ -1,13 +1,12 @@
+import { showBreaks } from '../engine/breaks'
 import { formatImageRef, parseImageRef } from '../engine/imageref'
-import { markdown, source } from '../engine/markdown'
+import { markdown } from '../engine/markdown'
 import { levels } from '../engine/parse'
 import { linesOf, plainLines, understand } from './read'
 
 // The editor shows formatted text, the document is stored as Markdown.
 // mdToHtml builds the editor's DOM from a document; domToMd reads it back.
 // Only the structures the layout engine draws survive the round trip.
-
-const PAGEBREAK_RE = /^[ \t]*\+\+\+[ \t]*$/gm
 
 const KEEP = new Set([
   'P', 'H1', 'H2', 'H3', 'BLOCKQUOTE', 'UL', 'OL', 'LI', 'HR', 'PRE', 'CODE',
@@ -19,14 +18,13 @@ const KEEP = new Set([
 export const mdToHtml = (md: string, imageUrl: (id: string) => string = () => '') => mdToDom(md, imageUrl).innerHTML
 
 function mdToDom(md: string, imageUrl: (id: string) => string = () => ''): HTMLElement {
-  const src = source(md).replace(PAGEBREAK_RE, '\n<hr data-break="1">\n')
-  const html = markdown.parse(src, { async: false }) as string
+  const html = markdown.parse(showBreaks(md, '<hr data-break="1">'), { async: false }) as string
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html')
   threeLevels(doc.body)
   clean(doc.body, imageUrl)
   // the newlines marked puts between blocks would become empty paragraphs
   for (const box of [doc.body, ...Array.from(doc.body.querySelectorAll('blockquote,ul,ol,li,table,thead,tbody,tr'))]) {
-    for (const n of Array.from(box.childNodes)) if (n.nodeType === Node.TEXT_NODE && !n.textContent!.trim()) n.remove()
+    for (const n of Array.from(box.childNodes)) if (n.nodeType === Node.TEXT_NODE && /^\s*\n\s*$/.test(n.textContent!)) n.remove()
   }
   // a cell with nothing in it has no place for the caret
   for (const c of Array.from(doc.body.querySelectorAll('th,td'))) if (!c.childNodes.length) c.append(doc.createElement('br'))
@@ -131,7 +129,32 @@ function codeSpan(s: string) {
   return s ? ticks(s, 1) + pad + s + pad + ticks(s, 1) : ''
 }
 
-function inline(node: Node): string {
+/** The marks around an element, the inner ones first. */
+const marksOf = (el: HTMLElement, italics: boolean) =>
+  [
+    /^(?:DEL|S|STRIKE)$/.test(el.tagName) && '~~',
+    isMark(el) && '==',
+    italics && isItalic(el) && '*',
+    // bold inside bold would close the outer mark
+    isBold(el) && !el.parentElement?.closest('b,strong') && '**',
+  ].filter((m) => m !== false)
+
+/** What stands in a line. The same mark side by side is one: "**a****b**" cannot be read back. */
+function inlines(nodes: Node[], italics = true): string {
+  const parts: { marks: string[]; text: string }[] = []
+  for (const n of nodes) {
+    const el = n.nodeType === Node.ELEMENT_NODE ? (n as HTMLElement) : null
+    const code = el?.tagName === 'CODE'
+    const marks = code ? ['`'] : el ? marksOf(el, italics) : []
+    const text = code ? el.textContent!.replace(/\n/g, ' ') : inline(n, italics)
+    const last = parts[parts.length - 1]
+    if (marks.length && last?.marks.join() === marks.join()) last.text += text
+    else if (text) parts.push({ marks, text })
+  }
+  return parts.map(({ marks, text }) => (marks[0] === '`' ? codeSpan(text) : marks.reduce(wrap, text))).join('')
+}
+
+function inline(node: Node, italics: boolean): string {
   if (node.nodeType === Node.TEXT_NODE) return escapeText((node as Text).data.replace(/\n/g, ' '))
   if (node.nodeType !== Node.ELEMENT_NODE) return ''
   const el = node as HTMLElement
@@ -142,8 +165,7 @@ function inline(node: Node): string {
     if (el.dataset.lc) return `![](${formatImageRef({ id: el.dataset.lc, size: Number(el.dataset.size) || undefined, caption: el.dataset.cap })})`
     return /^(?:https?:|data:image)/.test(src) ? `![${escapeText(el.getAttribute('alt') ?? '')}](${address(src)})` : ''
   }
-  if (tag === 'CODE') return codeSpan((el.textContent ?? '').replace(/\n/g, ' '))
-  const inner = Array.from(el.childNodes).map(inline).join('')
+  const inner = inlines(Array.from(el.childNodes), italics)
   if (tag === 'A') {
     const url = el.getAttribute('href')
     // an address that stands for itself is a link without any marks
@@ -151,22 +173,25 @@ function inline(node: Node): string {
     return url ? `[${inner}](${address(url)})` : inner
   }
   // paragraphs in a cell or an item: each on its own line
-  if (BLOCKS.has(tag) || tag === 'LI') return `\n${inner}\n`
-  let out = inner
-  if (tag === 'DEL' || tag === 'S' || tag === 'STRIKE') out = wrap(out, '~~')
-  if (isMark(el)) out = wrap(out, '==')
-  if (isItalic(el)) out = wrap(out, '*')
-  // bold inside bold would close the outer mark
-  if (isBold(el) && !el.parentElement?.closest('b,strong')) out = wrap(out, '**')
-  return out
+  return BLOCKS.has(tag) || tag === 'LI' ? `\n${inner}\n` : inner
+}
+
+/** Does Markdown find the same words in it? */
+function readsBack(md: string, nodes: Node[]): boolean {
+  const box = document.createElement('div')
+  box.innerHTML = markdown.parseInline(md, { async: false }) as string
+  const bare = (s: string | null) => s!.replace(/\s/g, '')
+  return bare(box.textContent) === bare(nodes.map((n) => n.textContent).join(''))
 }
 
 function lineOf(nodes: Node[]) {
-  // two bold spans side by side are one: "**a****b**" cannot be read back
-  const text = nodes
-    .map(inline)
-    .join('')
-    .replace(/(`[^`]*`|\\.)|\*{4}/g, (_, keep?: string) => keep ?? '')
+  let text = inlines(nodes)
+  // italics can go wrong where they touch something, "*注：***重点**": the words matter more than the slant
+  if (/(?<![*\\])\*(?!\*)|\*{3}|~{3}/.test(text) && !readsBack(text, nodes)) {
+    const joined = (s: string) => s.replace(/(`[^`]*`|\\.)|\*{4}|~{4}/g, (_, keep?: string) => keep ?? '')
+    text = joined(text)
+    if (!readsBack(text, nodes)) text = joined(inlines(nodes, false))
+  }
   // a trailing <br> is how browsers keep an empty line open
   return text
     .replace(/^\n+|\n+$/g, '')
@@ -220,7 +245,8 @@ function itemParts(nodes: Node[]): string[] {
   let run: Node[] = []
   let loose = false
   const flush = () => {
-    const t = inlineOf(run)
+    // dashes in an item are its words, not a rule
+    const t = inlineOf(run).replace(/^(?=-(?: ?-)+$)/, '\\')
     // without an empty line, text after a list would be part of its last item
     if (t) out.push((loose ? '\n' : '') + t)
     if (t) loose = false
@@ -231,7 +257,8 @@ function itemParts(nodes: Node[]): string[] {
     if (el && /^(?:UL|OL|PRE|BLOCKQUOTE|TABLE)$/.test(el.tagName)) {
       flush()
       const b = blockMd(el)
-      if (b.length) out.push((el.tagName === 'TABLE' ? '\n' : '') + b.join('\n\n'))
+      // only a list from 1 on may follow words directly
+      if (b.length) out.push((el.tagName === 'TABLE' || (out.length && el.getAttribute('start')) ? '\n' : '') + b.join('\n\n'))
       loose = el.tagName !== 'PRE'
     } else if (el?.querySelector('ul,ol,pre,blockquote,table')) {
       flush()
@@ -299,7 +326,7 @@ function blocks(parent: Node): string[] {
   for (const node of Array.from(parent.childNodes)) {
     const el = node instanceof HTMLElement ? node : null
     // a lone image stands as its own block
-    const lone = el?.tagName === 'IMG' && inline(el)
+    const lone = el?.tagName === 'IMG' && inline(el, true)
     if (!el || !(lone || BLOCKS.has(el.tagName))) {
       run.push(node)
       continue
