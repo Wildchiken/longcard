@@ -155,7 +155,12 @@ function runsOf(lines: Line[]): Line[][] {
  * `inside`: a heading may also be the beginning of a longer paragraph.
  */
 export function findMarks(lines: Line[], inside: boolean) {
-  for (const l of lines) l.mark = (l.text && markOf(l.text)) || undefined
+  lines.forEach((l, i) => {
+    l.mark = (l.text && markOf(l.text)) || undefined
+    // "4 小火20分钟" and "2 把面揉匀" count nothing under a line that begins with 3, or 1
+    const before = lines[i - 1]?.mark
+    if (!l.mark && before?.kind === '1 ' && l.text.startsWith(before.n + 1 + ' ')) l.mark = { kind: '1 ', n: before.n + 1, len: /^\d+\s+/.exec(l.text)![0].length }
+  })
   const runs = runsOf(lines)
   if (!runs.some((r) => r.length > 1)) return
   const at = new Map(lines.map((l, i) => [l, i]))

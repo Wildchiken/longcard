@@ -146,7 +146,7 @@ const isSaid = (s: string) => /[。！？!?…；;：:.][”"’」』）)]*$/.t
 const isLabel = (l: Line, s = l.text) =>
   !l.as &&
   !isFixed(l) &&
-  ems(s) > 1 &&
+  (ems(s) > 1 || /^(?![完终好嗯哦对是行啊哈赞])[\u4e00-\u9fff]$/.test(s)) &&
   ems(s) <= 20 &&
   !/[。，,；;：:、….!！—~～]$|[。！？；].|\||^(?:https?:|www\.|[#@—“"「])|(?:(?<![小学传])说|[说喊问笑]道|[了着和与在])$/.test(s) &&
   !SAYS.test(s) &&
@@ -163,6 +163,11 @@ const isAmount = (s: string) => (/^\D{0,2}\d[\d.,:]*\s*\D{0,2}$/.test(s) && !/[�
 /** 周一, 12/24, Monday: a day begins, with or without its name */
 const DAY = /^(?:(?:周|星期|礼拜)[一二三四五六日天末]|\d{1,2}(?:月\d{1,2}[日号]?|\/\d{1,2})|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?=[\s：:]|$)/i
 const isLatin = (s: string) => /[a-z]/i.test(s) && !/[\u4e00-\u9fff]/.test(s)
+/** 1月1日 闭馆 / Jan 1, closed: the same in two languages, with the same numbers */
+const isTwin = (a: string, b: string) => {
+  const [here, there] = [a, b].map((s): string[] => s.match(/\d+/g) ?? [])
+  return isLatin(a) !== isLatin(b) && there.length > 0 && there.every((n) => here.includes(n))
+}
 
 /** 步骤1 and 步骤2, ✅ and ✅: a list of which each line keeps its mark */
 const isSeries = (a?: Line, b?: Line) => !!a?.mark && a.mark.n < 2 && a.mark.kind === b?.mark?.kind && b.mark.n === a.mark.n * 2
@@ -173,7 +178,7 @@ function labelsOfAKind(lines: Line[]): Set<Line> {
   /** the words under a line: none if it is a picture, nothing at all at the end */
   const next = new Map(lines.map((l, i) => [l, lines[i + 1]?.text]))
   const all = (test: (l: Line) => boolean, max = 20, kind?: string) => {
-    const fits = lines.map((l) => !l.as && !isFixed(l) && ems(l.text) <= max && test(l))
+    const fits = lines.map((l) => !l.as && !isFixed(l) && ems(l.text) <= max && test(l) && !isTwin(l.text, next.get(l) ?? ''))
     const some = lines.filter((_, i) => fits[i] && i + 1 < lines.length && !fits[i + 1])
     if (some.length < 2) return
     for (const l of some) {
@@ -183,6 +188,9 @@ function labelsOfAKind(lines: Line[]): Set<Line> {
   }
   all((l) => EMOJI.test(l.text) && isLabel(l))
   all((l) => BRACKETS.test(l.text) || PART.test(l.text))
+  // [间奏] has no words
+  const song = lines.filter((l) => PART.test(l.text))
+  if (song.length > 1) song.forEach((l) => found.add(l))
   all((l) => isBold(l) && !/[。，；]$/.test(l.text), 24)
   // 用料： 做法：, but a name that comes back is somebody who speaks
   const isNamed = (l: Line) => /[：:]$/.test(l.text) && isLabel(l, l.text.slice(0, -1)) && !/^(?:比如|例如|其中|所以|但是|因此)/.test(l.text)
@@ -197,7 +205,7 @@ function labelsOfAKind(lines: Line[]): Set<Line> {
   const shapes = new Map<string, Line[]>()
   for (const l of lines) if (isLabel(l) && !isAmount(l.text)) shapes.set(shapeOf(l.text), [...(shapes.get(shapeOf(l.text)) ?? []), l])
   for (const [shape, same] of shapes) {
-    const some = same.filter((l) => next.get(l) !== undefined)
+    const some = same.filter((l) => next.get(l) !== undefined && !isTwin(l.text, next.get(l)!))
     // 12/22 周二 小林 above 12/23 周三 阿泽
     const begins = (s: string) => /^\S*/.exec(shapeOf(s))![0]
     if (!/0/.test(shape) || some.some((l) => begins(next.get(l)!) === begins(shape)) || new Set(some.map((l) => l.text)).size < 2) continue
@@ -249,7 +257,8 @@ function findLabels(lines: Line[]) {
     }
   })
   // Desserts with one dish, after Starters and Mains; 工作经历 and 教育背景 with one line each
-  if (rows > 1 || thin.filter((l) => l.gap).length > 1) thin.forEach((l) => found.add(l))
+  const own = rows > 1 ? thin : thin.filter((l) => l.gap)
+  if (rows > 1 || own.length > 1) own.forEach((l) => found.add(l))
   for (const l of found) {
     l.as = 'head'
     l.mark = undefined
@@ -277,7 +286,7 @@ function findSubheads(lines: Line[]) {
 
 /** What lists and notes are called: 作息表, 复习重点, Packing list, How to … */
 const NAMED = new RegExp(
-  '(?:[表单]|计划|安排|笔记|指南|攻略|说明|通知|总结|目录|大纲|方案|协议|合同|日志|须知|教程|食谱|合集|规[则定矩]|守则|制度|要求|事项|问题|[重要考]点|技巧|方法|步骤|流程|进[展度]|[日行]程|日游|推荐|目标|愿望|建议|心得|记录|纪要|汇总|介绍|配方|作业|分工|检查|设置|调整|装备' +
+  '(?:[表单]|计划|安排|笔记|指南|攻略|说明|通知|总结|目录|大纲|方案|协议|合同|日志|须知|教程|食谱|合集|规[则定矩]|守则|制度|要求|事项|问题|[重要考]点|技巧|方法|步骤|流程|进[展度]|[日行]程|日游|推荐|目标|愿望|建议|心得|记录|纪要|汇总|介绍|配方|作业|分工|检查|设置|调整|装备|\\S时间' +
     '|\\b(?:list|menu|notes|schedule|timetable|guide|rules|tips|plan|goals|ideas|recap|agenda|questions|recipe|reminders))$' +
     '|^(?:things|how to|why|what) ',
   'i',
@@ -317,7 +326,7 @@ function isUnlike(first: string, rest: string[]): boolean {
 function hasTitle(lines: Line[]): boolean {
   const [first, next, third] = lines
   const called = first?.text.replace(/[：:]$/, '')
-  if (!called || !next || !titleLike(called) || (called !== first.text && !NAMED.test(called))) return false
+  if (!called || !next || first.as === 'item' || !titleLike(called) || (called !== first.text && !NAMED.test(called))) return false
   const rest = lines.slice(1)
   const texts = rest.map((l) => l.text)
   const bars = (s: string) => s.split(/[|｜]/).length
@@ -364,7 +373,7 @@ function hasTitle(lines: Line[]): boolean {
     if (poem || (third?.gap && isTitle(first.text, textOf(rest.slice(1)))) || group.slice(1, 3).some(long)) return true
   }
   if (isUnlike(first.text, group.flatMap((l) => l.text || []))) return true
-  const inTwoTongues = isLatin(first.text) !== isLatin(next.text) && blank(1) - 1 !== 2
+  const inTwoTongues = isLatin(first.text) !== isLatin(next.text) && (blank(1) - 1 !== 2 || NAMED.test(first.text))
   return (group.length === 1 || third?.as === 'head') && !!third && !said(next) && ems(next.text) <= 20 && (!!third.as || long(third) || (/\d/.test(next.text) && blank(1) - 1 !== 2 && size >= 40) || inTwoTongues || (isLabel(third) && said(rest[2])))
 }
 

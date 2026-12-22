@@ -195,6 +195,26 @@ const READ: Record<string, [string, string]> = {
     '# 麦田面包\n\n营业时间：7:30-20:00（周一休息）\n地址：桂花路17号\n\n每日出炉：\n8:00 吐司\n10:30 可颂\n15:00 欧包',
   ],
   'fields to fill in': ['租金：每月3200元，押一付一。\n\n借款人：李某\n身份证号：\n日期：2026年12月22日\n\n甲方签字：\n乙方签字：', '租金：每月3200元，押一付一。\n\n借款人：李某\n身份证号：\n日期：2026年12月22日\n\n甲方签字：\n乙方签字：'],
+  'a menu with a part of one character': [
+    '晨光咖啡\n\n咖啡\n美式 ... 18\n拿铁 ... 24\n\n茶\n桂花乌龙 ... 20\n洛神花茶 ... 20\n\n甜点\n巴斯克 ... 32\n柠檬挞 ... 28',
+    '# 晨光咖啡\n\n## 咖啡\n\n美式 ... 18\n拿铁 ... 24\n\n## 茶\n\n桂花乌龙 ... 20\n洛神花茶 ... 20\n\n## 甜点\n\n巴斯克 ... 32\n柠檬挞 ... 28',
+  ],
+  'dishes with a line about each': [
+    'The Little Oven\n\nStarters\nTomato soup – 6\nwith basil and sourdough\nBurrata – 9\npeaches, mint, olive oil\n\nMains\nRoast chicken – 16\nlemon, thyme, new potatoes',
+    '# The Little Oven\n\n## Starters\n\nTomato soup – 6\nwith basil and sourdough\nBurrata – 9\npeaches, mint, olive oil\n\n## Mains\n\nRoast chicken – 16\nlemon, thyme, new potatoes',
+  ],
+  'steps that could count something': [
+    '1 鸡翅两面划刀\n2 把油烧热\n3 倒可乐没过鸡翅\n4 小火20分钟，大火收汁',
+    '1. 鸡翅两面划刀\n2. 把油烧热\n3. 倒可乐没过鸡翅\n4. 小火20分钟，大火收汁',
+  ],
+  'a song in which a part has no words': [
+    '[主歌]\n霓虹灯照住你个影\n风吹过湿了的街\n[间奏]\n[主歌]\n糖水铺已经关了门\n剩低一张旧餐牌',
+    '## \\[主歌\\]\n\n霓虹灯照住你个影\n风吹过湿了的街\n\n## \\[间奏\\]\n\n## \\[主歌\\]\n\n糖水铺已经关了门\n剩低一张旧餐牌',
+  ],
+  'days in two languages': [
+    "图书馆元旦开放时间\nLibrary Hours on New Year's Day\n\n12月31日 9:00–17:00\nDec 31, 9 am–5 pm\n\n1月1日 闭馆\nJan 1, closed\n\n1月2日起恢复正常。\nRegular hours resume on Jan 2.",
+    "# 图书馆元旦开放时间\n\nLibrary Hours on New Year's Day\n\n12月31日 9:00–17:00\nDec 31, 9 am–5 pm\n\n1月1日 闭馆\nJan 1, closed\n\n1月2日起恢复正常。\nRegular hours resume on Jan 2.",
+  ],
   'commands': ['Git 常用命令\ngit status 查看状态\ngit add . 添加改动\ngit push 推送', '# Git 常用命令\n\ngit status 查看状态\ngit add . 添加改动\ngit push 推送'],
   'a song with its writer': ["Lantern Street\nWords and music: May Lin\n\nThere's a light on Lantern Street\nWhere we used to meet", "# Lantern Street\n\nWords and music: May Lin\n\nThere's a light on Lantern Street\nWhere we used to meet"],
   'one sentence in three languages': ['中文：请勿触摸展品。\nEnglish: Please do not touch.\n日本語：展示品に触れないでください。', '中文：请勿触摸展品。\n\nEnglish: Please do not touch.\n\n日本語：展示品に触れないでください。'],
@@ -237,7 +257,7 @@ const html = (md: string) => {
   return box
 }
 /** Marks that a list, a divider or a sheet draws in its own way; in Markdown, its signs too. */
-const MARKS = /^[ \u3000]*(?:[•□☑·]|o\t|- |\d+[.、]|（\d+）|[①②]|\d\ufe0f\u20e3|[-—]{3,}$|\+{3}$)/gm
+const MARKS = /^[ \u3000]*(?:[•□☑·]|o\t|- |\d+[.、]|[1-9] (?=[\u4e00-\u9fff])|（\d+）|[①②]|\d\ufe0f\u20e3|[-—]{3,}$|\+{3}$)/gm
 const SIGNS = /^(?:> |#+ |[-|]+$)|[*`|]/gm
 /** What of a text cannot be found in its picture, in the order it was written. */
 function lost(text: string) {
