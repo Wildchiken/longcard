@@ -1,13 +1,14 @@
 import type { Theme } from '../themes/types'
-import { coverPage } from './page/cover'
+import { coverPage, coverPhoto } from './page/cover'
 import { flow } from './page/flow'
 import { isSection, makeKit, textOf, type LayoutInput } from './page/kit'
 import { paginate, type Paged } from './page/paginate'
-import { isSpeaker, quoteScale } from './page/quotecard'
+import { isArticle, isSpeaker, quoteScale } from './page/quotecard'
 import { opening, titleFirst } from './page/collage'
+import { asSteps } from './page/section'
 import { turns } from './page/talk'
 import { PAGE_WIDTH, type Block, type Page, type Run } from './types'
-import { layoutVertical, suitsVertical } from './vertical'
+import { across, framed, layoutVertical, suitsVertical } from './vertical'
 
 export { stripSectionNumber } from './page/kit'
 export type { LayoutInput } from './page/kit'
@@ -20,17 +21,44 @@ export type { LayoutInput } from './page/kit'
  *   cover      the title, as the first card
  */
 export function layout(input: LayoutInput): Page[] {
-  const { theme: T, settings, blocks } = input
+  const { theme: T, settings } = input
+  const blocks = input.blocks.map((b) => (b.type === 'heading' && b.level === 1 ? { ...b, runs: plainRuns(b.runs) } : b))
+  input = { ...input, blocks }
   if (T.vertical && suitsVertical(blocks)) return layoutVertical(input)
-  if (T.collage) input = { ...input, blocks: titleFirst(blocks) }
+  if (T.vertical) input = { ...input, theme: across(T) }
+  if (T.collage || T.hero || T.cover.kind === 'grid') input = { ...input, blocks: titleFirst(blocks) }
   if (T.talk) input = { ...input, blocks: turns(blocks) }
-  if (T.quoteCard) return quote(input)
-  return settings.mode === 'cards' ? cards(input) : compose(input).pages
+  if (T.section?.kind === 'bands') input = { ...input, blocks: asSteps(blocks) }
+  if (T.quoteCard && !isArticle(blocks)) return quote({ ...input, blocks: quoted(blocks) })
+  if (T.quoteCard) input = { ...input, theme: T.quoteCard.article }
+  const pages = settings.mode === 'cards' ? cards(input) : compose(input).pages
+  return T.vertical ? pages.map((p) => framed(makeKit(input), p)) : pages
+}
+
+/** A title is set in one piece: a link or a word of code in it looks like the rest. */
+function plainRuns(runs: Run[]): Run[] {
+  const out: Run[] = []
+  for (const { link: _link, code: _code, ...r } of runs) {
+    const last = out[out.length - 1]
+    const same = last && (['bold', 'italic', 'strike', 'mark'] as const).every((k) => !last[k] === !r[k])
+    if (same) last.text += r.text
+    else out.push({ ...r })
+  }
+  return out
+}
+
+/** On a page that is a quote, words need no quote marks of their own; a title
+ *  with nothing under it is what is quoted. */
+function quoted(blocks: Block[]): Block[] {
+  const [first] = blocks
+  if (blocks.length === 1 && first.type === 'heading') return [{ ...first, type: 'paragraph' }]
+  const rest = first?.type === 'heading' && !first.quote ? blocks.slice(1) : blocks
+  return rest.every((b) => b.quote) ? blocks.map((b) => (b.quote ? { ...b, quote: b.quote - 1 } : b)) : blocks
 }
 
 /** As large as the words allow; on cards, smaller until they fit on one. */
 function quote(input: LayoutInput) {
-  const scale = quoteScale(input.blocks)
+  const scale = quoteScale(input.theme, input.blocks, input.measure)
   let best = compose(input, { scale })
   if (input.settings.mode === 'cards')
     for (let z = scale * 0.92; best.pages.length > 1 && z >= Math.min(scale, 0.66); z *= 0.92) {
@@ -88,24 +116,24 @@ function cards(input: LayoutInput) {
   const low = Math.min(...best.fills)
   const top = Math.max(...best.fills)
   const count = best.fills.length
-  const scales = [...(count > 1 && low < 0.8 ? [0.98, 0.96, 0.94] : []), ...(top < 0.92 ? [1.03, 1.06, 1.1] : []), ...(count > 1 && low < 0.6 ? [0.92, 0.9] : [])]
+  const scales = [...(count > 1 && low < 0.8 ? [0.98, 0.96, 0.94] : []), ...(top < 0.92 ? [1.03, 1.06, 1.1] : []), ...(best.size < 0.75 * count ? [1.15, 1.2] : []), ...(count > 1 && low < 0.6 ? [0.92, 0.9] : [])]
   for (const scale of scales) {
     const next = compose(input, { said, scale })
     const t = Math.abs(1 - scale)
     // the smallest sizes only if they save a card
-    if (scale >= 0.94 || next.fills.length < count) consider(next, { said, scale }, scale < 1 ? t + 30 * t * t : 0.4 * t + 4 * t * t, 0.01)
+    if (scale >= 0.94 || next.fills.length < count) consider(next, { said, scale }, scale < 1 ? t + 30 * t * t : 0.3 * t + 2.5 * t * t, 0.01)
   }
   // few words, one card: they are set larger
-  if (best.fills.length === 1 && best.fills[0] < 0.6) best = larger(input, best, way, title ? 1.5 : 2)
+  if (best.fills.length === 1 && best.size < 0.6) best = larger(input, best, way, title ? 1.5 : 2)
   return best.pages
 }
 
 /** The largest size, up to `most`, that still leaves everything on one card. */
 function larger(input: LayoutInput, plain: ReturnType<typeof compose>, way: Way, most: number) {
   const from = way.scale ?? 1
-  for (let k = Math.min(most, Math.sqrt(0.72 / plain.fills[0])); k > 1.03; k *= 0.95) {
+  for (let k = Math.min(most, Math.sqrt(0.72 / plain.size)); k > 1.03; k *= 0.95) {
     const next = compose(input, { ...way, scale: from * k })
-    if (next.fills.length === 1 && next.fills[0] <= 0.88) return next
+    if (next.fills.length === 1 && next.size <= 0.88) return next
   }
   return plain
 }
@@ -150,35 +178,45 @@ function compose(input: LayoutInput, { scale = 1, said = 'first', cover: wanted 
   const kit = makeKit({ ...input, theme: closer(T, scale), settings: { ...settings, fontScale: settings.fontScale * scale } })
   let { blocks } = input
   let cover: (() => Page) | null = null
+  // it keeps its size, whatever the cards are set in
+  const front = makeKit(input)
   let words: Run[] | null = null
   const title = blocks[0]
   if (kit.cards && wanted && !T.quoteCard && title?.type === 'heading' && title.level === 1) {
     // the photograph on the cover speaks for itself
     const shot = T.collage ? opening(blocks) : null
+    const photo = shot ? null : coverPhoto(kit, blocks)
     // the opening words leave most of the cover to the title, and to the list of steps
     const steps = T.cover.kind === 'contents' && blocks.filter(isSection).length > 1
-    const share = { first: 0.3, all: 0.36, push: Math.min(0.46, 1 - 680 / kit.pageH), none: 0 }[said] * (!steps ? 1 : said === 'push' ? 0.8 : 0.62)
+    const share = { first: 0.3, all: 0.36, push: Math.min(0.46, 1 - 680 / kit.pageH), none: 0 }[said] * (steps ? (said === 'push' ? 0.8 : 0.62) : photo ? 0.5 : 1)
     const w = T.cover.kind === 'contents' ? kit.W : kit.W * 0.88 - (T.section?.kind === 'rail' ? T.section.inset : 0)
     const fits = (runs: Run[]) => textOf(runs).length <= 170 && kit.place(runs, T.hero?.meta ?? T.cover.sub, 0, 0, w).h <= kit.pageH * share
-    const { sub, used } = shot || T.cover.kind === 'titlepage' ? { sub: null, used: 1 } : spoken(blocks, said, fits)
+    // words before the photograph go with it, or nowhere
+    const text = photo ? blocks.filter((b) => b !== photo) : blocks
+    // covers that hold the title and nothing else leave them in the text
+    const only = shot || T.brackets || T.vertical || T.cover.kind === 'titlepage'
+    const { sub, used } = only ? { sub: null, used: 1 } : spoken(text, said, fits)
     words = sub
-    blocks = blocks.slice(used).filter((b) => !(shot?.intro && b === shot.photo))
+    blocks = text.slice(used).filter((b) => !(shot?.intro && b === shot.photo))
     // a few opening words go on the cover, not on a card of their own
     const first = blocks[0]
     if (shot && first?.type === 'paragraph' && !first.quote && textOf(first.runs).length <= (kit.pageH > PAGE_WIDTH * 1.2 ? 45 : 16)) {
       words = first.runs
       blocks = blocks.slice(1)
     }
-    // it keeps its size, whatever the cards are set in
-    cover = () => coverPage(makeKit(input), title.runs, words)
+    cover = () => coverPage(front, title.runs, words, photo)
   }
-  const set = paginate(kit, flow(kit, blocks), !!cover)
+  const set = paginate(kit, flow(kit, blocks, !!cover), !!cover)
   let pages: Page[] | null = null
   return {
     ...set,
     said: words ? textOf(words).length : 0,
     get pages() {
-      return (pages ??= [...(cover ? [cover()] : []), ...set.pages].map((p, index, all) => ({ ...p, index, total: all.length })))
+      if (pages) return pages
+      pages = [...(cover ? [cover()] : []), ...set.pages].map((p, index, all) => ({ ...p, index, total: all.length }))
+      const said = (what: 'name' | 'date') => kit.said[what] || front.said[what]
+      pages[pages.length - 1].unsaid = { name: !said('name'), date: !said('date') }
+      return pages
     },
   }
 }

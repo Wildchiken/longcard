@@ -35,7 +35,17 @@ describe('who is speaking', () => {
     expect(said(parseMarkdown('问：为什么？\n\n因为。\n\n问：然后呢？\n\n没了。'))).toEqual(['<为什么？', '>因为。', '<然后呢？', '>没了。'])
   })
   it('lets headings ask when nobody is named', () => {
-    expect(said(parseMarkdown('# 问答\n\n先看。\n\n## 押金退吗？\n\n退。\n\n- 七天内\n- 写进合同'))).toEqual(['问答', '先看。', '<押金退吗？', '>退。', '>· 七天内\n· 写进合同'])
+    expect(said(parseMarkdown('# 问答\n\n先看。\n\n## 押金退吗？\n\n退。\n\n- 七天内\n- 写进合同'))).toEqual(['问答', '先看。', '<押金退吗？', '>退。', '>七天内\n写进合同'])
+  })
+  it('says a list in one breath, with its marks and levels', () => {
+    const [b] = turns(parseMarkdown('1. 先看预算\n   - 一千以内\n2. 再看尺寸'))
+    expect(b.type === 'paragraph' && b.say?.items?.map((i) => [i.mark, i.depth])).toEqual([['1.', 0], ['·', 1], ['2.', 0]])
+  })
+  it('keeps what is quoted, and code, in the bubble of who says it', () => {
+    const [ask, quote, code] = turns(parseMarkdown('问：怎么写？\n\n答：照抄。\n\n> 原话\n\n```\nrun\n```')).slice(1)
+    expect(ask.type === 'paragraph' && ask.say?.left).toBe(false)
+    expect(quote.type === 'paragraph' && quote.say).toMatchObject({ left: false, quoted: true })
+    expect(code.type === 'code' && code.say?.left).toBe(false)
   })
   it('takes no web address, time or label for a person', () => {
     expect(speakers(parseMarkdown('时间：周六\n地点：公园'))).toEqual([])

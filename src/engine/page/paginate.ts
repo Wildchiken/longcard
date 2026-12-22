@@ -117,6 +117,7 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): Paged {
 
   // bands of colour, from edge to edge and down to the foot
   let band = 0
+  let step = 0
   if (bands)
     for (const p of sheets) {
       let y = 0
@@ -127,10 +128,13 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): Paged {
       p.set.forEach(({ box, y }, i) => {
         if (!box.band && !box.clear) return
         if (i) fill(y - T.section!.pad)
+        // where two stretches of plain paper meet, a line parts them
+        if (i && box.clear && band % 2 === 0) p.under.push({ k: 'rect', x: X, y: y - T.section!.pad, w: W, h: 1 * U, color: T.section!.line })
         band = box.band ?? 0
+        step = box.band ?? step
       })
       fill(height)
-      if (steps && band) p.under.push(...progress(kit, band, bands))
+      if (steps && step) p.under.push(...progress(kit, step, bands))
     }
   const bare = cards && T.section?.kind === 'bands' && sheets.length <= 24
   if (bare && !steps && sheets.length > 1) sheets.forEach((p, i) => p.under.push(...progress(kit, i + 1, sheets.length)))

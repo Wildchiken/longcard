@@ -91,12 +91,13 @@ export const shift = (ops: Op[], dy: number): Op[] => ops.map((o) => ({ ...o, y:
 /** Vertical position of the baseline inside a line box. */
 export const baselineIn = (top: number, adv: number, size: number) => top + adv / 2 + size * 0.36
 
-/** "约 3 分钟" for Chinese text, "3 min read" otherwise. */
+/** "约 3 分钟" for Chinese text, "3 min read" otherwise; nothing worth saying below two. */
 export function readingTime(blocks: Block[]) {
   const text = blocks.map(wordsOf).join('')
   const cjk = (text.match(/[\u3400-\u9fff]/g) ?? []).length
   const words = text.replace(/[\u3400-\u9fff]/g, ' ').split(/\s+/).filter((w) => /\w/.test(w)).length
-  const min = Math.max(1, Math.round(cjk / 400 + words / 220))
+  const min = Math.round(cjk / 400 + words / 220)
+  if (min < 2) return ''
   return cjk > words ? `约 ${min} 分钟` : `${min} min read`
 }
 
@@ -153,6 +154,8 @@ export function makeKit(input: LayoutInput) {
       },
       color(run) {
         if (run.mark && T.mark.kind === 'invert') return T.mark.text ?? '#fff'
+        // titles and labels are of one colour
+        if (!opts.rich) return opts.color ?? base.color
         if (run.code) return T.code.color
         if (run.link) return T.link.color
         if (opts.rich && run.bold && T.bold.color) return T.bold.color
@@ -246,6 +249,11 @@ export function makeKit(input: LayoutInput) {
     return { ops, h: lines.length * adv, lines: lines.length }
   }
 
+  const who = settings.showSignature ? settings.signature.trim() : ''
+  const when = settings.showDate ? input.date ?? '' : ''
+  /** what somebody has asked for, and so written on the page: the foot leaves it out */
+  const said = { name: false, date: false }
+
   return {
     input,
     T,
@@ -257,8 +265,15 @@ export function makeKit(input: LayoutInput) {
     X: pad.x,
     W: PAGE_WIDTH - pad.x * 2,
     pageH: RATIO_HEIGHT[settings.ratio],
-    name: settings.showSignature ? settings.signature.trim() : '',
-    date: settings.showDate ? input.date ?? '' : '',
+    said,
+    get name() {
+      said.name = true
+      return who
+    },
+    get date() {
+      said.date = true
+      return when
+    },
     styler,
     lineOps,
     textBoxes,

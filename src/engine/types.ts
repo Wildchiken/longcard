@@ -20,8 +20,10 @@ export interface Say {
   left: boolean
   fresh: boolean
   name: string
-  /** the items of a list: every line begins with its mark */
-  items?: boolean
+  /** the items of a list, said in one breath */
+  items?: { mark: string; depth: number; runs: Run[] }[]
+  /** words of somebody else, quoted in the bubble */
+  quoted?: boolean
 }
 
 /** `at`: where the block starts in the text, for card breaks (see breaks.ts) */
@@ -37,8 +39,8 @@ export type Block = { at?: string } & (
       runs: Run[]
       quote: number
     }
-  | { type: 'code'; text: string; quote: number }
-  | { type: 'table'; head: Run[][]; rows: Run[][][]; align: ('left' | 'center' | 'right' | null)[]; quote: number }
+  | { type: 'code'; text: string; quote: number; say?: Say }
+  | { type: 'table'; head: Run[][]; rows: Run[][][]; align: ('left' | 'center' | 'right' | null)[]; quote: number; say?: Say }
   | { type: 'hr'; quote: number }
   | { type: 'image'; src: string; alt: string; quote: number; size?: number; caption?: string }
   | { type: 'pagebreak'; quote: number }
@@ -121,6 +123,8 @@ export interface Page {
   vertical?: boolean
   /** shows its place in the set some other way than with a number */
   bare?: boolean
+  /** no page has said who and when: the foot of the last one does */
+  unsaid?: { name: boolean; date: boolean }
   /** card number shown in the footer (a cover is not counted) */
   num: number
   numTotal: number

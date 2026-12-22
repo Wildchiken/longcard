@@ -9,6 +9,8 @@ type Photo = Extract<Block, { type: 'image' }>
 interface Place {
   x: number
   w: number
+  /** a picture narrower than its place hangs from this edge; without it, in the middle */
+  hang?: number
 }
 
 const captionStyle = (kit: Kit): TextStyle => ({ font: kit.T.body.font, size: kit.T.body.size * 0.8 * kit.s, lineHeight: 1.6, color: kit.T.footer.color, align: 'center' })
@@ -16,11 +18,11 @@ const captionStyle = (kit: Kit): TextStyle => ({ font: kit.T.body.font, size: ki
 const around = (kit: Kit) => Math.max(kit.T.body.paraGap * kit.s * 1.3, 12 * U) + (kit.T.image.space ?? 0)
 
 /** One picture with the line under it: a single box, never split. */
-export function photo(kit: Kit, b: Photo, { x, w }: Place): Box {
+export function photo(kit: Kit, b: Photo, { x, w, hang }: Place): Box {
   const { T, measure } = kit
   const info = kit.input.image(b.src)
   const share = (b.size ?? 100) / 100
-  const cap = captionStyle(kit)
+  const cap: TextStyle = { ...captionStyle(kit), align: hang === undefined ? 'center' : 'left' }
   const capSt = kit.styler(cap, { rich: false })
   const capRuns = b.caption ? [{ text: b.caption }] : []
   const capLines: Line[] = b.caption ? breakBalanced(capRuns, { maxWidth: w * 0.86, size: cap.size, fontOf: capSt.font, measure }) : []
@@ -37,7 +39,7 @@ export function photo(kit: Kit, b: Photo, { x, w }: Place): Box {
       ih = Math.max(1, maxH - capH)
       iw = ih / ratio
     }
-    const ix = x + (w - iw) / 2
+    const ix = hang === undefined ? x + (w - iw) / 2 : iw > w * 0.98 ? x : Math.min(hang, x + w - iw)
     const r = T.image.radius
     const seed = b.src.length
     const { paint, after } = T.image
@@ -45,7 +47,10 @@ export function photo(kit: Kit, b: Photo, { x, w }: Place): Box {
     if (paint) ops.push({ k: 'fn', x: ix, y: 0, h: ih, fn: (ctx) => paint(ctx, 0, 0, iw, ih, seed) })
     ops.push(info ? { k: 'image', x: ix, y: 0, w: iw, h: ih, src: b.src, r } : { k: 'rect', x: ix, y: 0, w: iw, h: ih, color: 'rgba(127,127,127,0.15)', r })
     if (after) ops.push({ k: 'fn', x: ix, y: 0, h: ih, fn: (ctx) => after(ctx, 0, 0, iw, ih, seed) })
-    capLines.forEach((l, i) => ops.push(...kit.lineOps(l, capRuns, x + w * 0.07, ih + capGap + i * capAdv, capAdv, cap.size, capSt, 'center', w * 0.86)))
+    // under the middle of the picture, or from its left edge
+    const longest = Math.max(...capLines.map((l) => l.width))
+    const cx = hang === undefined ? x + w * 0.07 : Math.min(ix, x + w - longest)
+    capLines.forEach((l, i) => ops.push(...kit.lineOps(l, capRuns, cx, ih + capGap + i * capAdv, capAdv, cap.size, capSt, cap.align, w * 0.86)))
     const m = around(kit)
     return { h: ih + capH, mt: m, mb: m, keep: false, quote: b.quote, ops, fit: make }
   }
@@ -54,7 +59,7 @@ export function photo(kit: Kit, b: Photo, { x, w }: Place): Box {
 
 /** Pictures one after another: rows of equal height that fill the measure,
  *  portraits side by side, landscapes one under the other. */
-export function photos(kit: Kit, set: Photo[], { x, w }: Place): Box {
+export function photos(kit: Kit, set: Photo[], { x, w, hang }: Place): Box {
   const { T, measure } = kit
   const gap = 4 * U
   const ratio = set.map((b) => {
@@ -94,7 +99,7 @@ export function photos(kit: Kit, set: Photo[], { x, w }: Place): Box {
     let y = 0
     for (const r of way.rows) {
       const wide = (w - gap * (r.to - r.from - 1)) * k + gap * (r.to - r.from - 1)
-      let px = x + (w - wide) / 2
+      let px = hang === undefined ? x + (w - wide) / 2 : k > 0.98 ? x : Math.min(hang, x + w - wide)
       const ph = r.h * k
       let low = 0
       for (let i = r.from; i < r.to; i++) {

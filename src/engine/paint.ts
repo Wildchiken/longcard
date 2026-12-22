@@ -127,28 +127,35 @@ export function shorten(ctx: CanvasRenderingContext2D, text: string, font: strin
 }
 
 function paintFooter(ctx: CanvasRenderingContext2D, theme: Theme, info: PageInfo) {
-  const { page, mode } = info
+  const { page } = info
+  const cards = info.mode === 'cards'
   const f = theme.footer
-  if (page.cover || (f.hidden && mode === 'cards')) return
-  const pad = mode === 'cards' ? theme.cardPadding : theme.padding
+  if (page.cover || (f.hidden && cards)) return
+  const pad = cards ? theme.cardPadding : theme.padding
   const x0 = pad.x
   const x1 = page.width - pad.x
   const base = page.height - pad.bottom * 0.42
   // a single card needs no "1"
-  const numbered = mode === 'cards' && info.pageNumbers && page.numTotal > 1 && !page.bare
-  const left = f.running && mode === 'cards' ? shorten(ctx, info.title || info.signature, fontString(f.font, f.size), (x1 - x0) * 0.7) : info.showSignature && !f.hideMeta ? info.signature : ''
-  const right = numbered ? pageLabel(theme, page.num, page.numTotal) : f.hideMeta ? '' : info.date
+  const number = cards && info.pageNumbers && page.numTotal > 1 && !page.bare ? pageLabel(theme, page.num, page.numTotal) : ''
+  const who = info.showSignature ? info.signature : ''
+  const last = f.headed ? undefined : page.unsaid
+  const date = last?.date ? info.date : ''
+  const running = !cards || f.headed || f.once ? '' : (f.running && info.title) || who
+  // the date has the right-hand corner, unless a number is there
+  const names = [running || (last?.name ? who : ''), number || f.running ? date : ''].filter(Boolean).join('　')
+  const left = names && shorten(ctx, names, fontString(f.font, f.size), (x1 - x0) * 0.7)
+  const right = number || date
   if (!left && !right) return
   ctx.save()
   ctx.font = fontString(f.font, f.size)
   ctx.fillStyle = f.color
   ctx.textBaseline = 'alphabetic'
-  if (f.running && mode === 'cards') {
+  if (f.running && cards) {
     // on the page's grid: the number in the rail, the title over the text
     ctx.fillText(left, x0 + (theme.section?.inset ?? 0) + (theme.section?.gap ?? 0), base)
     ctx.fillStyle = theme.ink
     ctx.font = fontString({ ...f.font, weight: 700 }, f.size)
-    if (numbered) ctx.fillText(right, x0, base)
+    if (number) ctx.fillText(number, x0, base)
     ctx.restore()
     return
   }

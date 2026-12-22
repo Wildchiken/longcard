@@ -1,7 +1,8 @@
+import { rng } from '../../themes/kit'
 import type { TextStyle } from '../../themes/types'
 import { fontString } from '../fonts'
 import { splitRuns } from '../structure'
-import { PAGE_WIDTH, type Block, type Op, type Run } from '../types'
+import type { Block, Op, Run } from '../types'
 import { posterTitle } from './bigtitle'
 import { HAN, U, baselineIn, isSection, scaled, shift, stripSectionNumber, textOf, type Box, type Kit } from './kit'
 
@@ -15,6 +16,9 @@ const PAD = 11 * U
 const COUNT = 78 * U
 const EDGE = 2 * U
 const LINE = 1 * U
+/** the box in front of an item; its words stand one CELL further on */
+const TICK = 27 * U
+export const itemAt = (s: number) => TICK * s + CELL
 
 const frame = (x: number, y: number, w: number, h: number, color: string): Op[] => [
   { k: 'rect', x, y, w, h: EDGE, color },
@@ -22,6 +26,67 @@ const frame = (x: number, y: number, w: number, h: number, color: string): Op[] 
   { k: 'rect', x, y, w: EDGE, h, color },
   { k: 'rect', x: x + w - EDGE, y, w: EDGE, h, color },
 ]
+
+/** Marked words are underlined with the pen that made the ticks. */
+function penned(kit: Kit, o: Op): Op {
+  const { mark, form } = kit.T
+  if (o.k !== 'rect' || mark.kind !== 'under' || o.color !== mark.color) return o
+  const { x, w } = o
+  const em = o.h / 0.16
+  return {
+    k: 'fn', x, y: o.y + em * 0.09, h: em * 0.2,
+    fn: (ctx) => {
+      const r = rng(Math.round(x * 7 + w * 13))
+      const n = Math.max(3, Math.round(w / (em * 2.4)))
+      ctx.strokeStyle = form!.tick
+      ctx.lineCap = ctx.lineJoin = 'round'
+      ctx.lineWidth = em * 0.085
+      ctx.beginPath()
+      let px = em * -0.08
+      let py = (r() - 0.5) * em * 0.08
+      ctx.moveTo(px, py)
+      for (let i = 1; i <= n; i++) {
+        const qx = (w * i) / n + (i === n ? em * r() * 0.16 : 0)
+        const qy = (r() - 0.5) * em * 0.11
+        ctx.quadraticCurveTo((px + qx) / 2, (py + qy) / 2 + (r() - 0.5) * em * 0.12, qx, qy)
+        px = qx
+        py = qy
+      }
+      ctx.stroke()
+    },
+  }
+}
+
+/** One stroke of a felt pen, larger than its box: it presses at the turn and lifts
+ *  off at the end. No two are the same. */
+function tick(ctx: CanvasRenderingContext2D, size: number, color: string, seed: number) {
+  const k = size / 28
+  const r = rng(seed)
+  const off = (n: number) => (r() - 0.5) * 2 * n
+  ctx.fillStyle = color
+  ctx.translate(size / 2, size / 2)
+  ctx.rotate(off(0.13))
+  ctx.scale(1 + off(0.13), 1 + off(0.13))
+  ctx.translate(-size / 2 + off(1.6 * k), -size / 2 + off(1.6 * k))
+  type P = [number, number]
+  const from: P = [5 + off(1.5), 11 + off(1.5)]
+  const turn: P = [13 + off(1.2), 22 + off(1)]
+  const end: P = [36 + off(5), -7 + off(4)]
+  const press = 1 + off(0.12)
+  const curve = (a: P, c: P, b: P, u: number): P => {
+    const v = 1 - u
+    return [v * v * a[0] + 2 * v * u * c[0] + u * u * b[0], v * v * a[1] + 2 * v * u * c[1] + u * u * b[1]]
+  }
+  for (let t = 0; t <= 1; t += 0.006) {
+    const down = t < 0.3
+    const u = down ? t / 0.3 : (t - 0.3) / 0.7
+    const [x, y] = down ? curve(from, [turn[0] - 3.5, turn[1] - 7], turn, u) : curve(turn, [turn[0] + 5, turn[1] - 14], end, u)
+    const wide = (down ? 1.7 + u : 2.7 - 1.5 * u ** 1.3) * press * k
+    ctx.beginPath()
+    ctx.ellipse(x * k, y * k, wide, wide * 0.86, -0.6, 0, Math.PI * 2)
+    ctx.fill()
+  }
+}
 
 /** Put boxes into one cell of the form: gaps become part of the cell, a line on top. */
 export function cell(kit: Kit, boxes: Box[], pad = PAD * kit.s, rule = true): Box[] {
@@ -38,7 +103,7 @@ export function cell(kit: Kit, boxes: Box[], pad = PAD * kit.s, rule = true): Bo
         mt: 0,
         mb: 0,
         quote: 0,
-        ops: shift(b.ops, top),
+        ops: shift(b.ops.map((o) => penned(kit, o)), top),
         pads: i || !rule ? undefined : pad * 2,
         topRule: i || !rule ? undefined : [{ k: 'rect', x: X, y: 0, w: W, h: LINE, color: F.line }],
         panel: { id: -1, inside: i > 0, x: X, w: W, bleed: PAD, paint: (ctx, h) => {
@@ -55,6 +120,17 @@ export function cell(kit: Kit, boxes: Box[], pad = PAD * kit.s, rule = true): Bo
   })
 }
 
+/** Words of somebody else: beside a bar that stands where an item has its box.
+ *  `goesOn`: the cell above is part of the same quote. */
+export function formQuote(kit: Kit, boxes: Box[], goesOn: boolean): Box[] {
+  const { X, s } = kit
+  const pad = PAD * s
+  const bar = { k: 'rect' as const, x: X + CELL + TICK * s - 3 * U, w: 3 * U, color: kit.T.form!.line }
+  const set = cell(kit, boxes.map((b) => ({ ...b, ops: [{ ...bar, y: 0, h: b.h }, ...b.ops] })), pad, !goesOn)
+  if (goesOn && set[0]) set[0].topRule = [{ ...bar, y: -pad, h: pad * 2 }]
+  return set.map((b) => ({ ...b, pads: undefined }))
+}
+
 /** What is left of a card is still the form: empty rows down to its foot. */
 export function formFoot(kit: Kit, from: number, to: number, torn: boolean): Op[] {
   const { X, W } = kit
@@ -67,25 +143,32 @@ export function formFoot(kit: Kit, from: number, to: number, torn: boolean): Op[
   const rows = torn ? 1 : Math.max(1, Math.round(left / (46 * U)))
   return [
     ...frame(X, y, W, to - y, color),
-    { k: 'rect', x: X + EDGE, y, w: W - EDGE * 2, h: EDGE, color: F.paper },
+    // the last cell closed the form: opened again, a hair more than its line is wide
+    { k: 'rect', x: X + EDGE, y: y - 1, w: W - EDGE * 2, h: EDGE + 2, color: F.paper },
     ...Array.from({ length: rows }, (_, i): Op => ({ k: 'rect', x: X, y: from + (i * left) / rows, w: W, h: LINE, color })).slice(torn ? 1 : 0),
   ]
 }
 
 const items = (blocks: Block[]) => blocks.filter((b): b is Item => b.type === 'listItem' && b.depth === 0 && b.quote === 0)
 
+/** How many items: worth saying where the list is what the text is. */
+function countOf(blocks: Block[]) {
+  const n = items(blocks).length
+  const rest = blocks.filter((b) => b.type !== 'heading' && b.type !== 'listItem' && b.type !== 'hr' && b.type !== 'pagebreak').length
+  return n >= 2 && n < 1000 && n >= rest ? n : 0
+}
+
 /** Title on the left, how many items on the right. */
 export function formHead(kit: Kit, runs: Run[], blocks: Block[]): Box[] {
   const { T, s, X, W } = kit
   const F = T.form!
-  const n = items(blocks).length
-  const count = n >= 2 && n < 1000
+  const n = countOf(blocks)
   const h1 = scaled(T.headings[1], s)
-  const w = W - CELL * 2 - (count ? COUNT : 0)
-  const head = kit.place(runs, h1, X + CELL, 14 * U, w, { balance: true })
-  const h = Math.max(head.h + 30 * U, count ? 92 * U : 0)
-  const ops: Op[] = [...head.ops, { k: 'rect', x: X, y: h - EDGE, w: W, h: EDGE, color: F.line }]
-  if (count) ops.push({ k: 'rect', x: X + W - COUNT, y: 0, w: LINE, h, color: F.line }, ...tally(kit, X + W - COUNT + 10 * U, 0, h, n, '', HAN.test(textOf(runs))))
+  const w = W - CELL * 2 - (n ? COUNT : 0)
+  const head = kit.place(runs, h1, X + CELL, 0, w, { balance: true })
+  const h = Math.max(head.h + 30 * U, n ? 92 * U : 0)
+  const ops: Op[] = [...shift(head.ops, (h - EDGE - head.h) / 2), { k: 'rect', x: X, y: h - EDGE, w: W, h: EDGE, color: F.line }]
+  if (n) ops.push({ k: 'rect', x: X + W - COUNT, y: 0, w: LINE, h, color: F.line }, ...tally(kit, X + W - COUNT + 10 * U, 0, h, n, '', HAN.test(textOf(runs))))
   return cell(kit, [{ h, mt: 0, mb: 0, keep: true, quote: 0, ops }], 0)
 }
 
@@ -111,7 +194,8 @@ export function formGroup(kit: Kit, runs: Run[]): Box[] {
   const st = { ...scaled(T.headings[2], s), color: F.paper, align: 'left' as const }
   const p = kit.place(runs, st, X + CELL, 0, W - CELL * 2)
   const h = p.h + 8 * U
-  return cell(kit, [{ h, mt: 0, mb: 0, keep: true, quote: 0, ops: [{ k: 'rect', x: X, y: 0, w: W, h, color: F.line }, ...shift(p.ops, 4 * U)] }], 0, false)
+  // a little higher than its place: no pale line where two pixels share its edge
+  return cell(kit, [{ h, mt: 0, mb: 0, keep: true, quote: 0, ops: [{ k: 'rect', x: X, y: -LINE / 2, w: W, h: h + LINE, color: F.line }, ...shift(p.ops, 4 * U)] }], 0, false)
 }
 
 /** "车票：截图存一份" → what it is, and the remark about it */
@@ -130,14 +214,16 @@ export function formItem(kit: Kit, b: Item): Box[] {
   const long = !note.length && Array.from(textOf(what)).length > 24
   const done = b.task === true
   const body = scaled(T.body, s)
-  const main: TextStyle = { ...body, size: body.size * (sub ? 0.94 : long ? 1 : 1.06), lineHeight: 1.5, justify: false, color: done ? F.done : T.body.color }
-  const minor: TextStyle = { ...body, size: body.size * 0.84, lineHeight: 1.55, justify: false, color: done ? F.done : T.body.color }
-  const size = (sub ? 19 : 27) * U * s
-  const x0 = X + CELL + (sub ? (27 * U * s + CELL) * Math.min(b.depth, 2) : 0)
+  const main: TextStyle = { ...body, size: body.size * (sub ? 0.94 : long ? 1 : 1.06), lineHeight: 1.5, justify: false }
+  const minor: TextStyle = { ...body, size: body.size * 0.84, lineHeight: 1.55, justify: false }
+  const size = sub ? 19 * U * s : TICK * s
+  const x0 = X + CELL + (sub ? itemAt(s) * Math.min(b.depth, 2) : 0)
   const x = x0 + size + CELL
   const w = X + W - CELL - x
   const st = kit.styler(main, { rich: true, color: main.color })
-  const strong = long || sub ? st : { font: (r: Run) => st.font({ ...r, bold: true }), color: done || !what.some((r) => r.link || r.mark || r.code) ? () => main.color : st.color }
+  const strong = long || sub ? st : { font: (r: Run) => st.font({ ...r, bold: true }), color: what.some((r) => r.link || r.mark || r.code) ? st.color : () => main.color }
+  // two lines of one length look set; more of them look like a mistake
+  const even = (runs: Run[], font: (r: Run) => string) => runs.reduce((a, r) => a + measure.width(r.text, font(r)), 0) < w * 1.9
   const adv = main.size * main.lineHeight
   const cy = adv / 2
   const mark: Op[] = []
@@ -150,21 +236,12 @@ export function formItem(kit: Kit, b: Item): Box[] {
       ctx.strokeStyle = F.line
       ctx.lineWidth = EDGE
       ctx.strokeRect(EDGE / 2, EDGE / 2, size - EDGE, size - EDGE)
-      if (!done) return
-      // a tick by hand, larger than its box
-      const k = size / 28
-      ctx.strokeStyle = F.tick
-      ctx.lineWidth = 4 * k
-      ctx.lineCap = ctx.lineJoin = 'round'
-      ctx.beginPath()
-      ctx.moveTo(6 * k, 11 * k)
-      ctx.bezierCurveTo(9 * k, 13 * k, 12 * k, 17 * k, 14 * k, 21 * k)
-      ctx.bezierCurveTo(18 * k, 10 * k, 25 * k, 1 * k, 34 * k, -6 * k)
-      ctx.stroke()
+      if (done) tick(ctx, size, F.tick, Array.from(textOf(b.runs)).reduce((a, c) => a * 3 + c.codePointAt(0)!, b.index * 97) >>> 0)
     } })
+  const light = kit.styler(minor, { rich: true })
   const set = [
-    ...kit.textBoxes(what, main, { x, w, st: strong, mt: 0, mb: 0, quote: 0, balance: true, firstExtra: () => mark }),
-    ...(note.length ? kit.textBoxes(note, minor, { x, w, st: kit.styler(minor, { rich: true, color: minor.color }), mt: 0, mb: 0, quote: 0, balance: true }) : []),
+    ...kit.textBoxes(what, main, { x, w, st: strong, mt: 0, mb: 0, quote: 0, balance: even(what, strong.font), firstExtra: () => mark }),
+    ...(note.length ? kit.textBoxes(note, minor, { x, w, st: light, mt: 0, mb: 0, quote: 0, balance: even(note, light.font) }) : []),
   ]
   // one item, one cell: cut only when it is very long
   if (set.length <= 8) set.forEach((box, i) => (box.keep = i < set.length - 1))
@@ -181,19 +258,38 @@ export function formCover(kit: Kit, title: Run[], sub: Run[] | null, top: number
     if (isSection(b) && 'runs' in b) groups.push({ name: textOf(stripSectionNumber(b.runs)), n: 0 })
     else if (b.type === 'listItem' && b.depth === 0 && groups.length) groups[groups.length - 1].n++
   }
-  const all = items(blocks).length
+  const all = countOf(blocks)
   const zh = HAN.test(textOf(title))
   const named = groups.filter((g) => g.n)
   const f = fontString({ ...F.font, weight: 700 }, 11 * U)
-  const each = named.length >= 2 && named.length <= 4 && named.reduce((a, g) => a + g.n, 0) === all
-  const cells = each ? named : all >= 2 && all < 1000 ? [{ name: '', n: all }] : []
+  const each = all > 0 && named.length >= 2 && named.length <= 4 && named.reduce((a, g) => a + g.n, 0) === all
+  const cells = each ? named : all ? [{ name: '', n: all }] : []
+  // who and when are fields of the form: beside a single count, or in a row of their own
+  const fields = [kit.name, kit.date].filter(Boolean)
+  const beside = cells.length === 1 ? fields : []
+  const row = fields.length && !beside.length ? 40 * U : 0
   const foot = cells.length ? 88 * U : 0
-  const by = T.cover.small
   const h = bottom - top
   const ops = frame(X, top, W, h, F.line)
-  const y = top + h - foot
+  const y = top + h - row - foot
   if (foot) ops.push({ k: 'rect', x: X, y, w: W, h: EDGE, color: F.line })
-  const cw = W / Math.max(1, cells.length)
+  if (row) ops.push({ k: 'rect', x: X, y: y + foot, w: W, h: foot ? LINE : EDGE, color: F.line })
+  const cw = W / Math.max(1, cells.length + beside.length)
+  const field = (text: string, x: number, w: number, base: number) => {
+    const style: TextStyle = { font: { ...F.font, weight: 700 }, size: 14 * U, lineHeight: 1.4, color: F.line }
+    const wide = kit.measure.width(text, fontString(style.font, style.size))
+    return kit.place([{ text }], { ...style, size: style.size * Math.max(0.6, Math.min(1, (w * 0.99) / wide)) }, x, base, w * 1.02).ops
+  }
+  beside.forEach((text, i) => {
+    const x = X + (i + 1) * cw
+    ops.push({ k: 'rect', x, y, w: LINE, h: foot, color: F.line }, ...field(text, x + 11 * U, cw - 20 * U, y + foot - 31 * U))
+  })
+  if (row)
+    fields.forEach((text, i) => {
+      const x = X + (i * W) / fields.length
+      if (i) ops.push({ k: 'rect', x, y: y + foot, w: LINE, h: row, color: F.line })
+      ops.push(...field(text, x + 15 * U, W / fields.length - 24 * U, y + foot + 11 * U))
+    })
   cells.forEach((g, i) => {
     const x = X + i * cw
     if (i) ops.push({ k: 'rect', x, y, w: LINE, h: foot, color: F.line })
@@ -207,10 +303,8 @@ export function formCover(kit: Kit, title: Run[], sub: Run[] | null, top: number
   })
   const inner = W - 30 * U
   const text = sub ? kit.place(sub, T.cover.sub, X + 15 * U, 0, inner, { rich: true }) : null
-  const head = posterTitle(kit, title, T.cover.title, { w: inner, h: y - top - 36 * U - (text ? text.h + 14 * U : 0), max: T.cover.title.size })
+  const head = posterTitle(kit, title, T.cover.title, { w: inner, h: Math.min(y - top - 36 * U - (text ? text.h + 14 * U : 0), kit.pageH * 0.56), max: T.cover.title.size })
   ops.push(...head.draw(X + 15 * U, top + 14 * U, T.cover.title.color))
   if (text) ops.push(...shift(text.ops, y - text.h - 14 * U))
-  if (kit.name) ops.push(...kit.place([{ text: kit.name }], by, X, bottom + 9 * U, W).ops)
-  if (kit.date) ops.push(...kit.place([{ text: kit.date }], { ...by, align: 'right' }, X, bottom + 9 * U, PAGE_WIDTH - X * 2).ops)
   return ops
 }

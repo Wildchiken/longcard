@@ -43,7 +43,7 @@ export const PRESETS: Preset[] = [
       fonts: { heading: 'serif', body: 'serif' },
       size: { title: 28, h2: 17, body: 16, line: 1.95, para: 0, padX: 34, padY: 58, titleGap: 40 },
       detail: {
-        layout: 'article', masthead: 'running', titleAlign: 'left', titleDeco: 'sunk', h2: 'center', quote: 'plain', hr: 'stars', list: 'cn',
+        layout: 'article', masthead: 'running', titleAlign: 'center', titleDeco: 'sunk', h2: 'center', quote: 'plain', hr: 'stars', list: 'cn',
         mark: 'under', indent: true, meta: true, footer: 'center', number: 'plain',
       },
     },
@@ -62,7 +62,7 @@ export const PRESETS: Preset[] = [
     'Poster',
     {
       fonts: { heading: 'sans', body: 'sans' },
-      size: { title: 58, h2: 22, body: 16, line: 1.85, para: 13, padX: 26, padY: 44, titleGap: 20 },
+      size: { title: 58, h2: 27, body: 16, line: 1.85, para: 13, padX: 26, padY: 44, titleGap: 20 },
       detail: {
         layout: 'cover', masthead: 'band', titleAlign: 'left', titleDeco: 'none', h2: 'accent', quote: 'bar', hr: 'line', list: 'square',
         mark: 'invert', lead: true, footer: 'split', number: 'slash',
@@ -104,11 +104,11 @@ export const PRESETS: Preset[] = [
     '边栏',
     'Rail',
     {
-      fonts: { heading: 'sans', body: 'serif' },
+      fonts: { heading: 'serif', body: 'serif' },
       size: { title: 36, h2: 20, body: 15.5, line: 1.85, para: 11, padX: 22, padY: 40, titleGap: 18 },
       detail: {
         layout: 'rail', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'line', list: 'dash',
-        mark: 'band', lead: true, endMark: 'square', cover: 'top', footer: 'split', number: 'slash',
+        mark: 'under', lead: true, endMark: 'square', cover: 'top', footer: 'split', number: 'slash',
       },
     },
     [
@@ -147,9 +147,9 @@ export const PRESETS: Preset[] = [
     'Vertical',
     {
       fonts: { heading: 'serif', body: 'serif' },
-      size: { title: 27, h2: 18, body: 16, line: 1.95, para: 0, padX: 26, padY: 44, titleGap: 20 },
+      size: { title: 38, h2: 18, body: 16, line: 1.95, para: 0, padX: 26, padY: 44, titleGap: 20 },
       detail: {
-        layout: 'vertical', titleAlign: 'center', titleDeco: 'none', h2: 'plain', quote: 'note', hr: 'ornament', list: 'cn',
+        layout: 'vertical', titleAlign: 'center', titleDeco: 'none', h2: 'plain', quote: 'plain', hr: 'ornament', list: 'cn',
         mark: 'under', paper: 'ruled', frame: 'double', indent: true, cover: 'center', footer: 'center', number: 'dash',
       },
     },
@@ -194,7 +194,7 @@ export const PRESETS: Preset[] = [
       size: { title: 29, h2: 14, body: 16, line: 1.7, para: 8, padX: 20, padY: 26, titleGap: 16 },
       detail: {
         layout: 'list', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'plain', hr: 'line', list: 'dot',
-        mark: 'band', justify: false, footer: 'split', number: 'slash',
+        mark: 'under', justify: false, footer: 'split', number: 'slash',
       },
     },
     [

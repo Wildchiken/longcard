@@ -1,7 +1,8 @@
+import { rng } from '../../themes/kit'
 import type { TextStyle } from '../../themes/types'
 import { imageSource } from '../images'
 import { drawOps } from '../paint'
-import { PAGE_WIDTH, type Block, type Op, type Run } from '../types'
+import type { Block, Op, Run } from '../types'
 import { posterTitle } from './bigtitle'
 import { HAN, U, readingTime, scaled, shift, textOf, type Box, type Kit } from './kit'
 
@@ -20,6 +21,8 @@ const PAD_Y = 10 * U
 /** how far a slip lies over the print it belongs to */
 const LAP = 14 * U
 const TILT = [-1.6, 1.8, -2.3, 1.3, -1.2, 2.2, -1.9]
+/** slips lie a little askew too, long ones less */
+const LEAN = [0.9, -0.7, 0.6, -1.1, 0.8, -0.6]
 const rad = (deg: number) => (deg * Math.PI) / 180
 
 /** Canvas shadows ignore the scale of the drawing: hand it over. */
@@ -40,6 +43,36 @@ function sheet(ctx: CanvasRenderingContext2D, w: number, h: number, color: strin
   }
   shadow(ctx, 0.26, 2.5 * U, 1 * U)
   ctx.fillRect(0, 0, w, h)
+  ctx.restore()
+}
+
+/** A piece of tape over (x, y): torn at both ends, creased, never twice the same. */
+function strip(ctx: CanvasRenderingContext2D, x: number, y: number, deg: number, color: string, seed: number) {
+  const r = rng(seed)
+  const w = (54 + r() * 20) * U
+  const h = (17 + r() * 3) * U
+  const tooth = (i: number) => (i % 2 ? 0.8 + r() * 1.8 : r() * 0.5) * U
+  ctx.save()
+  ctx.translate(x + (r() - 0.5) * 14 * U, y - 1.5 * U)
+  ctx.rotate(rad(deg + (r() - 0.5) * 7))
+  const n = 9
+  ctx.beginPath()
+  ctx.moveTo(-w / 2, -h / 2)
+  ctx.lineTo(w / 2, -h / 2)
+  for (let i = 1; i <= n; i++) ctx.lineTo(w / 2 - tooth(i), -h / 2 + (h * i) / n)
+  for (let i = n; i >= 1; i--) ctx.lineTo(-w / 2 + tooth(i), -h / 2 + (h * i) / n)
+  ctx.closePath()
+  ctx.save()
+  shadow(ctx, 0.2, 2 * U, 0.8 * U)
+  ctx.fillStyle = color
+  ctx.fill()
+  ctx.restore()
+  ctx.clip()
+  for (let i = 0; i < 7; i++) {
+    const at = -w / 2 + r() * w
+    ctx.fillStyle = r() > 0.45 ? 'rgba(255,255,255,0.16)' : 'rgba(90,60,0,0.05)'
+    ctx.fillRect(at, -h, (0.6 + r() * 5) * U, h * 2)
+  }
   ctx.restore()
 }
 
@@ -97,11 +130,7 @@ function print(kit: Kit, s: Shape, x: number, y: number, w: number, deg: number,
       ctx.fillRect(EDGE, EDGE, iw, ih)
     }
     drawOps(ctx, shift(cap.ops, EDGE + ih + 4 * U))
-    if (tape === null) return
-    ctx.translate(w * tape, 0)
-    ctx.rotate(rad(-deg * 1.7 - 2))
-    ctx.fillStyle = C.tape
-    ctx.fillRect(-32 * U, -11 * U, 64 * U, 18 * U)
+    if (tape !== null) strip(ctx, w * tape, 0, -deg * 1.7 - 2, C.tape, Math.round(w * 3 + h * 7 + deg * 100))
   })
 }
 
@@ -139,6 +168,8 @@ interface Rows {
 interface Turn {
   n: number
   side: boolean
+  /** slips so far */
+  slips: number
 }
 
 function oneRow(kit: Kit, row: Shape[], turn: Turn, k: number, alone: boolean, tape: boolean): Rows {
@@ -185,6 +216,27 @@ interface Words {
   body: Paragraph[]
 }
 
+/** A heading on a dark label, stuck over the corner of its slip like the title over its photograph. */
+function label(kit: Kit, head: Heading, w: number) {
+  const { T, s, measure } = kit
+  const C = T.collage!
+  const style = scaled(T.headings[2], s)
+  const p = kit.place(head.runs, { ...style, font: { ...style.font, weight: 900 }, size: style.size * 1.28, lineHeight: 1.36, color: C.ink, align: 'left' }, 9 * U, 1.5 * U, w, { balance: true })
+  const wide = Math.max(...p.ops.map((o) => (o.k === 'text' ? o.x + measure.width(o.text, o.font) : 0))) + 9 * U
+  const h = p.h + 3 * U
+  return {
+    w: wide,
+    h,
+    draw: (x: number, y: number): Op => turned(x, y, wide, h, -1.5, (ctx) => {
+      ctx.fillStyle = C.label
+      ctx.fillRect(0, 0, wide, h)
+      drawOps(ctx, p.ops)
+    }),
+  }
+}
+/** how far a label reaches out of its slip */
+const OUT = { x: 7 * U, y: 9 * U }
+
 /** The words of a short slip, set to a width. */
 function slip(kit: Kit, words: Words, w: number) {
   const { T, s } = kit
@@ -192,8 +244,15 @@ function slip(kit: Kit, words: Words, w: number) {
   const inner = w - PAD_X * 2
   const ops: Op[] = []
   let y = PAD_Y
-  if (words.head) {
-    const p = kit.place(words.head.runs, { ...scaled(T.headings[words.head.level === 3 ? 3 : 2], s), align: 'left' }, PAD_X, 0, inner, { balance: true })
+  let tag: Op | null = null
+  let least = 0
+  if (words.head && words.head.level < 3) {
+    const l = label(kit, words.head, inner)
+    tag = l.draw(-OUT.x, -OUT.y)
+    least = l.w - OUT.x - PAD_X * 0.4
+    y = words.body.length ? l.h - OUT.y + 5 * U : l.h - OUT.y - PAD_Y + 7 * U
+  } else if (words.head) {
+    const p = kit.place(words.head.runs, { ...scaled(T.headings[3], s), align: 'left' }, PAD_X, 0, inner, { balance: true })
     ops.push(...shift(p.ops, y))
     y += p.h + (words.body.length ? 2 * U : 0)
   }
@@ -206,13 +265,21 @@ function slip(kit: Kit, words: Words, w: number) {
     y += p.h
   })
   // the slip is cut to its words
-  const end = Math.max(...ops.map((o) => (o.k === 'text' ? o.x + kit.measure.width(o.text, o.font) : 0)))
-  return { ops, h: y + PAD_Y, w: Math.min(w, end + PAD_X + 1 * U) }
+  // a heading with nothing under it is only its label
+  const bare = !!tag && !words.body.length
+  if (bare) y = label(kit, words.head!, inner).h - OUT.y - PAD_Y
+  const end = Math.max(least, ...ops.map((o) => (o.k === 'text' ? o.x + kit.measure.width(o.text, o.font) : 0)))
+  const size = { h: y + PAD_Y, w: Math.min(w, end + PAD_X + 1 * U) }
+  return {
+    ...size,
+    /** lying a little askew, long ones less */
+    draw: (x: number, y: number, n: number): Op =>
+      turned(x, y, size.w, size.h, LEAN[n % LEAN.length] * Math.min(1, (150 * U) / size.w + 0.25), (ctx) => {
+        if (!bare) sheet(ctx, size.w, size.h, kit.T.collage!.slip, 1)
+        drawOps(ctx, tag ? [...ops, tag] : ops)
+      }),
+  }
 }
-
-const paper = (kit: Kit, x: number, y: number, w: number, h: number): Op => ({ k: 'fn', x, y, h, fn: (ctx) => sheet(ctx, w, h, kit.T.collage!.slip, 1) })
-
-const move = (ops: Op[], dx: number, dy: number): Op[] => ops.map((o) => ({ ...o, x: o.x + dx, y: o.y + dy }))
 
 const lengthOf = (w: Words) => Array.from([w.head, ...w.body].map((b) => (b ? textOf(b.runs) : '')).join('')).length
 
@@ -288,27 +355,57 @@ function photoScene(kit: Kit, scene: Extract<Scene, { kind: 'photos' }>, turn: T
   const mk = (h: number, ops: Op[], mt: number, mb: number): Box => ({ h, ops, mt, mb, keep: false, quote: 0, least: 0.7 })
   const GAP = 22 * U
 
+  const lean = words ? turn.slips++ : 0
+  // on a card of its own a photograph is as large as on the cover, its words below it
+  const large = (max: number): Box => {
+    const [shape] = shapes
+    const right = turn.side
+    const text = words ? slip(kit, words, W * 0.86) : null
+    const lap = shape.photo.caption ? -4 * U : LAP * 1.2
+    const under = text ? text.h - lap : 0
+    const cap = captionOf(kit, shape.photo, W * 0.9).h
+    const pw = Math.min(W * 0.96, Math.max(W * 0.4, (max - under - cap - EDGE * 2 - 6 * U) / shape.ratio + EDGE * 2))
+    const ph = printH(kit, shape, pw)
+    const px = X + (W - pw) * (right ? 0.7 : 0.3)
+    const ops: Op[] = [print(kit, shape, px, 0, pw, TILT[turn.n % TILT.length] * 0.6, right ? 0.6 : 0.4)]
+    // at the other edge of the card, but always touching the print
+    if (text) ops.push(text.draw(right ? Math.max(X + 2 * U, px + 30 * U - text.w) : Math.min(X + W - text.w - 2 * U, px + pw - 30 * U), ph - lap, lean))
+    return mk(ph + under, ops, GAP, GAP)
+  }
+  const roomy = shapes.length === 1 && !shapes[0].photo.size
   // an upright photograph leaves room for the words beside it
-  if (words && shapes.length === 1 && shapes[0].ratio >= 0.9 && !shapes[0].photo.size) {
+  if (words && roomy && shapes[0].ratio >= 0.9) {
     const [shape] = shapes
     const left = !turn.side
-    const deg = TILT[turn.n++ % TILT.length]
-    turn.side = !turn.side
+    const deg = TILT[turn.n % TILT.length]
+    const at = { ...turn }
     const make = (k: number): Box | null => {
       const pw = Math.min(W * 0.62, 250 * U / shape.ratio) * k
       const ph = printH(kit, shape, pw)
       const sw = W - pw + LAP
       const text = slip(kit, words, sw)
       if (text.h > ph * 0.86) return null
-      const px = left ? X : X + W - pw
+      // the two of them stand nearer the middle than the edge
+      const inset = Math.max(0, W - pw - text.w + LAP) * 0.42
+      const px = left ? X + inset : X + W - pw - inset
       const sx = left ? px + pw - LAP : px - text.w + LAP
       const sy = shape.photo.caption ? 24 * U : left ? ph * 0.86 - text.h : 34 * U
-      return mk(ph, [print(kit, shape, px, 0, pw, deg, left ? 0.36 : 0.6), paper(kit, sx, sy, text.w, text.h), ...move(text.ops, sx, sy)], GAP, GAP)
+      return mk(ph, [print(kit, shape, px, 0, pw, deg, left ? 0.36 : 0.6), text.draw(sx, sy, lean)], GAP, GAP)
     }
     const box = make(1)
-    if (box) return [{ ...box, fit: (max) => make(Math.max(0.5, (max / box.h) * 0.98)) ?? box }]
-    turn.n--
-    turn.side = !turn.side
+    if (box) {
+      turn.n++
+      turn.side = !turn.side
+      return [{ ...box, fit: (max) => make(Math.max(0.5, (max / box.h) * 0.98)) ?? box, grow: (max) => grown(box, max, at) }]
+    }
+  }
+  /** set large, if that is much of a difference and there is room for it */
+  function grown(box: Box, max: number, at: Turn) {
+    const now = { ...turn }
+    Object.assign(turn, at)
+    const b = large(max)
+    Object.assign(turn, now)
+    return b.h > box.h * 1.12 && b.h <= max + 1 ? b : box
   }
 
   const few = shapes.length < 3
@@ -330,12 +427,12 @@ function photoScene(kit: Kit, scene: Extract<Scene, { kind: 'photos' }>, turn: T
       let { ops, h } = set
       if (over) {
         const dy = text.h - LAP
-        ops = [...shift(ops, dy), paper(kit, sx, 0, text.w, text.h), ...move(text.ops, sx, 0)]
+        ops = [...shift(ops, dy), text.draw(sx, 0, lean)]
         h += dy
       }
       if (under) {
         const dy = h - (set.captioned ? -5 * U : LAP * 1.2)
-        ops = [...ops, paper(kit, sx, dy, text.w, text.h), ...move(text.ops, sx, dy)]
+        ops = [...ops, text.draw(sx, dy, lean)]
         h = dy + text.h
       }
       return mk(h, ops, r ? 8 * U : GAP, r === sizes.length - 1 ? GAP : 8 * U)
@@ -347,6 +444,7 @@ function photoScene(kit: Kit, scene: Extract<Scene, { kind: 'photos' }>, turn: T
       for (let k = 0.92; best.h > max && k > 0.3; k -= 0.06) best = make(k, { ...start })
       return best
     }
+    if (roomy) box.grow = (max) => grown(box, max, start)
     boxes.push(box)
   })
   // two rows belong on one card, a little smaller if need be
@@ -367,7 +465,7 @@ const roomOf = (kit: Kit) => kit.pageH - kit.pad.top - kit.pad.bottom
 export function collage(kit: Kit, blocks: Block[], block: (b: Block, at: { x: number; w: number }) => Box[]): Box[] {
   const { X, W, input } = kit
   const boxes: Box[] = []
-  const turn: Turn = { n: 0, side: false }
+  const turn: Turn = { n: 0, side: false, slips: 0 }
   const title = blocks[0]
   if (title?.type === 'heading' && title.level === 1) {
     const shot = opening(blocks)
@@ -399,18 +497,24 @@ export function collage(kit: Kit, blocks: Block[], block: (b: Block, at: { x: nu
     if (few) {
       opens = !boxes.length
       const text = slip(kit, few, W - 14 * U)
-      const x = X + (id++ % 2 ? W - text.w : 0)
-      boxes.push({ h: text.h, mt: 18 * U, mb: 18 * U, keep: false, quote: 0, at: scene.blocks[0].at, ops: [paper(kit, x, 0, text.w, text.h), ...move(text.ops, x, 0)] })
+      const x = X + (id++ % 2 ? W - text.w : few.head ? OUT.x : 0)
+      const top = few.head ? OUT.y : 0
+      boxes.push({ h: text.h + top, mt: 18 * U, mb: 18 * U, keep: false, quote: 0, at: scene.blocks[0].at, ops: [text.draw(x, top, turn.slips++)] })
       continue
     }
     // words of their own: one sheet, cut where a card ends
     const w = W - 14 * U
     const x = X + (id % 2 ? 14 * U : 0)
     const panel = ++id
-    const set = scene.blocks.flatMap((b) => {
+    const set = scene.blocks.flatMap((b, i) => {
       const some = block(b, { x: x + PAD_X, w: w - PAD_X * 2 })
       if (b.at && some[0]) some[0].at = b.at
       if (b.type === 'heading' && some.length) some[some.length - 1].mb = 3 * U
+      // the heading of a sheet is a label over its corner
+      if (!i && b.type === 'heading' && b.level < 3 && !b.quote) {
+        const l = label(kit, b, w - PAD_X * 2)
+        return [{ ...some[0], h: l.h - OUT.y - PAD_Y, mt: OUT.y, mb: 5 * U, keep: true, n: 1, ops: [l.draw(x - OUT.x + (x === X ? OUT.x : 0), -OUT.y - PAD_Y)] }]
+      }
       return some
     })
     let before = 0
@@ -460,8 +564,10 @@ function labels(kit: Kit, title: Run[], w: number, h: number, max: number) {
   const C = kit.T.collage!
   const px = 12 * U
   const style = kit.T.cover.title
-  const head = posterTitle(kit, title, style, { w: w - px * 2, h, max })
-  const leading = HAN.test(textOf(title)) ? 1.32 : 1.24
+  const zh = HAN.test(textOf(title))
+  const leading = zh ? 1.32 : 1.24
+  // the strips are taller than the lines on them
+  const head = posterTitle(kit, title, style, { w: w - px * 2, h: (h * (zh ? 1.14 : 1.02)) / leading, max })
   const height = head.lines.reduce((a, l) => a + l.size * leading, 0)
   const draw = (x: number, y: number, deg: number): Op[] => {
     const parts: Op[] = []
@@ -483,17 +589,19 @@ function labels(kit: Kit, title: Run[], w: number, h: number, max: number) {
 function titlePiece(kit: Kit, title: Run[], photo: Photo | null, height?: number, cover = false, second: Photo | null = null, sub: Run[] | null = null) {
   const { X, W, T, name, date } = kit
   const small = T.cover.small
+  /** against the sizes this was drawn with */
+  const z = T.headings[1].size / (30 * U)
   const by = [name, date, cover ? '' : readingTime(kit.input.blocks)].filter(Boolean).join('　')
   const meta = by ? kit.place([{ text: by }], { ...small, align: 'right' }, X, 0, W) : null
-  const said = sub && photo ? slip(kit, { head: null, body: [{ type: 'paragraph', runs: sub, quote: 0 }] }, W * 0.82) : null
-  const metaH = (meta ? meta.h + 12 * U : 0) + (said ? said.h + 6 * U : 0)
+  const said = sub ? slip(kit, { head: null, body: [{ type: 'paragraph', runs: sub, quote: 0 }] }, W * (photo ? 0.82 : 0.86)) : null
+  const metaH = (meta ? meta.h + 12 * U : 0) + (said ? said.h + (photo ? 6 : 10) * U : 0)
   const ops: Op[] = []
   let y = 0
   if (photo) {
     const shape = shapeOf(kit, photo)
     const tall = !!height && height > W * 1.45
     const w = W * (cover ? 0.95 : 0.91)
-    const text = labels(kit, title, W * 0.98, (tall ? 170 : 116) * U, (tall ? 78 : cover ? 60 : 46) * U)
+    const text = labels(kit, title, W * 0.98, (tall ? 170 : 116) * U, (tall ? 78 : cover ? 60 : 46) * U * z)
     const lap = Math.min(text.h * 0.72, 56 * U)
     const cap = printH(kit, shape, w) - printH(kit, { ...shape, photo: { ...photo, caption: undefined } }, w)
     // fill the place, but keep at least two thirds of the photograph
@@ -519,15 +627,15 @@ function titlePiece(kit: Kit, title: Run[], photo: Photo | null, height?: number
     ops.push(...text.draw(X - 4 * U, y, -1.6))
     y += text.h
   } else {
-    const text = labels(kit, title, W, (height ?? 300 * U) - metaH, (cover ? 72 : 46) * U)
-    y = cover ? 14 * U : 6 * U
+    const text = labels(kit, title, W, (height ?? 300 * U) - metaH - (cover ? 34 * U : 0), (cover ? T.cover.title.size : 46 * U * z))
+    y = cover && height ? 14 * U + Math.max(0, height - metaH - 34 * U - text.h) * 0.36 : 6 * U
     ops.push(...text.draw(X, y, -1.6))
     y += text.h
   }
   if (said) {
-    const x = X + W - said.w
-    const at = height ? height - metaH + 6 * U : y + 6 * U
-    ops.push(paper(kit, x, at, said.w, said.h), ...move(said.ops, x, at))
+    // under the photograph at the foot of the card; without one it follows the title
+    const at = photo && height ? height - metaH + 6 * U : y + (photo ? 6 : 10) * U
+    ops.push(said.draw(X + W - said.w, at, photo ? 1 : 0))
     y = at + said.h
   }
   if (meta) {
@@ -543,13 +651,5 @@ export function collageCover(kit: Kit, title: Run[], sub: Run[] | null, top: num
   // away from its section the photograph goes without its caption
   const photo = shot && (shot.intro ? shot.photo : { ...shot.photo, caption: undefined })
   const second = kit.input.blocks.filter((b): b is Photo => b.type === 'image')[1] ?? null
-  const ops: Op[] = shift(titlePiece(kit, title, photo, bottom - top, true, second, sub).ops, top)
-  if (sub && !photo) {
-    const w = kit.W * 0.86
-    const text = slip(kit, { head: null, body: [{ type: 'paragraph', runs: sub, quote: 0 }] }, w)
-    const x = PAGE_WIDTH - kit.X - text.w
-    const y = bottom - text.h - 40 * U
-    ops.push(paper(kit, x, y, text.w, text.h), ...move(text.ops, x, y))
-  }
-  return ops
+  return shift(titlePiece(kit, title, photo, bottom - top, true, second, sub).ops, top)
 }

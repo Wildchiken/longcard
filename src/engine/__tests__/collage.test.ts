@@ -6,6 +6,7 @@ import { fakeMeasurer } from '../measure'
 import { opening, rowsOf, scenes, titleFirst } from '../page/collage'
 import { parseMarkdown } from '../parse'
 import { DEFAULT_SETTINGS, type DocSettings } from '../types'
+import { written } from './written'
 
 // a photograph's name says its shape: "800x600.jpg"
 const run = (md: string, s: Partial<DocSettings> = {}) =>
@@ -63,8 +64,9 @@ describe('collage', () => {
       }
   })
   it('sets a text without photographs too', () => {
-    const [page] = run('# 题目\n\n第一段。\n\n## 小标题\n\n- 一\n- 二\n\n> 引用', { mode: 'long' })
-    const all = page.ops.map((o) => (o.k === 'text' ? o.text : '')).join('')
-    for (const t of ['第一段', '小标题', '一', '二', '引用']) expect(all).toContain(t)
+    const md = '# 题目\n\n第一段。\n\n## 小标题\n\n- 甲\n- 乙\n\n> 引用'
+    // the words lean with the slips they stand on, so ask what is drawn
+    const all = written(md, 'collage', { mode: 'long' }).words.join('')
+    for (const t of ['第一段', '小标题', '甲', '乙', '引用']) expect(all).toContain(t)
   })
 })

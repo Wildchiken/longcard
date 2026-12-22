@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { moveOn } from '../legacy'
-import { presetById } from '../presets'
+import { PRESETS, presetById } from '../presets'
 import { BASE_SPEC, mergeSpec, sameSpec } from '../spec'
 
 // 边栏 as it was, on its second palette and the large size
@@ -27,7 +27,19 @@ describe('styles from the previous version', () => {
     const other = mergeSpec(rail, { detail: { quote: 'note' } })
     expect(moveOn('rail', other)).toBe(other)
   })
+  it('move on from every version since', () => {
+    // 清单 as it was for a few days, on its third palette
+    const list = mergeSpec(BASE_SPEC, {
+      colors: { bg: '#EDF3EA', text: '#145A40', heading: '#145A40', accent: '#E2571E', muted: '#5E8A76' },
+      fonts: { heading: 'sans', body: 'sans' },
+      size: { title: 29, h2: 14, body: 16, line: 1.7, para: 8, padX: 20, padY: 26, titleGap: 16 },
+      detail: { layout: 'list', quote: 'plain', hr: 'line', justify: false },
+    })
+    const now = presetById('list')!
+    expect(list.detail).not.toEqual(now.spec.detail)
+    expect(sameSpec(moveOn('list', list), { ...now.spec, colors: now.palettes[2].colors })).toBe(true)
+  })
   it('leave the new built-in styles alone', () => {
-    for (const id of ['book', 'cover', 'quote', 'rail', 'steps', 'vertical']) expect(sameSpec(moveOn(id, presetById(id)!.spec), presetById(id)!.spec)).toBe(true)
+    for (const { id, spec, palettes } of PRESETS) for (const { colors } of palettes) expect(moveOn(id, { ...spec, colors })).toEqual({ ...spec, colors })
   })
 })
