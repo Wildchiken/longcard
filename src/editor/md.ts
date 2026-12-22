@@ -184,13 +184,15 @@ function readsBack(md: string, nodes: Node[]): boolean {
   return bare(box.textContent) === bare(nodes.map((n) => n.textContent).join(''))
 }
 
-function lineOf(nodes: Node[]) {
+/** The lines of a paragraph, or of a cell, where <br> parts them. */
+function lineOf(nodes: Node[], br = '\n') {
   let text = inlines(nodes)
+  const fits = () => readsBack(text.trim().replace(/\n+/g, br), nodes)
   // italics can go wrong where they touch something, "*注：***重点**": the words matter more than the slant
-  if (/(?<![*\\])\*(?!\*)|\*{3}|~{3}/.test(text) && !readsBack(text, nodes)) {
+  if (/(?<![*\\])\*(?!\*)|\*{3}|~{3}/.test(text) && !fits()) {
     const joined = (s: string) => s.replace(/(`[^`]*`|\\.)|\*{4}|~{4}/g, (_, keep?: string) => keep ?? '')
     text = joined(text)
-    if (!readsBack(text, nodes)) text = joined(inlines(nodes, false))
+    if (!fits()) text = joined(inlines(nodes, false))
   }
   // a trailing <br> is how browsers keep an empty line open
   return text
@@ -232,7 +234,7 @@ function gridOf(table: Element): (Element | null)[][] {
 function tableMd(table: Element): string {
   const grid = gridOf(table)
   if (!grid.length || !grid[0].length) return ''
-  const rows = grid.map((r) => r.map((c) => (c ? lineOf(Array.from(c.childNodes)).filter(Boolean).join('<br>').replace(/\|/g, '\\|') : '')))
+  const rows = grid.map((r) => r.map((c) => (c ? lineOf(Array.from(c.childNodes), '<br>').filter(Boolean).join('<br>').replace(/\|/g, '\\|') : '')))
   if (!rows.flat().some(Boolean)) return ''
   const sides = grid[0].map((_, x) => grid.map((r) => r[x]?.getAttribute('align')).find((a) => a && /^(?:left|center|right)$/.test(a)))
   const rule = sides.map((a) => (a === 'right' ? '---:' : a === 'center' ? ':---:' : a ? ':---' : '---'))

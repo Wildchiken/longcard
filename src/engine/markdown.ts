@@ -69,7 +69,7 @@ export const markdown = new Marked({
     },
     /** An address ends where Chinese begins, or the next bold word: there is no space to end it. */
     url(src) {
-      const m = /^(?:https?:\/\/|www\.)(?:\\[!-/:;=?@[-`{-~]|(?!\\<|\*\*|~~|`|==[^\s=][^=\n]*==|\[(?:\\.|[^\]\\\n])*\]\()[!-;=?-~])+/i.exec(src)
+      const m = /^(?:https?:\/\/|www\.)(?:\\[!-/:;=?@[-`{-~]|(?!\\<|\*\*|~~|`|==(?![\s=&])(?:\\.|[^=\n\\]|=(?!=))+?==(?!&)|\[(?:\\.|[^\]\\\n])*\]\()[!-;=?-~])+/i.exec(src)
       if (!m) return /^[\w.+-]+@/.test(src) ? false : undefined
       let raw = m[0]
       for (let cut = ''; cut !== raw; ) {
