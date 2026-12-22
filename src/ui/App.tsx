@@ -12,20 +12,41 @@ import { Icon } from './icons'
 import { PagePlaceholder, Preview } from './Preview'
 import { StageTools } from './StyleStrip'
 
+// has anyone typed or tapped since the page opened?
+let touched = false
+for (const e of ['pointerdown', 'keydown', 'paste', 'drop']) addEventListener(e, () => (touched = true), { once: true, capture: true })
+
 function Pwa() {
   const t = useT()
   const show = useToast((s) => s.show)
   const {
-    needRefresh: [needRefresh],
     offlineReady: [offlineReady],
-    updateServiceWorker,
-  } = useRegisterSW()
+  } = useRegisterSW({
+    // The new version is in place: any reload shows it. Do that at once if
+    // nothing has been touched yet, otherwise leave the moment to the person.
+    onNeedReload() {
+      const reload = async () => {
+        await useDocs.getState().flush()
+        if (!useDocs.getState().dirty) location.reload()
+      }
+      if (touched) show(t('updateReady'), { label: t('reload'), run: () => void reload() })
+      else void reload()
+    },
+    onRegisteredSW(_url, r) {
+      // a tab left open for days asks again when it is looked at
+      let last = Date.now()
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible' || Date.now() - last < 3600e3) return
+        last = Date.now()
+        void r?.update().catch(() => {})
+      })
+      // the old files go when a new version arrives: have these in memory
+      void Promise.all([import('../engine/export'), import('../store/backup')]).catch(() => {})
+    },
+  })
   useEffect(() => {
     if (offlineReady) show(t('offlineReady'))
   }, [offlineReady]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (needRefresh) show(t('updateReady'), { label: t('reload'), run: () => void updateServiceWorker(true) })
-  }, [needRefresh]) // eslint-disable-line react-hooks/exhaustive-deps
   return null
 }
 
