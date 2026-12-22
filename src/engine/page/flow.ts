@@ -298,7 +298,9 @@ export function flow(kit: Kit, blocks: Block[]): Box[] {
       else if (b.type === 'code') code(b, at)
       else if (b.type === 'table') boxes.push(...table(kit, b, at))
       else if (b.type === 'image') boxes.push(photo(kit, b, at))
-      return boxes.splice(from).map((x) => ({ ...x, cx: place.x, cw: place.w }))
+      const set = boxes.splice(from).map((x) => ({ ...x, cx: place.x, cw: place.w }))
+      label(input.blocks, input.blocks.indexOf(b), set)
+      return set
     })
 
   let source = ''
@@ -339,11 +341,13 @@ export function flow(kit: Kit, blocks: Block[]): Box[] {
     if (b.type !== 'paragraph' && b.type !== 'heading') dropCapPending = leadPending = false
     // whatever else is in a form gets a cell of its own
     if (T.form && boxes.length > from && !boxes[from].panel && !boxes[from].brk) boxes.push(...cell(kit, boxes.splice(from)))
-    for (const box of boxes.slice(from)) {
+    const set = boxes.slice(from)
+    for (const box of set) {
       box.cx = col.x
       box.cw = col.w
     }
-    if (b.at && boxes[from]) boxes[from].at = b.at
+    if (b.at && set[0]) set[0].at = b.at
+    label(blocks, i, set)
   })
 
   if (T.quoteCard) {
@@ -352,6 +356,32 @@ export function flow(kit: Kit, blocks: Block[]): Box[] {
   }
   if (T.endMark) endMark(kit, boxes, body)
   return boxes
+}
+
+/** What the cut into cards has to know about the boxes of one block. */
+function label(blocks: Block[], i: number, set: Box[]) {
+  set.forEach((x, k) => Object.assign(x, { blk: i, k, n: set.length }))
+  const last = set[set.length - 1]
+  if (!last) return
+  const b = blocks[i]
+  const next = blocks[i + 1]
+  if (b.type === 'heading' && b.level > 1) last.head = b.level as 2 | 3
+  if (b.type === 'listItem') for (const x of set) x.item = blocks[i - 1]?.type === 'listItem' && next?.type === 'listItem' ? 2 : 1
+  if (!next) return
+  const size = (x: Block) => (x.type === 'paragraph' ? Array.from(textOf(x.runs)).length : Infinity)
+  if (b.type === 'paragraph') {
+    const text = textOf(b.runs).trim()
+    // "**其二**" on a line of its own is a small heading, whatever it was typed as
+    if (next.type !== 'heading' && size(b) <= 16 && b.runs.every((r) => r.bold || !r.text.trim())) last.tie = 0.8
+    // a question and the start of its answer, unless both are short
+    else if (b.say?.left && next.type === 'paragraph' && next.say && !next.say.left) last.tie = size(b) <= 24 && size(next) >= 36 ? 0.8 : 0.22
+    // "要带的：" and the list
+    else if (/[：:]$/.test(text) && next.type !== 'heading') last.tie = 0.35
+    else if (next.type === 'image' && size(b) <= 48) last.tie = 0.1
+  }
+  // words and who said them, a photograph and the line about it
+  if (isSpeaker(next)) last.tie = 0.6
+  else if (b.type === 'image' && size(next) <= 48) last.tie = 0.2
 }
 
 function endMark(kit: Kit, boxes: Box[], body: TextStyle) {

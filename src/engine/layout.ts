@@ -1,20 +1,22 @@
+import type { Theme } from '../themes/types'
 import { coverPage } from './page/cover'
 import { flow } from './page/flow'
-import { makeKit, textOf, type LayoutInput } from './page/kit'
-import { paginate } from './page/paginate'
+import { isSection, makeKit, textOf, type LayoutInput } from './page/kit'
+import { paginate, type Paged } from './page/paginate'
 import { isSpeaker, quoteScale } from './page/quotecard'
 import { opening, titleFirst } from './page/collage'
 import { turns } from './page/talk'
-import { PAGE_WIDTH, type Page } from './types'
+import { PAGE_WIDTH, type Block, type Page, type Run } from './types'
 import { layoutVertical, suitsVertical } from './vertical'
 
 export { stripSectionNumber } from './page/kit'
 export type { LayoutInput } from './page/kit'
 
 /**
- * Blocks → pages. A text goes through three steps, one file each:
+ * Blocks → pages. A text goes through these steps, one file each:
  *   flow       every block becomes boxes, stacked from top to bottom
- *   paginate   the stack is cut into cards, or kept as one long page
+ *   plan       where the cards are cut, all cuts chosen together
+ *   paginate   the stack is drawn as those cards, or as one long page
  *   cover      the title, as the first card
  */
 export function layout(input: LayoutInput): Page[] {
@@ -22,80 +24,161 @@ export function layout(input: LayoutInput): Page[] {
   if (T.vertical && suitsVertical(blocks)) return layoutVertical(input)
   if (T.collage) input = { ...input, blocks: titleFirst(blocks) }
   if (T.talk) input = { ...input, blocks: turns(blocks) }
-  const at = (k: number, trim = 0) => compose({ ...input, settings: { ...settings, fontScale: settings.fontScale * k } }, trim)
-
-  if (T.quoteCard) {
-    // as large as the words allow; on cards, smaller until they fit on one
-    const k = quoteScale(blocks)
-    let best = at(k)
-    const floor = Math.min(k, 0.66)
-    for (let z = k * 0.92; settings.mode === 'cards' && best.pages.length > 1 && z >= floor; z *= 0.92) {
-      const next = at(z)
-      if (next.pages.length < best.pages.length) best = next
-    }
-    return best.pages
-  }
-
-  const first = at(1)
-  if (T.collage && first.loose && first.fill < 0.62)
-    for (const zoom of [0.94, 0.88, 0.82, 0.76]) {
-      input = { ...input, zoom }
-      const next = at(1)
-      if (next.pages.length < first.pages.length) return next.pages
-    }
-  input = { ...input, zoom: 1 }
-  // a last card with a line or two on it: a touch smaller often saves it
-  if (first.loose && first.fill < 0.24)
-    for (const k of T.talk ? [0.97, 0.94, 0.91, 0.88] : [0.98, 0.96, 0.94]) {
-      const next = at(k)
-      if (next.pages.length < first.pages.length) return next.pages
-    }
-  // turns and items can move over instead: end every card a little earlier
-  if ((T.talk || T.form || T.collage) && first.loose && first.fill < 0.3) {
-    let best = first
-    for (let trim = 0.05; trim <= 0.4; trim += 0.05) {
-      const next = at(1, trim)
-      if (next.pages.length > first.pages.length) break
-      if (next.fill > best.fill) best = next
-      if (best.fill >= 0.4) break
-    }
-    return best.pages
-  }
-  return first.pages
+  if (T.quoteCard) return quote(input)
+  return settings.mode === 'cards' ? cards(input) : compose(input).pages
 }
 
-function compose(input: LayoutInput, trim: number) {
-  const kit = makeKit(input)
-  const { T, cards } = kit
+/** As large as the words allow; on cards, smaller until they fit on one. */
+function quote(input: LayoutInput) {
+  const scale = quoteScale(input.blocks)
+  let best = compose(input, { scale })
+  if (input.settings.mode === 'cards')
+    for (let z = scale * 0.92; best.pages.length > 1 && z >= Math.min(scale, 0.66); z *= 0.92) {
+      const next = compose(input, { scale: z })
+      if (next.pages.length < best.pages.length) best = next
+    }
+  return best.pages
+}
+
+/** How much of the opening the cover says: its first paragraph, all of it, nothing;
+ *  'push' is the first paragraph even where it takes room from the title. */
+type Said = 'first' | 'all' | 'push' | 'none'
+
+/** One way to set the whole text. */
+interface Way {
+  /** size of everything on the cards, against what was asked for */
+  scale?: number
+  cover?: boolean
+  said?: Said
+}
+
+/** Try the ways a set of cards can be made, and take the one that comes out most even. */
+function cards(input: LayoutInput) {
+  const { blocks, settings } = input
+  const plain = compose(input)
+  if (!plain.fills.length) return plain.pages
+  const title = settings.cover && blocks[0]?.type === 'heading' && blocks[0].level === 1
+
+  // a text of a few lines is one card with its title on it
+  if (title && plain.size < 0.5 && !blocks.some((b) => b.type === 'pagebreak')) {
+    const whole = compose(input, { cover: false })
+    if (whole.fills.length === 1) return larger(input, whole, { cover: false }, 1.6).pages
+  }
+
+  let best = plain
+  let cost = plain.cost
+  let way: Way = {}
+  const consider = (next: typeof plain, w: Way, price: number, by: number) => {
+    if (next.cost + price >= cost - by) return
+    best = next
+    cost = next.cost + price
+    way = w
+  }
+  // an opening of a few lines left over from the cover: all of it there, or
+  // none; one that is long for a cover goes there if that saves a card
+  if (title && (plain.fills[0] < 0.45 || (!plain.said && isPlain(blocks[1]))))
+    for (const [said, price] of [['all', 0], ['push', 0.1], ['none', 0.06]] as const) {
+      const next = compose(input, { said })
+      if (!next.fills.length) return next.pages
+      if (next.said !== best.said) consider(next, { said }, price, 0.05)
+    }
+
+  // a touch smaller or larger, if the cards come out better
+  const { said } = way
+  const low = Math.min(...best.fills)
+  const top = Math.max(...best.fills)
+  const count = best.fills.length
+  const scales = [...(count > 1 && low < 0.8 ? [0.98, 0.96, 0.94] : []), ...(top < 0.92 ? [1.03, 1.06, 1.1] : []), ...(count > 1 && low < 0.6 ? [0.92, 0.9] : [])]
+  for (const scale of scales) {
+    const next = compose(input, { said, scale })
+    const t = Math.abs(1 - scale)
+    // the smallest sizes only if they save a card
+    if (scale >= 0.94 || next.fills.length < count) consider(next, { said, scale }, scale < 1 ? t + 30 * t * t : 0.4 * t + 4 * t * t, 0.01)
+  }
+  // few words, one card: they are set larger
+  if (best.fills.length === 1 && best.fills[0] < 0.6) best = larger(input, best, way, title ? 1.5 : 2)
+  return best.pages
+}
+
+/** The largest size, up to `most`, that still leaves everything on one card. */
+function larger(input: LayoutInput, plain: ReturnType<typeof compose>, way: Way, most: number) {
+  const from = way.scale ?? 1
+  for (let k = Math.min(most, Math.sqrt(0.72 / plain.fills[0])); k > 1.03; k *= 0.95) {
+    const next = compose(input, { ...way, scale: from * k })
+    if (next.fills.length === 1 && next.fills[0] <= 0.88) return next
+  }
+  return plain
+}
+
+/** Text set smaller also sets closer: its lines a little, its gaps more. */
+function closer(T: Theme, scale: number): Theme {
+  if (scale >= 1 || T.quoteCard) return T
+  const t = 1 - scale
+  const gap = 1 - 3 * t
+  const head = <H extends Theme['headings'][1]>(h: H): H => ({ ...h, before: h.before * gap, after: h.after * gap })
+  return {
+    ...T,
+    body: { ...T.body, lineHeight: T.body.lineHeight * (1 - 0.6 * t), paraGap: T.body.paraGap * gap },
+    headings: { 1: T.headings[1], 2: head(T.headings[2]), 3: head(T.headings[3]) },
+    list: { ...T.list, gap: T.list.gap * gap },
+  }
+}
+
+const isPlain = (b: Block | undefined): b is Extract<Block, { type: 'paragraph' }> => b?.type === 'paragraph' && !b.say && !b.quote
+
+/** The opening words that go on the cover, and how many blocks they were. */
+function spoken(blocks: Block[], said: Said, fits: (sub: Run[]) => boolean): { sub: Run[] | null; used: number } {
+  let sub: Run[] | null = null
+  let used = 1
+  for (let b = blocks[1]; said !== 'none' && isPlain(b); b = blocks[++used]) {
+    // "——外婆" goes with the words it signs
+    if (sub && !isSpeaker(b) && said !== 'all') break
+    const next: Run[] = sub ? [...sub, { text: '\n' }, ...b.runs] : b.runs
+    if (!fits(next)) {
+      // all of it or only the start: half an opening helps nobody
+      if (said === 'all') return spoken(blocks, 'first', fits)
+      break
+    }
+    sub = next
+  }
+  return { sub, used }
+}
+
+/** Set the text one way. The pages are drawn when they are asked for. */
+function compose(input: LayoutInput, { scale = 1, said = 'first', cover: wanted = input.settings.cover }: Way = {}): Paged & { said: number } {
+  const { theme: T, settings } = input
+  const kit = makeKit({ ...input, theme: closer(T, scale), settings: { ...settings, fontScale: settings.fontScale * scale } })
   let { blocks } = input
-  let cover: Page | null = null
+  let cover: (() => Page) | null = null
+  let words: Run[] | null = null
   const title = blocks[0]
-  if (cards && input.settings.cover && !T.quoteCard && title?.type === 'heading' && title.level === 1) {
-    const next = blocks[1]
-    let used = 1
-    let sub = null
+  if (kit.cards && wanted && !T.quoteCard && title?.type === 'heading' && title.level === 1) {
     // the photograph on the cover speaks for itself
     const shot = T.collage ? opening(blocks) : null
-    if (!shot && T.cover.kind !== 'titlepage' && next?.type === 'paragraph' && !next.say && textOf(next.runs).length <= 120) {
-      sub = next.runs
-      used = 2
-      // "——外婆" goes with the words it signs
-      const by = blocks[2]
-      if (by?.type === 'paragraph' && isSpeaker(by)) {
-        sub = [...sub, { text: '\n' }, ...by.runs]
-        used = 3
-      }
-    }
+    // the opening words leave most of the cover to the title, and to the list of steps
+    const steps = T.cover.kind === 'contents' && blocks.filter(isSection).length > 1
+    const share = { first: 0.3, all: 0.36, push: Math.min(0.46, 1 - 680 / kit.pageH), none: 0 }[said] * (!steps ? 1 : said === 'push' ? 0.8 : 0.62)
+    const w = T.cover.kind === 'contents' ? kit.W : kit.W * 0.88 - (T.section?.kind === 'rail' ? T.section.inset : 0)
+    const fits = (runs: Run[]) => textOf(runs).length <= 170 && kit.place(runs, T.hero?.meta ?? T.cover.sub, 0, 0, w).h <= kit.pageH * share
+    const { sub, used } = shot || T.cover.kind === 'titlepage' ? { sub: null, used: 1 } : spoken(blocks, said, fits)
+    words = sub
     blocks = blocks.slice(used).filter((b) => !(shot?.intro && b === shot.photo))
     // a few opening words go on the cover, not on a card of their own
-    const words = blocks[0]
-    if (shot && words?.type === 'paragraph' && !words.quote && textOf(words.runs).length <= (kit.pageH > PAGE_WIDTH * 1.2 ? 45 : 16)) {
-      sub = words.runs
+    const first = blocks[0]
+    if (shot && first?.type === 'paragraph' && !first.quote && textOf(first.runs).length <= (kit.pageH > PAGE_WIDTH * 1.2 ? 45 : 16)) {
+      words = first.runs
       blocks = blocks.slice(1)
     }
-    cover = coverPage(kit, title.runs, sub)
+    // it keeps its size, whatever the cards are set in
+    cover = () => coverPage(makeKit(input), title.runs, words)
   }
-  const set = paginate(kit, flow(kit, blocks), !!cover, trim * (kit.pageH - kit.pad.top - kit.pad.bottom))
-  const pages = cover ? [cover, ...set.pages] : set.pages
-  return { ...set, pages: pages.map((p, index) => ({ ...p, index, total: pages.length })) }
+  const set = paginate(kit, flow(kit, blocks), !!cover)
+  let pages: Page[] | null = null
+  return {
+    ...set,
+    said: words ? textOf(words).length : 0,
+    get pages() {
+      return (pages ??= [...(cover ? [cover()] : []), ...set.pages].map((p, index, all) => ({ ...p, index, total: all.length })))
+    },
+  }
 }

@@ -187,8 +187,8 @@ export function bubble(kit: Kit, b: Extract<Block, { type: 'paragraph' }>): Box[
       h: top + adv + (i === end ? PAD_Y : 0),
       mt: i || name ? 0 : mt,
       mb: 0,
-      // a question stays with the start of its answer; short turns stay whole
-      keep: i === end ? left : end < 7 || i === 0 || i === end - 1,
+      // short turns stay whole
+      keep: i < end && (end < 7 || i === 0 || i === end - 1),
       quote: 0,
       ops,
       panel: { id, inside: i > 0, x, w, bleed: PAD_Y, paint: (ctx, h, _above, below) => outline(ctx, w, h, Math.min(ROUND, h / 2), left, side.fill, !below) },

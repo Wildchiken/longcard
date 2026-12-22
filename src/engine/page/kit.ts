@@ -13,8 +13,6 @@ export interface LayoutInput {
   settings: DocSettings
   measure: Measurer
   image: (src: string) => ImageInfo | undefined
-  /** photographs of a collage smaller by this much, to save a card */
-  zoom?: number
   /** formatted date for the line under the title */
   date?: string
 }
@@ -34,13 +32,32 @@ export interface Box {
   brk?: boolean
   /** the first box of a block: its place in the text */
   at?: string
-  /** shrink to fit a page (images) */
+  /** which block it is part of, which box of that block, and of how many */
+  blk?: number
+  k?: number
+  n?: number
+  /** a heading of this level ends here */
+  head?: 2 | 3
+  /** part of a list: 1 for its first item and its last */
+  item?: 1 | 2
+  /** the line ends with a full stop */
+  stop?: boolean
+  /** belongs with the next box, but not at any price */
+  tie?: number
+  /** the same, no higher than this (pictures); `least` is how small it may get, as a share */
   fit?: (maxH: number) => Box
+  least?: number
+  /** the number of a step, larger where its card has room */
+  grow?: (maxH: number, picture: boolean) => Box
+  /** room inside a cell that may open up */
+  pads?: number
   /** the column this box sits in, for quote marks that span boxes */
   cx?: number
   cw?: number
   /** something in the rail beside the text: how far down it reaches */
   reach?: number
+  /** goes across the rail too, so it starts below whatever is in it */
+  span?: boolean
   /** drawn only when the box is not the first on its page */
   topRule?: Op[]
   /** comes again above the box when it is the first on its card: the head of a table */
@@ -65,6 +82,7 @@ export interface Styler {
 }
 
 export const HAN = /[\u3400-\u9fff]/
+const STOP = /[。！？!?.…]["”’」』）)]*$/
 export const pad2 = (n: number) => (n < 10 ? '0' + n : String(n))
 export const textOf = (runs: Run[]) => runs.map((r) => r.text).join('')
 export const scaled = (t: TextStyle, s: number): TextStyle => ({ ...t, size: t.size * s })
@@ -212,6 +230,7 @@ export function makeKit(input: LayoutInput) {
         // keep the first two and the last two lines of a paragraph together,
         // so a card never starts or ends with one stray line
         keep: !!o.keepAll || (end > 0 && (i === 0 || i === end - 1)),
+        stop: STOP.test(lines[i].atoms.at(-1)?.text ?? ''),
         quote: o.quote,
         ops,
       }

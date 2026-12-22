@@ -1,6 +1,6 @@
 import { fontString } from '../fonts'
 import type { Run } from '../types'
-import { U, baselineIn, readingTime, scaled, stripSectionNumber, pad2, type Box, type Kit } from './kit'
+import { U, baselineIn, pad2, readingTime, scaled, shift, stripSectionNumber, type Box, type Kit } from './kit'
 
 // Section headings that are part of the page's structure.
 
@@ -43,23 +43,37 @@ export function sectionHeading(kit: Kit, runs0: Run[], index: number): Box[] {
       }),
     ]
   }
-  // a band: a very large number with the heading standing on the same line
-  const size = S.number.size * Math.min(1.15, s) * (cards ? 1.3 : 1)
-  const font = fontString(S.number.font, size)
+  // a band: a very large number with the heading standing on the same line. A
+  // number wider than half the page has the line to itself, the heading below it.
   const label = String(index)
-  const nx = X + measure.width(label, font) + 14 * U
-  const head = kit.place(runs, h2, nx, 0, X + W - nx, { balance: true })
-  const cap = size * 0.74
-  const h = Math.max(cap, head.h)
-  const base = h
-  return [
-    {
-      h: h + 4 * U, mt: S.pad * 2, mb: T.headings[2].after * s, keep: true, quote: 0, band: index,
-      ops: [
-        { k: 'text', x: X - size * 0.04, y: base, text: label, font, color: S.number.color },
-        // the last line of the heading shares the number's baseline
-        ...head.ops.map((o) => ({ ...o, y: o.y + base - baselineIn(head.h - adv, adv, h2.size) })),
-      ],
-    },
-  ]
+  const em = measure.width(label, fontString(S.number.font, 100)) / 100
+  const make = (size: number): Box => {
+    const cap = size * 0.735
+    const under = size * em > W * 0.42
+    const nx = under ? X : X + size * em + 14 * U
+    const st = under ? { ...h2, size: h2.size * 1.3 } : h2
+    const lead = st.size * st.lineHeight
+    const head = kit.place(runs, st, nx, 0, X + W - nx, { balance: true })
+    const base = under ? cap : Math.max(cap, head.h)
+    // beside the number, the last line of the heading shares its baseline
+    const dy = under ? cap + 18 * U : base - baselineIn(head.h - lead, lead, st.size)
+    return {
+      h: (under ? dy + head.h : base) + 4 * U, mt: S.pad * 2, mb: T.headings[2].after * s, keep: true, quote: 0, band: index,
+      ops: [{ k: 'text', x: X - size * 0.045, y: base, text: label, font: fontString(S.number.font, size), color: S.number.color }, ...shift(head.ops, dy)],
+    }
+  }
+  const least = S.number.size * Math.min(1.15, s)
+  // on a card of its own the number takes the room the text leaves: a short
+  // step is a picture of its number
+  const grow = (max: number, picture: boolean) => {
+    let lo = least
+    let hi = Math.min(picture ? least * 1.4 : 330 * U, (W * 0.98) / em)
+    for (let i = 0; i < 14; i++) {
+      const size = (lo + hi) / 2
+      if (make(size).h > max) hi = size
+      else lo = size
+    }
+    return make(lo)
+  }
+  return [{ ...make(least), grow: cards ? grow : undefined }]
 }

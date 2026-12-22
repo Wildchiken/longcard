@@ -284,9 +284,9 @@ function photoScene(kit: Kit, scene: Extract<Scene, { kind: 'photos' }>, turn: T
   const { X, W, s } = kit
   const shapes = scene.photos.map((p) => shapeOf(kit, p))
   const words = scene.words
-  const mk = (h: number, ops: Op[], mt: number, mb: number): Box => ({ h, ops, mt, mb, keep: false, quote: 0 })
+  // prints get a little smaller before a card is left half empty
+  const mk = (h: number, ops: Op[], mt: number, mb: number): Box => ({ h, ops, mt, mb, keep: false, quote: 0, least: 0.7 })
   const GAP = 22 * U
-  const zoom = kit.input.zoom ?? 1
 
   // an upright photograph leaves room for the words beside it
   if (words && shapes.length === 1 && shapes[0].ratio >= 0.9 && !shapes[0].photo.size) {
@@ -295,7 +295,7 @@ function photoScene(kit: Kit, scene: Extract<Scene, { kind: 'photos' }>, turn: T
     const deg = TILT[turn.n++ % TILT.length]
     turn.side = !turn.side
     const make = (k: number): Box | null => {
-      const pw = Math.min(W * 0.62, 250 * U / shape.ratio) * k * zoom
+      const pw = Math.min(W * 0.62, 250 * U / shape.ratio) * k
       const ph = printH(kit, shape, pw)
       const sw = W - pw + LAP
       const text = slip(kit, words, sw)
@@ -323,7 +323,7 @@ function photoScene(kit: Kit, scene: Extract<Scene, { kind: 'photos' }>, turn: T
     const side = turn.side
     const make = (k: number, t: Turn): Box => {
       const over = text && scene.first && r === 0
-      const set = oneRow(kit, row, t, k * zoom, shapes.length === 1, !over)
+      const set = oneRow(kit, row, t, k, shapes.length === 1, !over)
       const under = text && !scene.first && r === sizes.length - 1
       // on the free side, but always lying over the print
       const sx = text ? Math.max(set.x0 + 30 * U - text.w, Math.min(set.x1 - 30 * U, side ? X + 4 * U : X + W - text.w - 4 * U)) : 0

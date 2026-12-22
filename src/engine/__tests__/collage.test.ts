@@ -51,13 +51,15 @@ describe('collage', () => {
       for (const ratio of ['3:4', '1:1', '9:16'] as const) {
         const md = '# 很多照片\n\n## 一\n\n' + Array.from({ length: n }, (_, i) => `![](${shapes[(i * 5 + n) % 6]}.jpg)`).join('\n\n') + '\n\n拍完就回家了。'
         const pages = run(md, { mode: 'cards', ratio })
-        for (const p of pages.slice(1)) {
+        // very little is one card, its title on it
+        const cards = pages[0].cover ? pages.slice(1) : pages
+        for (const p of cards) {
           expect(p.ops.length).toBeGreaterThan(0)
           for (const o of p.ops) if (o.k === 'fn') expect(o.y + o.h, `${n} ${ratio}`).toBeLessThanOrEqual(p.contentBottom + 30)
         }
-        // one drawing per print, and the slip under the words
-        const drawn = pages.slice(1).flatMap((p) => p.ops).filter((o) => o.k === 'fn').length
-        expect(drawn, `${n} ${ratio}`).toBe(n + 1)
+        // one drawing per print, the slip under the words, and the title where there is no cover
+        const drawn = cards.flatMap((p) => p.ops).filter((o) => o.k === 'fn').length
+        expect(drawn, `${n} ${ratio}`).toBe(n + (pages[0].cover ? 1 : 2))
       }
   })
   it('sets a text without photographs too', () => {

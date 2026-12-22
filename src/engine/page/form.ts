@@ -39,6 +39,7 @@ export function cell(kit: Kit, boxes: Box[], pad = PAD * kit.s, rule = true): Bo
         mb: 0,
         quote: 0,
         ops: shift(b.ops, top),
+        pads: i || !rule ? undefined : pad * 2,
         topRule: i || !rule ? undefined : [{ k: 'rect', x: X, y: 0, w: W, h: LINE, color: F.line }],
         panel: { id: -1, inside: i > 0, x: X, w: W, bleed: PAD, paint: (ctx, h) => {
           ctx.strokeStyle = F.line
@@ -52,6 +53,23 @@ export function cell(kit: Kit, boxes: Box[], pad = PAD * kit.s, rule = true): Bo
     before = box.mb
     return out
   })
+}
+
+/** What is left of a card is still the form: empty rows down to its foot. */
+export function formFoot(kit: Kit, from: number, to: number, torn: boolean): Op[] {
+  const { X, W } = kit
+  const F = kit.T.form!
+  const left = to - from
+  if (left < 14 * U) return []
+  const color = F.line
+  const y = from - EDGE
+  // a cell that goes on overleaf only gets longer
+  const rows = torn ? 1 : Math.max(1, Math.round(left / (46 * U)))
+  return [
+    ...frame(X, y, W, to - y, color),
+    { k: 'rect', x: X + EDGE, y, w: W - EDGE * 2, h: EDGE, color: F.paper },
+    ...Array.from({ length: rows }, (_, i): Op => ({ k: 'rect', x: X, y: from + (i * left) / rows, w: W, h: LINE, color })).slice(torn ? 1 : 0),
+  ]
 }
 
 const items = (blocks: Block[]) => blocks.filter((b): b is Item => b.type === 'listItem' && b.depth === 0 && b.quote === 0)
