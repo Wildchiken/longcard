@@ -218,5 +218,7 @@ export function coverPage(kit: Kit, title: Run[], sub: Run[] | null, photo: Phot
   const gap = text ? ts.size * 0.8 : 0
   const total = head.h + gap + (text?.h ?? 0)
   const y = T.cover.valign === 'top' ? top + 40 : T.cover.valign === 'bottom' ? bottom - total - 40 : (top + bottom - total) / 2
-  return page([...shift(head.ops, y), ...shift(text?.ops ?? [], y + head.h + gap)])
+  const by = T.faded ? [kit.name, kit.date].filter(Boolean).join('  ·  ') : ''
+  const small = by ? kit.place([{ text: by }], T.cover.small, X, bottom - T.cover.small.size, W).ops : []
+  return page([...shift(head.ops, y), ...shift(text?.ops ?? [], y + head.h + gap), ...small])
 }

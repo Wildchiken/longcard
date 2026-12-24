@@ -17,6 +17,10 @@ const IDLE: Record<Layout, Setting[]> = {
   vertical: ['titleAlign', 'titleDeco', 'endMark', 'hr', 'list', 'indent', 'justify', 'dropCap', 'meta', 'lead', 'size.para', 'size.titleGap'],
   talk: ['titleDeco', 'h2', 'quote', 'cover', 'indent', 'justify', 'dropCap', 'lead', 'size.h2', 'size.titleGap'],
   list: ['titleDeco', 'h2', 'hr', 'list', 'cover', 'lead', 'size.para', 'size.titleGap'],
+  excerpt: ['titleDeco', 'endMark', 'cover', 'dropCap', 'meta', 'lead', 'size.title', 'size.titleGap'],
+  window: ['titleDeco', 'endMark', 'cover', 'dropCap', 'meta', 'lead', 'size.title', 'size.titleGap'],
+  marked: [],
+  note: ['titleAlign', 'titleDeco', 'cover', 'lead', 'size.title', 'size.titleGap'],
   collage: ['titleAlign', 'titleDeco', 'endMark', 'h2', 'hr', 'cover', 'dropCap', 'lead', 'size.titleGap'],
 }
 
@@ -25,6 +29,8 @@ const SAME: Partial<Record<Layout, Partial<Record<Kind, string>>>> = {
   article: { cover: 'center=bottom=top poster' },
   cover: { titleDeco: 'none=rule=underline=bar=box=tape=stamp=ornament=hero sunk' },
   quote: { h2: 'plain=accent center bar rule label number underline squiggle', footer: 'split center=stack' },
+  excerpt: { footer: 'split center=stack' },
+  window: { footer: 'split center=stack' },
   rail: { h2: 'plain=bar=label center accent rule=number underline=squiggle' },
   steps: { h2: 'plain=bar=rule=number=underline=squiggle=label center accent' },
   vertical: {

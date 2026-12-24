@@ -53,6 +53,9 @@ export interface PageInfo {
   watermark: string
 }
 
+/** what stands around a quote */
+export type Look = 'corners' | 'marks' | 'bare'
+
 /** a speech bubble: its colour, its words, and what lies under marked words and code */
 export interface Bubble {
   fill: string
@@ -72,7 +75,8 @@ export interface Theme {
   headings: { 1: HeadingStyle; 2: HeadingStyle; 3: HeadingStyle }
   bold: { font: FontSpec; color?: string }
   italic: { font: FontSpec; color?: string }
-  mark: { color: string; kind: 'band' | 'under' | 'box' | 'invert'; text?: string }
+  /** `line`: a thin rule under the words; `ink`: marked words are set bold, in this colour */
+  mark: { color: string; kind: 'band' | 'under' | 'line' | 'box' | 'invert'; text?: string; ink?: string }
   code: { font: FontSpec; color: string; bg: string; inlineBg: string; size?: number }
   link: { color: string }
   quote: {
@@ -133,8 +137,10 @@ export interface Theme {
     /** space inside the sheet, from its top and bottom edges */
     inset: number
   }
-  /** words between two corner brackets; the title moves to a source line at the end */
+  /** words between two corner brackets, under a large quote mark, or with nothing
+   *  around them; the title moves to a source line at the end */
   quoteCard?: {
+    look: Look
     color: string
     /** stroke of the brackets */
     thick: number
@@ -144,7 +150,11 @@ export interface Theme {
     article: Theme
   }
   /** an article: its title stands between the same brackets */
-  brackets?: { color: string; thick: number; source: TextStyle }
+  brackets?: { look: Look; color: string; thick: number; source: TextStyle }
+  /** once a sentence is marked, all other words step back into this colour */
+  faded?: string
+  /** an excerpt on a band of colour at the top, one's own words below it */
+  note?: { fill: string; ink: string; mark: string; words: TextStyle; source: TextStyle }
   /**
    * Sections as structure, not just a styled heading:
    *  - rail: numbers, date and author hang in a narrow left column under heavy

@@ -168,9 +168,24 @@ The boats are back.
 
 Nobody says a word.`,
 }
+/** authors long out of copyright */
+export const READING = {
+  zh: {
+    excerpt: '花开了，就像花睡醒了似的。鸟飞了，就像鸟上天了似的。虫子叫了，就像虫子在说话似的。一切都活了。\n\n—— 萧红《呼兰河传》',
+    window: '此情可待成追忆，只是当时已惘然。\n\n—— 李商隐《锦瑟》',
+    marked: '路上只我一个人，背着手踱着。这一片天地好像是我的；我也像超出了平常的自己，到了另一世界里。==我爱热闹，也爱冷静；爱群居，也爱独处。==像今晚上，一个人在这苍茫的月下，什么都可以想，什么都可以不想，便觉是个自由的人。\n\n—— 朱自清《荷塘月色》',
+    note: '其实地上本没有路，走的人多了，也便成了路。\n\n—— 鲁迅《故乡》\n\n初中背过，只当是考点。今天在地铁上又看到，才注意到前面还有半句：希望是本无所谓有，无所谓无的。',
+  },
+  en: {
+    excerpt: 'Hope is the thing with feathers that perches in the soul.\n\n— Emily Dickinson',
+    window: 'I am out with lanterns, looking for myself.\n\n— Emily Dickinson',
+    marked: 'I went to the woods because I wished to live deliberately, ==to front only the essential facts of life==, and see if I could not learn what it had to teach, and not, when I came to die, discover that I had not lived.\n\n— Thoreau, Walden',
+    note: 'It is not down in any map; true places never are.\n\n— Melville, Moby-Dick\n\nI read this on a train and missed my stop. The next town had one bakery and no signal.',
+  },
+}
 export const NAMES = {
-  zh: { book: '书页', cover: '海报', quote: '引文', rail: '边栏', steps: '步骤', vertical: '竖排', talk: '对话', list: '清单', collage: '拼贴' },
-  en: { book: 'Book', cover: 'Poster', quote: 'Quote', rail: 'Rail', steps: 'Steps', vertical: 'Vertical', talk: 'Talk', list: 'List', collage: 'Collage' },
+  zh: { book: '书页', cover: '海报', quote: '引文', rail: '边栏', steps: '步骤', vertical: '竖排', talk: '对话', list: '清单', collage: '拼贴', excerpt: '书摘', window: '窗光', marked: '划线', note: '感想' },
+  en: { book: 'Book', cover: 'Poster', quote: 'Quote', rail: 'Rail', steps: 'Steps', vertical: 'Vertical', talk: 'Talk', list: 'List', collage: 'Collage', excerpt: 'Excerpt', window: 'Window', marked: 'Underlined', note: 'Response' },
 }
 NINE.zh.cover = `周六旧物集市
 

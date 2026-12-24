@@ -14,6 +14,10 @@ export const OPTION_LABELS: { [K in keyof typeof DETAIL_OPTIONS]: Record<(typeof
     talk: { zh: '对话', en: 'Conversation' },
     list: { zh: '清单', en: 'Checklist' },
     collage: { zh: '拼贴', en: 'Collage' },
+    excerpt: { zh: '书摘', en: 'Excerpt' },
+    window: { zh: '窗光', en: 'Window' },
+    marked: { zh: '划线', en: 'Underlined' },
+    note: { zh: '感想', en: 'Response' },
   },
   titleAlign: { left: { zh: '左对齐', en: 'Left' }, center: { zh: '居中', en: 'Centre' } },
   titleDeco: {

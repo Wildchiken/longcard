@@ -1,6 +1,6 @@
 import { fontString } from '../engine/fonts'
 import { shorten } from '../engine/paint'
-import { dotGrid, fibres, grain, hexA, rng, squiggle, tape } from '../themes/kit'
+import { dotGrid, fibres, grain, hexA, rng, squiggle, tape, windowLight } from '../themes/kit'
 import type { FontSpec, HeadingStyle, Theme } from '../themes/types'
 import { FONT_CHOICES, UNIT as U, type FontKey, type StyleSpec } from './spec'
 
@@ -67,7 +67,11 @@ function build(S: StyleSpec, id: string): Theme {
   const isTalk = D.layout === 'talk'
   const isForm = D.layout === 'list'
   const isCover = D.layout === 'cover'
-  const isQuote = D.layout === 'quote'
+  const isExcerpt = D.layout === 'excerpt'
+  const isWindow = D.layout === 'window'
+  const isQuote = D.layout === 'quote' || isExcerpt || isWindow
+  const isMarked = D.layout === 'marked'
+  const isNote = D.layout === 'note'
   const isVertical = D.layout === 'vertical'
   /** a bound book, with running heads */
   const running = D.masthead === 'running'
@@ -367,6 +371,7 @@ function build(S: StyleSpec, id: string): Theme {
     const pad = info.mode === 'cards' ? cardPadding : padding
     if (running) binding(ctx, w, h, pad.x, info)
     else if (D.masthead !== 'none' && !info.page.cover) masthead(ctx, w, pad.x, info)
+    if (isMarked) gutter(ctx, h)
     // a poster ends in the ink it began with
     if (isCover && info.mode === 'long') {
       ctx.fillStyle = C.accent
@@ -409,6 +414,15 @@ function build(S: StyleSpec, id: string): Theme {
         fibres(ctx, w, h, info.scale, dark ? 'rgba(255,255,255,0.05)' : 'rgba(80,50,20,0.08)', 'rgba(255,255,255,0.12)', D.paper === 'kraft' ? 9 : 3)
         break
     }
+  }
+
+  /** the shade where a page goes into the spine */
+  function gutter(ctx: CanvasRenderingContext2D, h: number) {
+    const fold = 52 * U
+    const g = ctx.createLinearGradient(0, 0, fold, 0)
+    for (const [at, a] of [[0, 0.3], [0.2, 0.13], [0.55, 0.045], [1, 0]]) g.addColorStop(at, dark ? `rgba(0,0,0,${a * 1.6})` : `rgba(62,44,20,${a})`)
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, fold, h)
   }
 
   /** A page of a bound book: the fold on the inner side, the edges of the other
@@ -525,7 +539,7 @@ function build(S: StyleSpec, id: string): Theme {
     sub: { font: bf, size: (z.body + 0.5) * U, lineHeight: 1.75, color: isRail || isBands ? C.text : C.muted, align: D.titleAlign },
     valign: D.cover === 'bottom' ? 'bottom' : D.cover === 'top' || poster ? 'top' : 'center',
     paint(ctx, w, h, info) {
-      if (D.layout === 'cover' || running || isQuote || isRail || isBands || isTalk || isForm || isBoard || (D.layout === 'vertical' && info.page.ops[0]?.k === 'rect')) return
+      if (D.layout === 'cover' || running || isQuote || isRail || isBands || isTalk || isForm || isBoard || isMarked || isNote || (D.layout === 'vertical' && info.page.ops[0]?.k === 'rect')) return
       const x = cardPadding.x
       ctx.fillStyle = C.muted
       ctx.font = fontString(bf, 11 * U)
@@ -644,8 +658,9 @@ function build(S: StyleSpec, id: string): Theme {
     bold: { font: { ...bf, weight: 700 }, color: C.heading },
     italic: { font: { family: familyOf('kai'), weight: 400 }, color: C.text },
     mark: {
-      color: isBoard && D.mark !== 'invert' ? hexA(S.colors.accent, 0.7) : { band: tint(0.24), under: isRail ? C.accent : tint(isForm ? 1 : 0.55), box: tint(0.14), invert: C.accent }[D.mark],
-      kind: D.mark,
+      color: isBoard && D.mark !== 'invert' ? hexA(S.colors.accent, 0.7) : isMarked && D.mark === 'under' ? C.accent : { band: tint(0.24), under: isRail ? C.accent : tint(isForm ? 1 : 0.55), box: tint(0.14), invert: C.accent }[D.mark],
+      kind: isMarked && D.mark === 'under' ? 'line' : D.mark,
+      ink: isMarked && D.mark !== 'invert' ? C.heading : undefined,
       text: collage?.slip ?? C.bg,
     },
     code: { font: { family: familyOf('mono'), weight: 400 }, color: C.text, bg: mix(collage?.slip ?? C.bg, dark ? '#FFFFFF' : '#000000', dark ? 0.07 : 0.05), inlineBg: faint, size: (z.body - 1.5) * U },
@@ -683,8 +698,26 @@ function build(S: StyleSpec, id: string): Theme {
       hidden: running || D.masthead === 'band',
     },
   }
+  if (isMarked) return { ...theme, faded: C.muted, minAspect: 4 / 3 }
+  if (isNote) {
+    const loud = legible(C.bg, isDark(C.accent) ? '#FFFFFF' : '#000000', [C.accent])
+    return {
+      ...theme,
+      minAspect: 4 / 3,
+      note: {
+        fill: C.accent,
+        ink: loud,
+        mark: mix(C.accent, loud, 0.62),
+        words: { font: { ...bf, weight: 700 }, size: 21 * U * (z.body / 16), lineHeight: 1.7, color: loud },
+        source: { font: bf, size: 13 * U, lineHeight: 1.6, color: legible(mix(C.accent, loud, 0.75), loud, [C.accent]) },
+      },
+    }
+  }
   if (!isQuote) return theme
-  const brackets = { color: C.accent, thick: 9 * U, source: { font: bf, size: 12 * U, lineHeight: 1.6, color: C.muted } }
+  const look = isExcerpt ? ('marks' as const) : isWindow ? ('bare' as const) : ('corners' as const)
+  // small print must also be read where a bar of the window crosses it
+  const small = isWindow ? mix(C.text, C.muted, 0.35) : C.muted
+  const brackets = { look, color: C.accent, thick: 9 * U, source: { font: bf, size: 12 * U, lineHeight: 1.6, color: small } }
   // the size of a quote is far too large to read an article in
   const text = body * 0.66
   const article: Theme = {
@@ -698,11 +731,14 @@ function build(S: StyleSpec, id: string): Theme {
     },
     code: { ...theme.code, size: text * 0.9 },
   }
+  // in the light of a window one reads a few lines; an article gets plain paper
+  if (isWindow) article.brackets = { ...brackets, look: 'marks' }
   return {
     ...theme,
-    quoteCard: { ...brackets, article, attribution: { font: bf, size: body * 0.72, lineHeight: 1.6, color: C.text } },
+    ...(isWindow && { background: ((ctx, w, h, info) => (info.page.article ? background(ctx, w, h, info) : windowLight(ctx, w, h, info.scale, { light: C.bg, wall: C.accent, shade: C.heading }))) as Theme['background'] }),
+    quoteCard: { ...brackets, article, attribution: { font: bf, size: look === 'corners' ? body * 0.72 : 14 * U, lineHeight: 1.6, color: look === 'corners' ? C.text : small } },
     minAspect: 4 / 3,
-    body: { ...theme.body, font: { ...bf, weight: 700 }, justify: false, indent: 0 },
+    body: { ...theme.body, font: { ...bf, weight: 700 }, justify: false, indent: 0, align: isExcerpt && center ? 'center' : undefined },
     bold: { ...theme.bold, font: { ...bf, weight: 900 } },
   }
 }

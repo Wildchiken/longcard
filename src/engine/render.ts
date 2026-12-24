@@ -66,13 +66,20 @@ type Kind = DocSettings['style']['detail']['layout']
 /** What somebody said is shorter than this; anything longer is an article, on a quote card too. */
 export const SAYING = 240
 
+/** Pages that hold what somebody said, and little else. */
+const isSaying = (kind?: Kind) => kind === 'quote' || kind === 'excerpt' || kind === 'window'
+
+/** "—— 萧红《呼兰河传》" on a line of its own, near the top */
+const SIGNED = /^(?:[^\n]*\n+){1,12}?\s*[—–]{1,2}\s*[^\s—–]/
+
 /**
  * Text without any marks: a short first line followed by a blank one, or by a
  * list, is the title. Not on a quote card, where it is the first half of the
  * quote; nor when somebody has said so (`not`).
  */
 export function autoTitle(src: string, kind?: Kind, not?: string) {
-  const m = kind === 'quote' && src.length < SAYING ? null : /^\s*([^\s#>|`<+-][^\n]*)\n(?:\s*\n|(?=[-*+] |1[.)] |#{1,6} |```))([\s\S]*)$/.exec(src)
+  const said = (isSaying(kind) && src.length < SAYING) || (kind === 'note' && SIGNED.test(src))
+  const m = said ? null : /^\s*([^\s#>|`<+-][^\n]*)\n(?:\s*\n|(?=[-*+] |1[.)] |#{1,6} |```))([\s\S]*)$/.exec(src)
   if (!m || m[1].trim() === not || /^(?:\* |!\[|\d+[.)] )/.test(m[1])) return src
   const line = m[1].trim().replace(/^\*\*([^*]+)\*\*$/, '$1').replace(/\\([!-/:-@[-`{-~])/g, '$1')
   return isTitle(line, m[2]) ? src.replace(m[1], () => '# ' + m[1].trim()) : src
@@ -85,7 +92,7 @@ export function toBlocks(content: string, kind?: Kind, not?: string): Block[] {
   if (blocks.length !== 1 || !('runs' in only) || only.quote) return blocks
   const { runs, at } = only
   const words = runs.map((r) => r.text).join('')
-  if (kind === 'quote') return only.type === 'heading' ? [{ type: 'paragraph', runs, quote: 0, at }] : blocks
+  if (isSaying(kind)) return only.type === 'heading' ? [{ type: 'paragraph', runs, quote: 0, at }] : blocks
   if (only.type !== 'paragraph' || kind === 'vertical' || content.trim() === not || words.includes('\n') || Array.from(words).length > 40) return blocks
   return [{ type: 'heading', level: 1, runs, quote: 0, at }]
 }

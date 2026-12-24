@@ -20,7 +20,7 @@ Works in the browser on a phone or a computer. No sign-up, nothing to install.�
 
 On a computer you write on the left and the picture follows on the right. On a phone you write first, then tap Preview to pick a style.
 
-## Nine styles
+## Thirteen styles
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/readme/nine-phone-en.webp">
@@ -36,6 +36,18 @@ On a computer you write on the left and the picture follows on the right. On a p
 - **Talk**: chats and interviews. A line that starts with “Ann:” or “Q:” is that person speaking.
 - **List**: packing, shopping, to-dos. A box for every item; `- [x]` ticks it, and what follows a colon is set small.
 - **Collage**: photos. Each keeps its own proportions and is taped down, with paper slips beside it.
+
+For a line worth keeping, there are four more:
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/readme/reading-phone-en.webp">
+  <img src="docs/readme/reading-en.webp" width="838" alt="Four cards: Excerpt with one large quote mark, Window with light falling on a wall, Underlined with one sentence marked in a page, Response with a quote above and one’s own words below">
+</picture>
+
+- **Excerpt**: one large quote mark and the words under it. End with a line like “— Emily Dickinson” and the source is set for you. Centre the title, and a second mark closes the quote.
+- **Window**: a few short lines in the light from a window. Longer texts get plain paper.
+- **Underlined**: paste a whole passage and highlight the sentence you like; the rest steps back.
+- **Response**: the excerpt above, your own words below.
 
 Each style has four palettes. Fonts, sizes, spacing and colours can all be changed, and a changed style can be saved as a template.
 
@@ -111,7 +123,7 @@ npm run build
 The pictures are not screenshots of a web page. `src/engine/` works out where every character goes and paints it on a canvas; preview and export are the same code. Long images are painted and written to the PNG strip by strip: 18,000 characters came out as one PNG of 3240 × 326109 pixels, at full size.
 
 - `src/engine/`　parsing, line breaking, paging, painting, export
-- `src/style/`　the nine styles and their palettes
+- `src/style/`　the thirteen styles and their palettes
 - `src/editor/`　the editor
 - `src/store/`　documents, pictures, fonts, templates, backup
 - `src/ui/`　the interface

@@ -127,6 +127,8 @@ export interface Page {
   /** where each block of the text begins: how far down, and on a vertical sheet how far across */
   starts: { at: string; y: number; x?: number }[]
   vertical?: boolean
+  /** part of an article on a page meant for a few lines */
+  article?: boolean
   /** shows its place in the set some other way than with a number */
   bare?: boolean
   /** no page has said who and when: the foot of the last one does */
