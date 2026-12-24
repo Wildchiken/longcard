@@ -85,14 +85,19 @@ export function StyleBoard({ go, rows }: { go: boolean; rows: boolean }) {
     return () => clearTimeout(t)
   }, [doc.id, doc.content, current]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // in a row, the chosen style may be past the edge, also when the row was folded away
+  // the chosen style may be past the edge, also when the row was folded away
   const row = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = row.current!
     const show = () => {
       const on = el.querySelector<HTMLElement>('[aria-checked="true"]')
-      if (!on || !el.clientWidth || el.scrollWidth <= el.clientWidth) return
+      if (!on || !el.clientWidth) return
       const [a, b] = [on.getBoundingClientRect(), el.getBoundingClientRect()]
+      if (el.scrollHeight > el.clientHeight + 1) {
+        if (a.top < b.top) el.scrollTop -= b.top - a.top + 40
+        else if (a.bottom > b.bottom - 12) el.scrollTop += a.bottom - b.bottom + 40
+      }
+      if (el.scrollWidth <= el.clientWidth) return
       if (a.left < b.left + 16) el.scrollLeft -= b.left - a.left + 40
       else if (a.right > b.right - 16) el.scrollLeft += a.right - b.right + 40
     }
