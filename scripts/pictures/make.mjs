@@ -1,5 +1,5 @@
 // Every picture of the README, and the one a shared link shows, from the app as it is now.
-// npm run pictures [hero board reading type share buttons demo]   needs Google Chrome (or CHROME=path) and cwebp, img2webp
+// npm run pictures [hero wall type share buttons demo]   needs Google Chrome (or CHROME=path) and cwebp, img2webp
 import { execFile } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
@@ -11,7 +11,7 @@ const server = await createServer({ root, server: { port: 5317, host: 'localhost
 await server.listen()
 const APP = server.resolvedUrls.local[0]
 const asked = process.argv.slice(2)
-const jobs = [['hero'], ['board'], ['reading'], ['type'], ['share'], ['buttons'], ...['desk', 'phone'].flatMap((k) => ['zh', 'en'].map((l) => ['demo', k, l]))].filter(([n]) => !asked.length || asked.includes(n))
+const jobs = [['hero'], ['wall'], ['type'], ['share'], ['buttons'], ...['desk', 'phone'].flatMap((k) => ['zh', 'en'].map((l) => ['demo', k, l]))].filter(([n]) => !asked.length || asked.includes(n))
 // three at a time: more, and the recording begins to stutter
 const work = async () => {
   for (let j; (j = jobs.shift()); ) {
