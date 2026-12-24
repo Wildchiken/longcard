@@ -71,6 +71,8 @@ export interface Theme {
   padding: { x: number; top: number; bottom: number }
   cardPadding: { x: number; top: number; bottom: number }
 
+  /** large numbers: a day, a score, an hour */
+  figures: FontSpec
   body: TextStyle & { paraGap: number; indent?: number }
   headings: { 1: HeadingStyle; 2: HeadingStyle; 3: HeadingStyle }
   bold: { font: FontSpec; color?: string }
@@ -170,6 +172,9 @@ export interface Theme {
   entry?: { sound: TextStyle; tag: TextStyle; line: string; remark: string }
   /** the plan of a day: the hours and the line they are on, the stops, and notes on them */
   trip?: { color: string; paper: string; name: TextStyle; note: TextStyle }
+  /** six pages of large words and small: names, dates and what is said second in `soft`,
+   *  a block of colour in `accent` with words in `onAccent`, others in `fill` */
+  modern?: { kind: 'line' | 'essay' | 'caption' | 'roll' | 'film' | 'tiles'; small: TextStyle; soft: string; accent: string; onAccent: string; fill: string; article: Theme }
   /** an excerpt on a band of colour at the top, one's own words below it */
   note?: { fill: string; ink: string; mark: string; words: TextStyle; source: TextStyle }
   /**

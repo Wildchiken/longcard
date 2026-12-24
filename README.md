@@ -20,7 +20,7 @@
 
 电脑上左边写，右边跟着变。手机上先写，点“预览”再挑样式。
 
-## 二十一种样式
+## 二十七种样式
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/readme/nine-phone-zh.webp">
@@ -36,6 +36,20 @@
 - **对话**：聊天和问答。“老板：”“问：”这样的开头，会认成说话的人。
 - **清单**：行李、购物、待办。每条一个方框，写成 `- [x]` 就打上勾，冒号后面的排成小字。
 - **拼贴**：照片。横的竖的都按原来的比例贴，旁边放小纸条。
+
+想要干净、现代一点，用这六种：
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/readme/modern-phone-zh.webp">
+  <img src="docs/readme/modern-zh.webp" width="838" alt="六张卡片：一句贴着左下角的大字，蓝色大标题的长文，顶到右上边的照片，黑底的歌单，铺满整页的照片封面，三个色块写着三件事">
+</picture>
+
+- **一句**：一两句话，字放到最大，贴着左下角。前半句深，后半句浅。
+- **长文**：大标题，正文靠右，名字和日期放在左边。
+- **图说**：一张照片配几句话。照片顶到右上边，字跟着照片的左边对齐。
+- **封面**：照片铺满，标题压在底部。后面还有正文，就接着往下排。
+- **歌单**：歌、书、电影，一行一个，比如“夜车 - 小满”“《边城》沈从文”。名字放大，作者放在右边。
+- **要点**：周报、更新、通知。一条一个色块，写成“老店照常：营业到晚上九点”，冒号前面的排成大字。
 
 读到一句好话，用这四种：
 
@@ -151,7 +165,7 @@ npm run build
 图不是网页截图。每个字的位置由 `src/engine/` 算好，直接画在 Canvas 上，预览和保存用同一份代码。长图分段画、分段写进 PNG，试过一万八千字：一张 3240 × 326109 像素的 PNG，没有缩小。
 
 - `src/engine/`　解析、断行、分页、绘制、导出
-- `src/style/`　二十一种样式和配色
+- `src/style/`　二十七种样式和配色
 - `src/editor/`　编辑区
 - `src/store/`　文稿、图片、字体、模版、备份
 - `src/ui/`　界面
@@ -162,4 +176,4 @@ npm run build
 
 哪里排得不对，开一个 [Issue](https://github.com/Wildchiken/longcard/issues/new)，附上那段文字和存下来的图。
 
-代码用 MIT 许可。字体是思源黑体、思源宋体、霞鹜文楷、站酷小薇、Fraunces 和 JetBrains Mono，都用 [SIL Open Font License](public/fonts-license.txt)。
+代码用 MIT 许可。字体是思源黑体、思源宋体、霞鹜文楷、朱雀仿宋、站酷小薇、Inter、Inter Tight、Jost、Bodoni Moda、Cormorant Garamond、Fraunces 和 JetBrains Mono，都用 [SIL Open Font License](public/fonts-license.txt)。

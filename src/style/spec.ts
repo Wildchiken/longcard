@@ -7,13 +7,25 @@
 
 export const UNIT = 3
 
-export type FontKey = 'serif' | 'sans' | 'kai' | 'xiaowei' | 'mono' | `custom:${string}`
+export type FontKey = 'serif' | 'sans' | 'kai' | 'xiaowei' | 'mono' | 'medium' | 'light' | 'thin' | 'song' | 'songthin' | 'fang' | 'kailight' | 'inter' | 'jost' | 'bodoni' | 'cormorant' | `custom:${string}`
 
-export const FONT_CHOICES: { key: FontKey; zh: string; en: string; family: string[] }[] = [
+/** `one`: comes in the one weight it is chosen for, so a heading in it is not made bold */
+export const FONT_CHOICES: { key: FontKey; zh: string; en: string; family: string[]; one?: boolean }[] = [
   { key: 'serif', zh: '宋体', en: 'Serif', family: ['Noto Serif SC'] },
   { key: 'sans', zh: '黑体', en: 'Sans', family: ['Noto Sans SC'] },
   { key: 'kai', zh: '楷体', en: 'Kai', family: ['LXGW WenKai'] },
   { key: 'xiaowei', zh: '小薇', en: 'XiaoWei', family: ['ZCOOL XiaoWei', 'Noto Serif SC'] },
+  { key: 'medium', zh: '中黑', en: 'Medium', family: ['Inter Tight Medium', 'Noto Sans SC Medium'], one: true },
+  { key: 'light', zh: '细黑', en: 'Light', family: ['Noto Sans SC Light'], one: true },
+  { key: 'thin', zh: '极细黑', en: 'Thin', family: ['Noto Sans SC Thin'], one: true },
+  { key: 'song', zh: '书宋', en: 'Light Serif', family: ['Noto Serif SC Light'], one: true },
+  { key: 'songthin', zh: '细宋', en: 'Thin Serif', family: ['Noto Serif SC Thin'], one: true },
+  { key: 'fang', zh: '仿宋', en: 'Fangsong', family: ['Zhuque Fangsong', 'Noto Serif SC'], one: true },
+  { key: 'kailight', zh: '细楷', en: 'Light Kai', family: ['LXGW WenKai Light'], one: true },
+  { key: 'inter', zh: 'Inter', en: 'Inter', family: ['Inter', 'Noto Sans SC'] },
+  { key: 'jost', zh: 'Jost', en: 'Jost', family: ['Jost', 'Noto Sans SC Light'], one: true },
+  { key: 'bodoni', zh: 'Bodoni', en: 'Bodoni', family: ['Bodoni Moda', 'Noto Serif SC'] },
+  { key: 'cormorant', zh: 'Cormorant', en: 'Cormorant', family: ['Cormorant Garamond', 'Noto Serif SC Light'], one: true },
   { key: 'mono', zh: '等宽', en: 'Mono', family: ['JetBrains Mono', 'Noto Sans SC'] },
 ]
 
@@ -22,8 +34,9 @@ export const DETAIL_OPTIONS = {
    *  brackets, text beside a rail, sections as numbered bands, vertical columns,
    *  speech bubbles, a checklist, photographs on a board, a line under a large
    *  quote mark, a line in the light of a window, a page with a sentence
-   *  underlined, an excerpt with one's own words below, a letter, a diary, a review, a year in numbers, an invitation, a recipe, a word, or the plan of a day */
-  layout: ['article', 'cover', 'quote', 'rail', 'steps', 'vertical', 'talk', 'list', 'collage', 'excerpt', 'window', 'marked', 'note', 'letter', 'diary', 'review', 'year', 'invite', 'recipe', 'entry', 'trip'],
+   *  underlined, an excerpt with one's own words below, a letter, a diary, a review, a year in numbers, an invitation, a recipe, a word, the plan of a day, one large sentence, an essay beside its margin,
+   *  a photograph that runs off the page, a list of names, a photograph as a cover, or a few things on tiles */
+  layout: ['article', 'cover', 'quote', 'rail', 'steps', 'vertical', 'talk', 'list', 'collage', 'excerpt', 'window', 'marked', 'note', 'letter', 'diary', 'review', 'year', 'invite', 'recipe', 'entry', 'trip', 'line', 'essay', 'caption', 'roll', 'film', 'tiles'],
   titleAlign: ['left', 'center'],
   titleDeco: ['none', 'rule', 'underline', 'bar', 'box', 'tape', 'stamp', 'ornament', 'hero', 'sunk'],
   masthead: ['none', 'line', 'band', 'running'],
@@ -86,7 +99,7 @@ export interface StyleSpec {
 
 /** Slider ranges for every size, in CSS px on a 360 px page. */
 export const SIZE_RANGE: Record<keyof StyleSpec['size'], [number, number, number]> = {
-  title: [18, 64, 1],
+  title: [18, 72, 1],
   h2: [14, 30, 1],
   body: [12, 28, 0.5],
   line: [1.3, 2.4, 0.05],

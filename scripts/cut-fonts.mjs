@@ -26,7 +26,11 @@ const RARE = 36
 
 // partial: lacks some characters of its cut. loose: its Chinese characters are
 // not exactly as wide as the type is large, so they have to be measured.
+// same: the files of another face. Latin fonts leave quotes and dashes to the
+// Chinese font beside them, or they would come out narrow between its characters.
+// A light or a medium cut is a family of its own, with a bold that is not far away.
 const noto = (family, id, cut) => [400, 700, 900].map((weight) => ({ family, weight, cut, css: `@fontsource/${id}/${weight}.css` }))
+const latin = (family, id, weights) => Object.entries(weights).map(([weight, file]) => ({ family, weight: Number(weight), cut: id, css: `@fontsource/${id}/${file}.css`, latin: true }))
 const FACES = [
   ...noto('Noto Serif SC', 'noto-serif-sc', 'han'),
   ...noto('Noto Sans SC', 'noto-sans-sc', 'han'),
@@ -35,8 +39,28 @@ const FACES = [
   { family: 'LXGW WenKai', weight: 700, cut: 'kai', css: 'lxgw-wenkai-webfont/lxgwwenkai-bold.css' },
   ...noto('Fraunces', 'fraunces', 'fraunces'),
   { family: 'JetBrains Mono', weight: 400, cut: 'mono', css: '@fontsource/jetbrains-mono/400.css' },
+  { family: 'Noto Serif SC Thin', weight: 400, cut: 'han', css: '@fontsource/noto-serif-sc/200.css' },
+  { family: 'Noto Serif SC Thin', weight: 700, cut: 'han', same: 'noto-serif-sc-400' },
+  { family: 'Noto Serif SC Light', weight: 400, cut: 'han', css: '@fontsource/noto-serif-sc/300.css' },
+  { family: 'Noto Serif SC Light', weight: 700, cut: 'han', same: 'noto-serif-sc-700' },
+  { family: 'Noto Sans SC Thin', weight: 400, cut: 'han', css: '@fontsource/noto-sans-sc/200.css' },
+  { family: 'Noto Sans SC Thin', weight: 700, cut: 'han', same: 'noto-sans-sc-400' },
+  { family: 'Noto Sans SC Light', weight: 400, cut: 'han', css: '@fontsource/noto-sans-sc/300.css' },
+  { family: 'Noto Sans SC Light', weight: 700, cut: 'han', same: 'noto-sans-sc-700' },
+  { family: 'Noto Sans SC Medium', weight: 400, cut: 'han', css: '@fontsource/noto-sans-sc/500.css' },
+  { family: 'Noto Sans SC Medium', weight: 700, cut: 'han', same: 'noto-sans-sc-700' },
+  { family: 'LXGW WenKai Light', weight: 400, cut: 'kai', css: 'lxgw-wenkai-webfont/lxgwwenkai-light.css' },
+  { family: 'LXGW WenKai Light', weight: 700, cut: 'kai', same: 'lxgw-wenkai-700' },
+  { family: 'Zhuque Fangsong', weight: 400, cut: 'han', ttf: '@fontpkg/zhuque-fangsong-technical-preview/ZhuqueFangsong-Regular.ttf', partial: true, loose: true },
+  { family: 'Zhuque Fangsong', weight: 700, cut: 'han', same: 'noto-serif-sc-700', loose: true },
+  ...latin('Inter', 'inter', { 400: 400, 700: 700 }),
+  // drawn closer, for headings
+  ...latin('Inter Tight Medium', 'inter-tight', { 400: 500, 700: 700 }),
+  ...latin('Jost', 'jost', { 400: 300, 700: 500 }),
+  ...latin('Bodoni Moda', 'bodoni-moda', { 400: 400, 700: 700 }),
+  ...latin('Cormorant Garamond', 'cormorant-garamond', { 400: 500, 700: 700 }),
 ]
-const PACKAGES = ['@fontsource/noto-serif-sc', '@fontsource/noto-sans-sc', '@fontsource/zcool-xiaowei', 'lxgw-wenkai-webfont', '@fontsource/fraunces', '@fontsource/jetbrains-mono']
+const PACKAGES = ['@fontsource/noto-serif-sc', '@fontsource/noto-sans-sc', '@fontsource/zcool-xiaowei', 'lxgw-wenkai-webfont', '@fontsource/fraunces', '@fontsource/jetbrains-mono', '@fontpkg/zhuque-fangsong-technical-preview', '@fontsource/inter', '@fontsource/inter-tight', '@fontsource/jost', '@fontsource/bodoni-moda', '@fontsource/cormorant-garamond']
 
 // ── which characters a woff2 file has ──
 
@@ -45,6 +69,10 @@ const TAGS = 'cmap head hhea hmtx maxp name OS/2 post cvt  fpgm glyf loca prep C
 /** Its cmap table, read straight from the file. */
 function charactersOf(file) {
   const b = readFileSync(file)
+  if (file.endsWith('.ttf')) {
+    for (let i = 0; i < b.readUInt16BE(4); i++) if (b.toString('latin1', 12 + i * 16, 16 + i * 16) === 'cmap') return mapped(b.subarray(b.readUInt32BE(12 + i * 16 + 8)))
+    throw new Error('no characters in ' + file)
+  }
   if (b.toString('latin1', 0, 4) !== 'wOF2') throw new Error('not a woff2 file: ' + file)
   let p = 48
   const number = () => {
@@ -67,7 +95,11 @@ function charactersOf(file) {
     if (tag === 'cmap') found = true
     if (!found) skip += length
   }
-  const c = brotliDecompressSync(b.subarray(p, p + b.readUInt32BE(20))).subarray(skip)
+  return mapped(brotliDecompressSync(b.subarray(p, p + b.readUInt32BE(20))).subarray(skip))
+}
+
+/** The characters of a cmap table. */
+function mapped(c) {
   const has = new Set()
   for (let i = 0, n = c.readUInt16BE(2); i < n; i++) {
     const o = c.readUInt32BE(4 + i * 8 + 4)
@@ -97,13 +129,16 @@ function parts(css) {
   const path = join(MODULES, css)
   return [...readFileSync(path, 'utf8').matchAll(/url\(['"]?([^)'"]+\.woff2)['"]?\)/g)].map(([, url]) => {
     const file = resolve(dirname(path), url)
-    return { file, name: /(?:subset|sc|xiaowei|fraunces|mono)-([a-z\d]+(?:-ext)?)(?:-\d00-normal)?\.woff2$/.exec(url)[1], has: charactersOf(file) }
+    return { file, name: /(?:subset|sc|xiaowei|fraunces|mono|inter|tight|jost|moda|garamond)-([a-z\d]+(?:-ext)?)(?:-\d00-normal)?\.woff2$/.exec(url)[1], has: charactersOf(file) }
   })
 }
 
 // ── cutting ──
 
 const LATIN = (x) => (x >= 0x20 && x < 0x7f) || x === 0xa0 || x === 0xb7 || (x >= 0x2010 && x <= 0x2026)
+
+/** Quotes, dashes and dots that Chinese sets wider. */
+const WIDER = (x) => x === 0xb7 || (x >= 0x2010 && x <= 0x2027)
 
 function pieces(chars, size) {
   const n = Math.max(1, Math.round(chars.length / size))
@@ -154,12 +189,15 @@ export function plan() {
   const cuts = {}
   const files = []
   const faces = FACES.map((f) => {
-    const list = parts(f.css)
+    if (f.same) return { family: f.family, weight: f.weight, cut: f.cut, dir: f.same, loose: f.loose }
+    const whole = f.ttf && { file: join(MODULES, f.ttf), has: charactersOf(join(MODULES, f.ttf)) }
+    const list = whole ? [] : parts(f.css)
+    if (f.latin) for (const p of list) p.has = new Set([...p.has].filter((x) => !WIDER(x)))
     const plan = (cuts[f.cut] ??= cut(list))
     const by = new Map(list.map((p) => [p.name, p]))
     const has = []
     plan.forEach(({ from, chars }, n) => {
-      const p = by.get(from)
+      const p = whole || by.get(from)
       const mine = chars.filter((x) => p?.has.has(x))
       if (f.partial) for (const x of chars) has.push(p?.has.has(x) ? 1 : 0)
       else if (!mine.length) throw new Error(`${slug(f)} has nothing for piece ${n}`)

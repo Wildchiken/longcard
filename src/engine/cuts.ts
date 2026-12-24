@@ -7,7 +7,7 @@ import type { Op, Page } from './types'
 interface Span {
   from: number
   to: number
-  /** words, and all of them bold: a heading */
+  /** words, and all of them bold, or part of one: a heading */
   bold?: boolean
 }
 
@@ -15,7 +15,7 @@ interface Span {
 function inkOf(op: Op): Span | null {
   if (op.k === 'text') {
     const size = Number(/([\d.]+)px/.exec(op.font)![1])
-    return { from: op.y - size, to: op.y + size * 0.3, bold: /\b[6-9]00 /.test(op.font) }
+    return { from: op.y - size, to: op.y + size * 0.3, bold: op.head || /\b[6-9]00 /.test(op.font) }
   }
   if (op.k === 'glyph') {
     // a word lying on its side runs down the column

@@ -32,6 +32,10 @@ export interface Box {
   brk?: boolean
   /** where a page has room left, this and what follows go down towards its foot */
   foot?: boolean
+  /** no page number on this card */
+  bare?: boolean
+  /** takes a whole card */
+  full?: boolean
   /** drawn at the foot of the page it is on, `y` counted from there; a sheet longer than `least` has it that far down */
   base?: { ops: Op[]; least: number }
   /** the first box of a block: its place in the text */

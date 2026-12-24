@@ -98,8 +98,9 @@ function build(S: StyleSpec, id: string): Theme {
   const isRecipe = D.layout === 'recipe'
   const isEntry = D.layout === 'entry'
   const isTrip = D.layout === 'trip'
+  const modern = (['line', 'essay', 'caption', 'roll', 'film', 'tiles'] as const).find((k) => k === D.layout)
   /** has a head of its own, on cards too */
-  const isOwn = isLetter || isDiary || isReview || isYear || isInvite || isRecipe || isEntry || isTrip
+  const isOwn = isLetter || isDiary || isReview || isYear || isInvite || isRecipe || isEntry || isTrip || !!modern
   const isVertical = D.layout === 'vertical'
   /** a bound book, with running heads */
   const running = D.masthead === 'running'
@@ -112,7 +113,13 @@ function build(S: StyleSpec, id: string): Theme {
   /** the accent as the colour of words, not of areas */
   const accentText = legible(C.accent, C.text, papers)
   const z = S.size
-  const hf: FontSpec = { family: familyOf(S.fonts.heading), weight: D.headingBold ? 700 : 400 }
+  const one = (k: FontKey) => !!FONT_CHOICES.find((f) => f.key === k)?.one
+  /** a font of one weight stays as it is, also where others are set bold */
+  const [hw, bw] = [S.fonts.heading, S.fonts.body].map((k) => (weight: number) => (one(k) ? 400 : weight))
+  /** numbers go with the headings: upright and plain, thin and old, or full of ink */
+  const figures: FontSpec = ({ medium: { family: ['Inter Tight Medium'], weight: 400 }, light: { family: ['Noto Sans SC Light'], weight: 400 }, thin: { family: ['Noto Sans SC Thin'], weight: 400 }, song: { family: ['Cormorant Garamond'], weight: 400 }, songthin: { family: ['Cormorant Garamond'], weight: 400 }, fang: { family: ['Cormorant Garamond'], weight: 400 }, sans: { family: ['Inter Tight Medium'], weight: 700 }, inter: { family: ['Inter Tight Medium'], weight: 700 }, jost: { family: ['Jost'], weight: 400 } } as Record<string, FontSpec>)[S.fonts.heading] ?? { family: 'Fraunces', weight: 700 }
+  const strong = D.headingBold && !one(S.fonts.heading)
+  const hf: FontSpec = { family: familyOf(S.fonts.heading), weight: strong ? 700 : 400 }
   const bf: FontSpec = { family: familyOf(S.fonts.body), weight: 400 }
   const body = z.body * U
   const center = D.titleAlign === 'center'
@@ -124,7 +131,7 @@ function build(S: StyleSpec, id: string): Theme {
   // some pages set their title themselves, without any of these
   const titleColor = (D.titleDeco === 'stamp' || hero) && !isVertical && !isForm && !isQuote && !isOwn && !isNote ? C.bg : C.heading
   const h1: HeadingStyle = {
-    font: { ...hf, weight: D.headingBold ? 900 : 400 },
+    font: { ...hf, weight: strong ? 900 : 400 },
     size: z.title * U,
     lineHeight: 1.26,
     color: titleColor,
@@ -198,7 +205,7 @@ function build(S: StyleSpec, id: string): Theme {
   const h2Indent = D.h2 === 'bar' ? 10 * U : 0
   const h2: HeadingStyle = {
     // on a grid only the title is in the heading font: the others stand next to the numbers
-    font: isRail ? { family: familyOf('sans'), weight: 700 } : isCover ? { ...hf, weight: 900 } : hf,
+    font: isRail ? (one(S.fonts.heading) ? hf : { family: familyOf('sans'), weight: 700 }) : isCover ? { ...hf, weight: 900 } : hf,
     size: z.h2 * U,
     lineHeight: isCover ? 1.25 : 1.45,
     color: D.h2 === 'accent' ? accentText : D.h2 === 'label' && !isRail && !isBands && !isVertical ? C.bg : C.heading,
@@ -602,7 +609,7 @@ function build(S: StyleSpec, id: string): Theme {
     frame: running ? C.accent : undefined,
     small: { font: bf, size: 11 * U, lineHeight: 1.65, color: C.muted, align: isRail ? 'left' : D.titleAlign },
     title: {
-      font: { ...hf, weight: D.headingBold ? 900 : 400 },
+      font: { ...hf, weight: strong ? 900 : 400 },
       // where the title is set to fill the page, this is as large as it may get
       size: (isRail || isBands ? z.title * 4.4 : isForm ? z.title * 5 : isTalk ? z.title * 3.05 : isBoard ? z.title * 4 : Math.min(62, z.title * (poster ? 1.75 : 1.3))) * U,
       lineHeight: 1.25,
@@ -645,7 +652,7 @@ function build(S: StyleSpec, id: string): Theme {
         kind: 'rail',
         inset: 62 * U,
         gap: 12 * U,
-        number: { font: { family: sans, weight: 900 }, size: (z.h2 + 10) * U, color: C.accent },
+        number: { font: S.fonts.heading === 'medium' ? figures : { family: sans, weight: 900 }, size: (z.h2 + 10) * U, color: C.accent },
         line: C.accent,
         rule: 3 * U,
         meta: { font: { family: sans, weight: 400 }, size: 10.5 * U, lineHeight: 1.7, color: C.muted },
@@ -656,7 +663,7 @@ function build(S: StyleSpec, id: string): Theme {
           kind: 'bands',
           inset: 0,
           gap: 0,
-          number: { font: { family: sans, weight: 900 }, size: 104 * U, color: C.accent },
+          number: { font: S.fonts.heading === 'medium' ? figures : { family: sans, weight: 900 }, size: 104 * U, color: C.accent },
           line: tint(0.22),
           rule: 0,
           tint: tinted,
@@ -724,6 +731,7 @@ function build(S: StyleSpec, id: string): Theme {
     colophon: running ? { font: bf, size: 14 * U, lineHeight: 1.6, color: C.text, align: 'right' } : undefined,
     swatch: [C.bg, C.text, C.accent],
     ink: C.heading,
+    figures,
     padding,
     cardPadding,
     body: { font: bf, size: body, lineHeight: z.line, color: C.text, justify: D.justify, paraGap: z.para * U, indent: D.indent ? 2 : 0 },
@@ -844,10 +852,19 @@ function build(S: StyleSpec, id: string): Theme {
       trip: {
         color: accentText,
         paper: C.bg,
-        name: { font: { ...hf, weight: 900 }, size: (z.body + 2) * U, lineHeight: 1.45, color: C.heading },
+        name: { font: { ...hf, weight: hw(900) }, size: (z.body + 2) * U, lineHeight: 1.45, color: C.heading },
         note: { font: bf, size: (z.body - 1.5) * U, lineHeight: 1.6, color: C.muted },
       },
     }
+  if (modern) {
+    const onAccent = legible(C.bg, isDark(C.accent) ? '#FFFFFF' : '#000000', [C.accent])
+    const small = { font: { ...hf, weight: hw(700) }, size: 12.5 * U, lineHeight: 1.6, color: C.heading }
+    const sized = { ...theme, minAspect: 4 / 3, headings: { ...theme.headings, 1: { ...h1, size: z.title * U * (modern === 'film' ? 1.5 : 1), lineHeight: 1.16, color: modern === 'essay' ? accentText : C.heading } } }
+    // a text of another kind: the same type, set as an article
+    const article: Theme = { ...sized, headings: { ...sized.headings, 1: { ...sized.headings[1], size: z.title * (modern === 'line' ? 0.75 : 1) * U } } }
+    const words = { kind: modern, small, soft: modern === 'line' ? mix(C.bg, C.muted, 0.9) : C.muted, accent: C.accent, onAccent, fill: mix(C.bg, C.text, dark ? 0.13 : 0.085) }
+    return { ...sized, modern: { ...words, article: { ...article, modern: { ...words, kind: 'essay', article } } } }
+  }
   if (isMarked) return { ...theme, faded: C.muted, minAspect: 4 / 3 }
   if (isNote) {
     const loud = legible(C.bg, isDark(C.accent) ? '#FFFFFF' : '#000000', [C.accent])
@@ -858,7 +875,7 @@ function build(S: StyleSpec, id: string): Theme {
         fill: C.accent,
         ink: loud,
         mark: mix(C.accent, loud, 0.62),
-        words: { font: { ...bf, weight: 700 }, size: 21 * U * (z.body / 16), lineHeight: 1.7, color: loud },
+        words: { font: { ...hf, weight: hw(700) }, size: 21 * U * (z.body / 16), lineHeight: 1.7, color: loud },
         source: { font: bf, size: 13 * U, lineHeight: 1.6, color: legible(mix(C.accent, loud, 0.75), loud, [C.accent]) },
       },
     }
@@ -873,10 +890,10 @@ function build(S: StyleSpec, id: string): Theme {
   const article: Theme = {
     ...theme,
     brackets,
-    body: { ...theme.body, size: text, lineHeight: 1.85, paraGap: z.para * 0.9 * U },
+    body: { ...theme.body, font: S.fonts.body === 'medium' ? { family: familyOf('inter'), weight: 400 } : bf, size: text, lineHeight: 1.85, paraGap: z.para * 0.9 * U },
     headings: {
-      1: { ...h1, size: body * 1.66, lineHeight: 1.32, font: { ...hf, weight: 900 } },
-      2: { ...h2, size: z.h2 * 0.72 * U, font: { ...hf, weight: 900 } },
+      1: { ...h1, size: body * 1.66, lineHeight: 1.32, font: { ...hf, weight: hw(900) } },
+      2: { ...h2, size: z.h2 * 0.72 * U, font: { ...hf, weight: hw(900) } },
       3: { ...h3, size: text * 1.06, color: C.heading },
     },
     code: { ...theme.code, size: text * 0.9 },
@@ -888,7 +905,7 @@ function build(S: StyleSpec, id: string): Theme {
     ...(isWindow && { background: ((ctx, w, h, info) => (info.page.article ? background(ctx, w, h, info) : windowLight(ctx, w, h, info.scale, { light: C.bg, wall: C.accent, shade: C.heading }))) as Theme['background'] }),
     quoteCard: { ...brackets, article, attribution: { font: bf, size: look === 'corners' ? body * 0.72 : 14 * U, lineHeight: 1.6, color: look === 'corners' ? C.text : small } },
     minAspect: 4 / 3,
-    body: { ...theme.body, font: { ...bf, weight: 700 }, justify: false, indent: 0, align: isExcerpt && center ? 'center' : undefined },
-    bold: { ...theme.bold, font: { ...bf, weight: 900 } },
+    body: { ...theme.body, font: { ...bf, weight: bw(700) }, justify: false, indent: 0, align: isExcerpt && center ? 'center' : undefined },
+    bold: { ...theme.bold, font: { ...bf, weight: one(S.fonts.body) ? 700 : 900 } },
   }
 }

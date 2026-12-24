@@ -217,9 +217,27 @@ export const HANDY = {
     trip: '# On the island\n\n![](lc:noon)\n\n06:40 Sunrise at the pier\nWindy, bring a coat\n\n09:00 Ride around the island\n14 km in all\n\n12:30 Noodles\nA small bowl will do\n\n17:50 Lighthouse\nLast boat at 18:30',
   },
 }
+export const MODERN = {
+  zh: {
+    line: '雪落在水里，没有声音。',
+    essay: '# 山里的邮局\n\n邮局只有一间屋，门朝着河。邮递员姓陈，每天下午三点骑车上来，车铃先到，人后到。\n\n我在那里住了一个秋天，寄出去十一封信，收到两封。\n\n走的那天，他多按了两下铃。',
+    caption: '# 傍晚的海\n\n![](lc:dusk)\n\n在码头等了四十分钟，天色只好了三分钟。拍完这张，手机就没电了。',
+    roll: '# 冬天听的歌\n\n- 夜车 - 小满\n- 雪线以上 - 北屋乐队\n- 给外婆 - 阿木\n- 空房间 - 林一\n- 天亮之前 - 小满',
+    film: '# 夜航\n\n![](lc:boat)\n\n船灯一亮，岸就远了。我们都没有说话。',
+    tiles: '# 这周三件事\n\n- 新店周六开门：青石巷 12 号，上午十点。前五十位送热豆浆。\n- 老店照常：营业到晚上九点。\n- 招一位店员：会骑车就行。',
+  },
+  en: {
+    line: 'Snow falls on the water, and makes no sound.',
+    essay: '# The Post Office\n\nIt had one room, and a door that faced the river. The postman came at three. You heard the bell first, then you saw him.\n\nI stayed for an autumn, sent eleven letters and got two back.',
+    caption: '# The sea at dusk\n\n![](lc:dusk)\n\nForty minutes of waiting for three minutes of light.',
+    roll: '# Songs for winter\n\n- Night Train - Amu\n- Snow Line - North House\n- For Grandma - Amu\n- Empty Room - Lin\n- Before Dawn - Amu',
+    film: '# Night boat\n\n![](lc:boat)\n\nThe lamp came on, and the shore was gone.',
+    tiles: '# This week\n\n- New shop opens Saturday: 12 Qingshi Lane, 10 am.\n- Old shop: open until nine.\n- We are hiring: Can you ride a bike?',
+  },
+}
 export const NAMES = {
-  zh: { book: '书页', cover: '海报', quote: '引文', rail: '边栏', steps: '步骤', vertical: '竖排', talk: '对话', list: '清单', collage: '拼贴', excerpt: '书摘', window: '窗光', marked: '划线', note: '感想', letter: '信', diary: '日记', review: '短评', year: '小结', invite: '请柬', recipe: '菜谱', entry: '词条', trip: '行程' },
-  en: { book: 'Book', cover: 'Poster', quote: 'Quote', rail: 'Rail', steps: 'Steps', vertical: 'Vertical', talk: 'Talk', list: 'List', collage: 'Collage', excerpt: 'Excerpt', window: 'Window', marked: 'Marked', note: 'Response', letter: 'Letter', diary: 'Diary', review: 'Review', year: 'Recap', invite: 'Invite', recipe: 'Recipe', entry: 'Word', trip: 'Day plan' },
+  zh: { line: '一句', essay: '长文', caption: '图说', roll: '歌单', film: '封面', tiles: '要点', book: '书页', cover: '海报', quote: '引文', rail: '边栏', steps: '步骤', vertical: '竖排', talk: '对话', list: '清单', collage: '拼贴', excerpt: '书摘', window: '窗光', marked: '划线', note: '感想', letter: '信', diary: '日记', review: '短评', year: '小结', invite: '请柬', recipe: '菜谱', entry: '词条', trip: '行程' },
+  en: { line: 'One line', essay: 'Essay', caption: 'Caption', roll: 'Playlist', film: 'Photo cover', tiles: 'Points', book: 'Book', cover: 'Poster', quote: 'Quote', rail: 'Rail', steps: 'Steps', vertical: 'Vertical', talk: 'Talk', list: 'List', collage: 'Collage', excerpt: 'Excerpt', window: 'Window', marked: 'Marked', note: 'Response', letter: 'Letter', diary: 'Diary', review: 'Review', year: 'Recap', invite: 'Invite', recipe: 'Recipe', entry: 'Word', trip: 'Day plan' },
 }
 NINE.zh.cover = `周六旧物集市
 

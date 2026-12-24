@@ -104,7 +104,7 @@ export function diaryHead(kit: Kit, blocks: Block[]): { boxes: Box[]; rest: Bloc
   const C = T.diary!
   const k = cards && kit.settings.ratio === '1:1' ? 0.66 : 1
   const size = 134 * U * k
-  const font = fontString({ family: 'Fraunces', weight: 700 }, size)
+  const font = fontString(kit.T.figures, size)
   const base = size * 0.7
   const ops: Op[] = []
   let x = X - size * 0.03
@@ -285,8 +285,8 @@ export function reviewHead(kit: Kit, blocks: Block[]): { box: Box; rest: Block[]
   // the score as large as a headline where no picture opens the page
   const big = !photo && !!score?.value
   const size = (big ? (square ? 62 : 92) : 48) * U
-  const figures = fontString({ family: 'Fraunces', weight: 700 }, size)
-  const of = fontString({ family: 'Fraunces', weight: 400 }, size * 0.36)
+  const figures = fontString(kit.T.figures, size)
+  const of = fontString(kit.T.figures, size * 0.36)
   const wide = score?.value ? measure.width(score.value, figures) + (score.of ? measure.width('/' + score.of, of) + 5 * U : 0) : 0
   const number = (x: number, base: number) => {
     ops.push({ k: 'text', x, y: base, text: score!.value, font: figures, color: R.color })

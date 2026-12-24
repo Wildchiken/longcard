@@ -1,4 +1,4 @@
-import { DETAIL_OPTIONS, type StyleSpec } from './spec'
+import { DETAIL_OPTIONS, FONT_CHOICES, type StyleSpec } from './spec'
 
 // Not every setting does something on every kind of page: a conversation has no
 // headings to dress, vertical columns have no divider. What would do nothing is
@@ -29,6 +29,12 @@ const IDLE: Record<Layout, Setting[]> = {
   recipe: ['titleAlign', 'titleDeco', 'lead', 'masthead', 'cover', 'meta', 'size.titleGap'],
   entry: ['titleAlign', 'titleDeco', 'lead', 'masthead', 'cover', 'meta', 'size.titleGap'],
   trip: ['titleAlign', 'titleDeco', 'lead', 'masthead', 'cover', 'meta'],
+  line: ['titleAlign', 'titleDeco', 'lead', 'masthead', 'cover', 'meta', 'size.titleGap'],
+  essay: ['titleAlign', 'titleDeco', 'lead', 'masthead', 'cover', 'meta'],
+  caption: ['titleAlign', 'titleDeco', 'lead', 'masthead', 'cover', 'meta', 'size.titleGap'],
+  roll: ['titleAlign', 'titleDeco', 'lead', 'masthead', 'cover', 'meta', 'size.titleGap'],
+  film: ['titleAlign', 'titleDeco', 'lead', 'masthead', 'cover', 'meta', 'size.titleGap'],
+  tiles: ['titleAlign', 'titleDeco', 'lead', 'masthead', 'cover', 'meta', 'size.titleGap'],
   collage: ['titleAlign', 'titleDeco', 'endMark', 'h2', 'hr', 'cover', 'dropCap', 'lead', 'size.titleGap'],
 }
 
@@ -41,6 +47,12 @@ const SAME: Partial<Record<Layout, Partial<Record<Kind, string>>>> = {
   window: { footer: 'split center=stack' },
   review: { footer: 'split center=stack' },
   recipe: { footer: 'split center=stack' },
+  essay: { footer: 'split center=stack' },
+  caption: { footer: 'split center=stack' },
+  film: { footer: 'split center=stack' },
+  roll: { footer: 'split center=stack' },
+  tiles: { footer: 'split center=stack' },
+  line: { footer: 'split center=stack' },
   invite: { h2: 'plain=center accent bar rule label number underline squiggle' },
   rail: { h2: 'plain=bar=label center accent rule=number underline=squiggle' },
   steps: { h2: 'plain=bar=rule=number=underline=squiggle=label center accent' },
@@ -57,7 +69,8 @@ const SAME: Partial<Record<Layout, Partial<Record<Kind, string>>>> = {
 }
 
 /** Does this setting change anything on such a page? */
-export function isLive({ detail }: StyleSpec, k: Setting) {
+export function isLive({ detail, fonts }: StyleSpec, k: Setting) {
+  if (k === 'headingBold' && FONT_CHOICES.find((f) => f.key === fonts.heading)?.one) return false
   if (IDLE[detail.layout].includes(k)) return false
   // a running head or a band has the name, the date and the number already
   if (k === 'footer' || k === 'number') return detail.masthead === 'none' || detail.masthead === 'line'
