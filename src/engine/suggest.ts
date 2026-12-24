@@ -1,9 +1,10 @@
+import { isSpeaker } from './page/quotecard'
 import { speakers } from './page/talk'
 import { wordsOf } from './parse'
 import { FACT, SAYS } from './structure'
 import type { Block } from './types'
 
-export type Suggestion = 'steps' | 'rail' | 'vertical' | 'quote' | 'book' | 'talk' | 'list' | 'collage'
+export type Suggestion = 'steps' | 'rail' | 'vertical' | 'quote' | 'book' | 'talk' | 'list' | 'collage' | 'excerpt' | 'marked' | 'note'
 
 const HOW_TO = /教程|步骤|怎么|如何|指南|攻略|手把手|流程|做法|入门|how to|guide|tutorial|step/i
 const STEP_HEAD = /^\s*(第?\s*[一二三四五六七八九十\d]+\s*步|step\s*\d+|\d{1,2}\s*[.、．)）])/i
@@ -48,6 +49,18 @@ export function suggestStyle(blocks: Block[]): Suggestion | null {
   // verse: nearly everything is short lines, broken by hand; the poet may stand alone
   const broken = paras.filter((b) => wordsOf(b).includes('\n')).length
   if (chinese && !items.length && !code && !facts && !who.length && lines.length >= 4 && size <= 600 && broken * 2 >= paras.length && lines.every((l) => Array.from(l.trim()).length <= 18)) return 'vertical'
+
+  // from a book: the words and where they are from, and perhaps what one thinks of them
+  if (!heads.length && !items.length && !code && !photos) {
+    const from = rest.findIndex((b) => isSpeaker(b, b.quote))
+    const said = rest[0]?.quote ? rest.findIndex((b) => !b.quote) : -1
+    const own = from > 0 ? from + 1 : said
+    if (own > 0 && own <= 8 && own < rest.length && size <= 800) return 'note'
+    if (from > 0 && from === rest.length - 1) {
+      if (size > 60 && paras.some((b) => b.type === 'paragraph' && b.runs.some((r) => r.mark))) return 'marked'
+      if (size <= 180 && /[《“"]/.test(wordsOf(rest[from]))) return 'excerpt'
+    }
+  }
 
   if (!heads.length && !items.length && !code && !facts && size <= 80 && rest.length <= 3) return 'quote'
 

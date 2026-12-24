@@ -29,7 +29,7 @@ const c = (zh: string, en: string, bg: string, text: string, heading: string, ac
   colors: { bg, text, heading, accent, muted },
 })
 
-// Nine kinds of page. Each is modelled on something printed and keeps its own
+// Thirteen kinds of page. Each is modelled on something printed and keeps its own
 // structure on every page, headings or not; colours live inside a style as palettes.
 export const PRESETS: Preset[] = [
   // A bound book: the fold and the page edges, a running head with the folio in
@@ -95,6 +95,92 @@ export const PRESETS: Preset[] = [
       c('湖蓝', 'Lake', '#BFD6E2', '#13212B', '#13212B', '#17455F', '#54707F'),
       c('胭脂', 'Rouge', '#C23A35', '#FFF3E6', '#FFF3E6', '#FFF3E6', '#F6BDAE'),
       c('夜', 'Night', '#17181A', '#EFE9DC', '#EFE9DC', '#F2BE2E', '#8B867B'),
+    ],
+  ),
+  // A line from a book: one very large quote mark, the words, and a short rule
+  // before where they are from. Centred, a second mark closes it.
+  p(
+    'excerpt',
+    '书摘',
+    'Excerpt',
+    {
+      fonts: { heading: 'serif', body: 'serif' },
+      size: { title: 24, h2: 27, body: 23, line: 1.8, para: 8, padX: 34, padY: 52, titleGap: 20 },
+      detail: {
+        layout: 'excerpt', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'line', list: 'dash',
+        mark: 'under', paper: 'grain', footer: 'center', number: 'plain',
+      },
+    },
+    [
+      // accent is the quote mark
+      c('米白', 'Paper', '#F4EFE4', '#241F1A', '#241F1A', '#A8321F', '#6E6252'),
+      c('墨绿', 'Bottle', '#1F3A34', '#F3ECDC', '#F3ECDC', '#D9B878', '#B9B79F'),
+      c('黛蓝', 'Slate', '#DCE3E6', '#1D2F3A', '#1D2F3A', '#2F5E7A', '#566A74'),
+      c('夜', 'Night', '#1A1A1C', '#EAE4D8', '#EAE4D8', '#C9553D', '#98928A'),
+    ],
+  ),
+  // A few lines on a wall, in the light that falls through a window.
+  p(
+    'window',
+    '窗光',
+    'Window',
+    {
+      fonts: { heading: 'serif', body: 'serif' },
+      size: { title: 24, h2: 26, body: 22, line: 1.86, para: 6, padX: 46, padY: 56, titleGap: 20 },
+      detail: {
+        layout: 'window', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'line', list: 'dash',
+        mark: 'under', paper: 'grain', footer: 'center', number: 'plain',
+      },
+    },
+    [
+      // bg is the light, accent the wall
+      c('午后', 'Afternoon', '#F6E3C2', '#33200F', '#33200F', '#A98058', '#6B4F33'),
+      c('月色', 'Moonlight', '#CDD7DC', '#1B242C', '#1B242C', '#4A5966', '#46545F'),
+      c('清晨', 'Morning', '#E9ECD9', '#1F2A20', '#1F2A20', '#8A9D84', '#52614F'),
+      c('傍晚', 'Dusk', '#F8D0AC', '#3A1B12', '#3A1B12', '#A4553F', '#7A3F2C'),
+    ],
+  ),
+  // A page of a book with one sentence underlined: mark it, and the rest steps
+  // back.
+  p(
+    'marked',
+    '划线',
+    'Underlined',
+    {
+      fonts: { heading: 'serif', body: 'serif' },
+      size: { title: 24, h2: 17, body: 17, line: 1.98, para: 0, padX: 38, padY: 50, titleGap: 24 },
+      detail: {
+        layout: 'marked', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'plain', hr: 'stars', list: 'cn',
+        mark: 'under', paper: 'grain', indent: true, footer: 'split', number: 'plain',
+      },
+    },
+    [
+      // accent is the pen
+      c('旧书', 'Old book', '#F5F0E5', '#2B2620', '#1C1712', '#C2462F', '#7B705F'),
+      c('铅笔', 'Pencil', '#F1F0EC', '#2A2A28', '#151514', '#4C4C4A', '#737370'),
+      c('蓝笔', 'Blue pen', '#EEF1F1', '#232B31', '#10181F', '#2B5FA8', '#6A757B'),
+      c('夜读', 'Night', '#1C1B1A', '#CFC8BB', '#F4EDDF', '#D98A4B', '#8E877B'),
+    ],
+  ),
+  // Somebody's words on a band of colour, one's own on the paper below.
+  p(
+    'note',
+    '感想',
+    'Response',
+    {
+      fonts: { heading: 'serif', body: 'serif' },
+      size: { title: 24, h2: 18, body: 16, line: 1.92, para: 10, padX: 30, padY: 46, titleGap: 18 },
+      detail: {
+        layout: 'note', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'short', list: 'dash',
+        mark: 'under', footer: 'split', number: 'plain',
+      },
+    },
+    [
+      // accent is the band
+      c('枣红', 'Oxblood', '#F7F5F0', '#2B2622', '#1C1714', '#8C2F23', '#7A7167'),
+      c('松绿', 'Pine', '#F4F4EC', '#232A26', '#141A17', '#2C5547', '#6B746D'),
+      c('藏青', 'Navy', '#F2F3F4', '#232830', '#121720', '#2A4065', '#6A717B'),
+      c('夜', 'Night', '#17181A', '#D2CDC3', '#F1ECE1', '#D9B878', '#8D887F'),
     ],
   ),
   // A magazine grid: heavy rules, numbers, author and date hanging in a narrow

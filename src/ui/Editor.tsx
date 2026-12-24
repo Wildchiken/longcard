@@ -307,7 +307,7 @@ export function Editor({ before, after }: { before?: ReactNode; after?: ReactNod
       const to = d && styleFor(d.content, d.settings.styleId)
       const p = to && presetById(to)
       if (!p) return
-      const why = t(({ steps: 'whySteps', rail: 'whyRail', vertical: 'whyVertical', quote: 'whyQuote', book: 'whyBook', talk: 'whyTalk', list: 'whyList', collage: 'whyCollage' } as const)[to])
+      const why = t(({ steps: 'whySteps', rail: 'whyRail', vertical: 'whyVertical', quote: 'whyQuote', book: 'whyBook', talk: 'whyTalk', list: 'whyList', collage: 'whyCollage', excerpt: 'whyExcerpt', marked: 'whyMarked', note: 'whyNote' } as const)[to])
       toast(t('tryStyle', { why, name: p[useLang.getState().lang] }), { label: t('useIt'), run: () => pickStyle(p.id, p.spec) })
     }, 200)
 

@@ -228,3 +228,85 @@ export function hexA(hex: string, a: number) {
   const n = parseInt(hex.slice(1), 16)
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`
 }
+
+/** Late light through a window on a wall, with the shadow of a branch in it.
+ *  Safari cannot blur what is drawn, only its shadow: so everything is drawn
+ *  outside of the canvas, and what shows are the shadows. */
+export function windowLight(ctx: CanvasRenderingContext2D, w: number, h: number, scale: number, c: { light: string; wall: string; shade: string }) {
+  const U = w / 360
+  ctx.fillStyle = c.wall
+  ctx.fillRect(0, 0, w, h)
+  const side = ctx.createLinearGradient(0, 0, w, 0)
+  side.addColorStop(0, 'rgba(255,255,255,0.1)')
+  side.addColorStop(1, 'rgba(0,0,0,0.12)')
+  ctx.fillStyle = side
+  ctx.fillRect(0, 0, w, h)
+
+  const far = w * 3
+  const soft = (color: string, blur: number, draw: () => void) => {
+    ctx.save()
+    ctx.shadowColor = color
+    ctx.shadowBlur = blur * U * scale
+    ctx.shadowOffsetX = far * scale
+    ctx.fillStyle = '#000'
+    draw()
+    ctx.restore()
+  }
+  // two rows of panes, leaning; the last ones go on below the page
+  const lean = -34 / 480
+  const at = (x: number, y: number, dx: number) => [x * U + (y - 240 * U) * lean - dx, y + (x - 180) * U * 0.1] as const
+  const pane = (x0: number, y0: number, x1: number, y1: number, dx: number) => {
+    ctx.moveTo(...at(x0, y0, dx))
+    ctx.lineTo(...at(x1, y0, dx))
+    ctx.lineTo(...at(x1, y1, dx))
+    ctx.lineTo(...at(x0, y1, dx))
+    ctx.closePath()
+  }
+  const step = 158 * U
+  const panes = (dx: number) => {
+    ctx.beginPath()
+    for (let y = 34 * U - step * 0.42; y < h + step; y += step)
+      for (const x of [26, 188]) pane(x, Math.max(26 * U, y), x + 153, y + step - 9 * U, dx)
+  }
+  soft(c.light, 9, () => {
+    panes(far)
+    ctx.fill()
+  })
+
+  // twigs that hang in from above, darkest nowhere: one shape, one shadow
+  const r = rng(23)
+  ctx.save()
+  panes(0)
+  ctx.clip()
+  soft(hexA(c.shade, 0.32), 5, () => {
+    ctx.beginPath()
+    for (let k = 0; k < 6; k++) {
+      let x = (205 + k * 28 + r() * 16) * U
+      let y = (-14 + r() * 26) * U
+      let a = 1.62 + r() * 0.7
+      const n = 6 + Math.floor(r() * 5)
+      for (let i = 0; i < n; i++) {
+        const gap = (14 + r() * 4) * U
+        const [nx, ny] = [x + Math.cos(a) * gap, y + Math.sin(a) * gap]
+        const [sx, sy] = [-Math.sin(a) * 0.9 * U, Math.cos(a) * 0.9 * U]
+        ctx.moveTo(x - far, y)
+        ctx.lineTo(x - far + (nx - x) / 2 - sx, (y + ny) / 2 - sy)
+        ctx.lineTo(nx - far, ny)
+        ctx.lineTo(x - far + (nx - x) / 2 + sx, (y + ny) / 2 + sy)
+        ctx.closePath()
+        // the last leaf goes on where the twig ends
+        const b = i === n - 1 ? a : a + (i % 2 ? 1 : -1) * (0.62 + r() * 0.35)
+        const l = (27 + r() * 13) * U
+        const to = (along: number, off: number) => [nx - far + Math.cos(b) * along - Math.sin(b) * off, ny + Math.sin(b) * along + Math.cos(b) * off] as const
+        ctx.moveTo(nx - far, ny)
+        ctx.quadraticCurveTo(...to(l * 0.42, -l * 0.36), ...to(l, 0))
+        ctx.quadraticCurveTo(...to(l * 0.42, l * 0.36), nx - far, ny)
+        x = nx
+        y = ny
+        a += (r() - 0.45) * 0.16
+      }
+    }
+    ctx.fill()
+  })
+  ctx.restore()
+}

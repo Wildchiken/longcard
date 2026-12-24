@@ -5,7 +5,7 @@ const EN = [['cover', 'rail', 'quote'], ['book', 'steps', 'vertical'], ['collage
 const COL = { desk: [['cover', 'list', 'talk'], ['book', 'collage', 'rail'], ['quote', 'vertical', 'steps']], phone: [['cover', 'book', 'vertical', 'collage'], ['quote', 'steps', 'talk', 'list', 'rail']] }
 for (const lang of process.argv[2]?.split(',') ?? ['zh', 'en']) {
   const im = {}
-  for (const sid of Object.keys(NAMES.zh)) { const [a] = await pages(p, { sid, text: NINE[lang][sid].replace(/'/g, '’'), sign: lang === 'zh' || sid === 'vertical' ? '阿木' : 'Amu' }, { scale: 0.75 }); im[sid] = a }
+  for (const sid of Object.keys(NINE.zh)) { const [a] = await pages(p, { sid, text: NINE[lang][sid].replace(/'/g, '’'), sign: lang === 'zh' || sid === 'vertical' ? '阿木' : 'Amu' }, { scale: 0.75 }); im[sid] = a }
   console.log(lang, Object.entries(im).map(([k, a]) => k + ' ' + a.full).join(', '))
   for (const [k, W, w, gap, vg, fs] of [['desk', 838, 258, 32, 26, 13], ['phone', 324, 153, 18, 16, 12]]) {
     const set = lang === 'en' && k !== 'phone' ? EN : COL[k]

@@ -147,7 +147,7 @@ export function makeKit(input: LayoutInput) {
       font(run) {
         if (run.code) return fontString(T.code.font, base.size * 0.86)
         let f: FontSpec = baseFont
-        if (opts.rich && run.bold) f = { ...T.bold.font, italic: f.italic || run.italic }
+        if (opts.rich && (run.bold || (run.mark && T.mark.ink))) f = { ...T.bold.font, italic: f.italic || run.italic }
         else if (run.italic) f = opts.rich ? T.italic.font : { ...f, italic: true }
         else if (run.bold) f = { ...f, weight: Math.max(f.weight, 700) }
         return fontString(f, base.size)
@@ -156,6 +156,7 @@ export function makeKit(input: LayoutInput) {
         if (run.mark && T.mark.kind === 'invert') return T.mark.text ?? '#fff'
         // titles and labels are of one colour
         if (!opts.rich) return opts.color ?? base.color
+        if (run.mark && T.mark.ink) return T.mark.ink
         if (run.code) return T.code.color
         if (run.link) return T.link.color
         if (opts.rich && run.bold && T.bold.color) return T.bold.color
@@ -199,6 +200,7 @@ export function makeKit(input: LayoutInput) {
         const { kind, color } = T.mark
         if (kind === 'band') along(under, 'mark', a, ax, 2, 0.42, size * 0.52, color)
         else if (kind === 'under') along(under, 'mark', a, ax, 0, -0.1, Math.max(3, size * 0.16), color)
+        else if (kind === 'line') along(under, 'mark', a, ax, 0, -0.24, Math.max(3, size * 0.06), color)
         else if (kind === 'box') along(under, 'mark', a, ax, size * 0.15, 0.9, size * 1.2, color, size * 0.1)
         else along(under, 'mark', a, ax, size * 0.1, 0.92, size * 1.18, color)
       }

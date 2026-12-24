@@ -5,6 +5,7 @@ import { isSection, makeKit, textOf, type LayoutInput } from './page/kit'
 import { paginate, type Paged } from './page/paginate'
 import { isArticle, isSpeaker, quoteScale } from './page/quotecard'
 import { opening, titleFirst } from './page/collage'
+import { noteOn } from './page/note'
 import { asSteps } from './page/section'
 import { turns } from './page/talk'
 import { PAGE_WIDTH, type Block, type Page, type Run } from './types'
@@ -31,9 +32,14 @@ export function layout(input: LayoutInput): Page[] {
   if (T.section?.kind === 'bands') input = { ...input, blocks: asSteps(blocks) }
   if (T.quoteCard && !isArticle(blocks)) return quote({ ...input, blocks: quoted(blocks) })
   if (T.quoteCard) input = { ...input, theme: T.quoteCard.article }
+  if (T.faded && blocks.some((b) => 'runs' in b && b.type !== 'heading' && b.runs.some((r) => r.mark))) input = { ...input, theme: stepBack(T, T.faded) }
   const pages = settings.mode === 'cards' ? cards(input) : compose(input).pages
+  if (T.quoteCard) return pages.map((p) => ({ ...p, article: true }))
   return T.vertical ? pages.map((p) => framed(makeKit(input), p)) : pages
 }
+
+/** All words but the marked ones in a paler ink. */
+const stepBack = (T: Theme, color: string): Theme => ({ ...T, body: { ...T.body, color }, bold: { ...T.bold, color }, italic: { ...T.italic, color }, quote: { ...T.quote, color } })
 
 /** A title is set in one piece: a link or a word of code in it looks like the rest. */
 function plainRuns(runs: Run[]): Run[] {
@@ -182,7 +188,7 @@ function compose(input: LayoutInput, { scale = 1, said = 'first', cover: wanted 
   const front = makeKit(input)
   let words: Run[] | null = null
   const title = blocks[0]
-  if (kit.cards && wanted && !T.quoteCard && title?.type === 'heading' && title.level === 1) {
+  if (kit.cards && wanted && !T.quoteCard && !noteOn(kit, blocks) && title?.type === 'heading' && title.level === 1) {
     // the photograph on the cover speaks for itself
     const shot = T.collage ? opening(blocks) : null
     const photo = shot ? null : coverPhoto(kit, blocks)

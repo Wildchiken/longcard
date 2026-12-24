@@ -11,6 +11,7 @@ import { useStyles } from '../store/styles'
 import { PRESETS } from '../style/presets'
 import type { StyleSpec } from '../style/spec'
 import { byArrows } from './parts'
+import { useToast } from './hooks'
 import { PageCanvas } from './Preview'
 
 /** The opening of a text, so that every style shows its words. Photographs
@@ -107,12 +108,18 @@ export function StyleBoard({ go, rows }: { go: boolean; rows: boolean }) {
 
   const wordsFor = (spec: StyleSpec) => (spec.detail.layout === 'collage' ? seen.photos : seen.words) || snippet(sampleFor(lang))
   const known = PRESETS.some((p) => p.id === current) || templates.some((x) => 'tpl:' + x.id === current)
+  const toast = useToast((s) => s.show)
+  const choose = (id: string, fresh: StyleSpec) => {
+    pickStyle(id, fresh)
+    // it lives from one marked sentence
+    if (fresh.detail.layout === 'marked' && doc.content.trim() && !/==[^=\s]/.test(doc.content)) toast(t('markFirst'))
+  }
   const card = (id: string, name: string, fresh: StyleSpec, first: boolean, small: boolean) => {
     const on = current === id
     const spec = on ? style : (tuned[id] ?? fresh)
     const changed = on ? isTuned(style, baseOf(doc.settings)) : !!tuned[id]
     return (
-      <button key={id} className={'style-card' + (small ? ' is-row' : '')} role="radio" aria-checked={on} tabIndex={on || (!known && first) ? 0 : -1} onClick={() => pickStyle(id, fresh)}>
+      <button key={id} className={'style-card' + (small ? ' is-row' : '')} role="radio" aria-checked={on} tabIndex={on || (!known && first) ? 0 : -1} onClick={() => choose(id, fresh)}>
         {small ? <i className="dot" style={{ '--a': spec.colors.bg, '--b': spec.colors.accent } as CSSProperties} /> : <Thumb id={id} spec={spec} content={wordsFor(spec)} go={go} />}
         <span>{name}</span>
         {changed && <i className="tuned" role="img" aria-label={t('modified')} title={t('modified')} />}

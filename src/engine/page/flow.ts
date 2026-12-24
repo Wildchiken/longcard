@@ -10,7 +10,8 @@ import { CELL, cell, formGroup, formHead, formItem, formQuote, itemAt } from './
 import { HAN, U, baselineIn, isSection, readingTime, scaled, shift, textOf, type Box, type Kit, type Styler } from './kit'
 import { SIGNS } from './marks'
 import { photo, photos } from './photos'
-import { clauses, closingBracket, isSpeaker, openingBracket, speaker } from './quotecard'
+import { noteHead } from './note'
+import { clauses, closingBracket, closingMark, isSpeaker, openingBracket, speaker } from './quotecard'
 import { bubble, codeBubble, narration, tableBubble, talkOpener } from './talk'
 import { railClosing, railOpener, sectionHeading } from './section'
 import { table } from './table'
@@ -44,6 +45,8 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
   let dropCapPending = true
   let leadPending = false
   let titled = !!T.collage
+  /** a quote that ends with a mark has it */
+  let shut = false
   /** sheets of code so far, numbered apart from bubbles and slips */
   let sheets = 9000
   const count = { 1: 0, 2: 0, 3: 0 }
@@ -231,7 +234,17 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
       return
     }
     if (T.quoteCard && isSpeaker(b)) {
+      const mark = shut ? null : closingMark(kit)
+      if (mark) boxes.push(mark)
+      shut = true
       boxes.push(...speaker(kit, b.runs, at.x, at.w))
+      return
+    }
+    // where the words are from, in small print
+    if (T.faded && isSpeaker(b, b.quote)) {
+      const small: TextStyle = { font: T.footer.font, size: 13.5 * U * s, lineHeight: 1.7, color: T.footer.color }
+      const who = [{ ...b.runs[0], text: b.runs[0].text.replace(/^\s*([—–-]{1,2})\s*/, '$1 ') }, ...b.runs.slice(1)]
+      boxes.push(...kit.textBoxes(who, small, { ...at, st: kit.styler(small, { rich: false }), mt: body.size * 1.3, mb: Math.max(paraGap, body.size * 1.5), quote: b.quote }))
       return
     }
     const st = kit.styler(body, {
@@ -365,6 +378,15 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
       return set
     })
 
+  if (T.note) {
+    const head = noteHead(kit, blocks)
+    if (head) {
+      boxes.push(head.box)
+      blocks = head.rest
+      if (head.titled) titled = true
+    }
+  }
+
   let source = ''
   if (T.quoteCard) {
     if (blocks[0]?.type === 'heading' && blocks[0].level === 1) {
@@ -431,6 +453,8 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
 
   if (T.quoteCard) {
     if (boxes.length) boxes[boxes.length - 1].keep = true
+    const mark = shut ? null : closingMark(kit)
+    if (mark) boxes.push(mark)
     boxes.push(closingBracket(kit, source))
   }
   if (T.endMark) endMark(kit, boxes, body)
