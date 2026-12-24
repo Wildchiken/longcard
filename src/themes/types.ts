@@ -160,6 +160,10 @@ export interface Theme {
   /** a review: the score and the last words in `color`, stars not given in `off`;
    *  `fade` is the paper, so far let through */
   review?: { color: string; off: string; small: TextStyle; fade: (alpha: number) => string }
+  /** a year in numbers: their colours in turn, the rules between them, what they count */
+  year?: { colors: string[]; line: string; title: TextStyle; label: TextStyle; small: string }
+  /** an invitation: the line over the title, the rule under it, and who asks */
+  invite?: { line: string; over: TextStyle; host: TextStyle }
   /** an excerpt on a band of colour at the top, one's own words below it */
   note?: { fill: string; ink: string; mark: string; words: TextStyle; source: TextStyle }
   /**

@@ -195,9 +195,19 @@ export const EVERYDAY = {
     review: '# Night Boat\n\n![](lc:boat)\n\n8.5\n\nSlow at first. Then the lamp came on, and I never looked at my phone again.\n\nBest seen alone',
   },
 }
+export const OCCASIONS = {
+  zh: {
+    year: '# 阿木的 2026\n\n31 本书读完了\n\n4 次看海\n\n212 顿自己做的饭\n\n还有 1 只猫，是在楼下捡的。',
+    invite: '请你来\n\n# 搬新家 吃火锅\n\n一月二日　星期六　晚六点\n青石巷 12 号 三楼\n带上胃口就行\n\n阿木 和 小满',
+  },
+  en: {
+    year: '# Amu’s 2026\n\n31 books finished\n\n4 trips to the sea\n\n212 dinners at home\n\nAnd one cat, found downstairs.',
+    invite: '# Come and see our new place\n\nSaturday, January 2, 6 pm\n12 Qingshi Lane, third floor\n\nJust bring your appetite.\n\nAmu and Xiaoman',
+  },
+}
 export const NAMES = {
-  zh: { book: '书页', cover: '海报', quote: '引文', rail: '边栏', steps: '步骤', vertical: '竖排', talk: '对话', list: '清单', collage: '拼贴', excerpt: '书摘', window: '窗光', marked: '划线', note: '感想', letter: '信', diary: '日记', review: '短评' },
-  en: { book: 'Book', cover: 'Poster', quote: 'Quote', rail: 'Rail', steps: 'Steps', vertical: 'Vertical', talk: 'Talk', list: 'List', collage: 'Collage', excerpt: 'Excerpt', window: 'Window', marked: 'Marked', note: 'Response', letter: 'Letter', diary: 'Diary', review: 'Review' },
+  zh: { book: '书页', cover: '海报', quote: '引文', rail: '边栏', steps: '步骤', vertical: '竖排', talk: '对话', list: '清单', collage: '拼贴', excerpt: '书摘', window: '窗光', marked: '划线', note: '感想', letter: '信', diary: '日记', review: '短评', year: '小结', invite: '请柬' },
+  en: { book: 'Book', cover: 'Poster', quote: 'Quote', rail: 'Rail', steps: 'Steps', vertical: 'Vertical', talk: 'Talk', list: 'List', collage: 'Collage', excerpt: 'Excerpt', window: 'Window', marked: 'Marked', note: 'Response', letter: 'Letter', diary: 'Diary', review: 'Review', year: 'Recap', invite: 'Invite' },
 }
 NINE.zh.cover = `周六旧物集市
 

@@ -21,6 +21,8 @@ export const OPTION_LABELS: { [K in keyof typeof DETAIL_OPTIONS]: Record<(typeof
     letter: { zh: '信', en: 'Letter' },
     diary: { zh: '日记', en: 'Diary' },
     review: { zh: '短评', en: 'Review' },
+    year: { zh: '小结', en: 'Recap' },
+    invite: { zh: '请柬', en: 'Invite' },
   },
   titleAlign: { left: { zh: '左对齐', en: 'Left' }, center: { zh: '居中', en: 'Centre' } },
   titleDeco: {

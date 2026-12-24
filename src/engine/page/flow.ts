@@ -3,7 +3,7 @@ import { fontString } from '../fonts'
 import { breakLines, codeLines } from '../linebreak'
 import { drawOps } from '../paint'
 import { wordsOf } from '../parse'
-import { PAGE_WIDTH, RATIO_HEIGHT, type Block, type Op } from '../types'
+import { PAGE_WIDTH, RATIO_HEIGHT, type Block, type Op, type Run } from '../types'
 import { poster } from './cover'
 import { collage } from './collage'
 import { CELL, cell, formGroup, formHead, formItem, formQuote, itemAt } from './form'
@@ -12,6 +12,7 @@ import { SIGNS } from './marks'
 import { photo, photos } from './photos'
 import { noteHead } from './note'
 import { diaryHead, letterEnd, letterOf, reviewHead, verdictOf, type Letter } from './everyday'
+import { hostLine, invitation, yearRows } from './occasions'
 import { clauses, closingBracket, closingMark, isSpeaker, openingBracket, speaker } from './quotecard'
 import { bubble, codeBubble, narration, tableBubble, talkOpener } from './talk'
 import { railClosing, railOpener, sectionHeading } from './section'
@@ -50,6 +51,7 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
   let shut = false
   let letter: Letter | null = null
   let verdict: Block | null = null
+  let host: Run[] | null = null
   /** sheets of code so far, numbered apart from bubbles and slips */
   let sheets = 9000
   const count = { 1: 0, 2: 0, 3: 0 }
@@ -280,9 +282,11 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
     const edge = T.colophon && !inQuote && (verse || (headlike && blocks.some(isVerse))) ? Math.max(first, verseEdge(at.w)) : null
     const short = !!T.quoteCard && !inQuote && !verse && Array.from(plain).length <= 90
     const runs = short ? clauses(kit, b.runs, st.font(b.runs[0] ?? { text: '' }), at.w) : b.runs
+    // a few lines stand in the middle; more than that is read from the left
+    const style: TextStyle = T.invite && Array.from(plain).length > 60 && !verse ? { ...body, align: 'left', justify: true } : body
     boxes.push(
-      ...kit.textBoxes(runs, body, {
-        ...at, st, mt: headlike ? Math.max(gap, adv * 0.5) : gap, mb: gap, quote: b.quote, keepAll: headlike, balance: short,
+      ...kit.textBoxes(runs, style, {
+        ...at, st, mt: headlike ? Math.max(gap, adv * 0.5) : gap, mb: gap, quote: b.quote, keepAll: headlike, balance: short || (!!T.invite && style === body),
         indent: edge !== null ? () => edge : first ? (k) => (k === 0 || (verse && !wish) ? first : 0) : undefined,
       }),
     )
@@ -416,6 +420,21 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
     }
     verdict = verdictOf(blocks)
   }
+  if (T.year) {
+    const head = yearRows(kit, blocks)
+    if (head) {
+      boxes.push(...head.boxes)
+      blocks = head.rest
+      titled = true
+    }
+  }
+  if (T.invite) {
+    const head = invitation(kit, blocks)
+    boxes.push(...head.boxes)
+    blocks = head.rest
+    host = head.host
+    titled = true
+  }
   if (T.letter) {
     letter = letterOf(kit, blocks)
     blocks = letter.body
@@ -494,6 +513,10 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
   if (letter) {
     if (boxes.length && letter.sign.length) boxes[boxes.length - 1].keep = true
     boxes.push(...letterEnd(kit, letter.sign, body))
+  }
+  if (host) {
+    if (boxes.length) boxes[boxes.length - 1].keep = true
+    boxes.push(...hostLine(kit, host))
   }
   if (T.endMark) endMark(kit, boxes, body)
   // the date closes an essay; without a title, so does the name

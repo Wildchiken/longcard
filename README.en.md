@@ -20,7 +20,7 @@ Works in the browser on a phone or a computer. No sign-up, nothing to install.�
 
 On a computer you write on the left and the picture follows on the right. On a phone you write first, then tap Preview to pick a style.
 
-## Sixteen styles
+## Eighteen styles
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/readme/nine-phone-en.webp">
@@ -59,6 +59,16 @@ And three for ordinary days:
 - **Letter**: writing paper that has been folded. Begin with “Dear Ann,”; your name and the date go to the lower right, unless you sign it yourself.
 - **Diary**: the day in very large figures. A first line like “Dec 24, snow” sets the day; otherwise it is the date of the text.
 - **Review**: a film or a book. Put a picture under the title, and “8.5”, “4/5” or “★★★★☆” on a line of its own as the score.
+
+And two for occasions:
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/readme/occasions-phone-en.webp">
+  <img src="docs/readme/occasions-en.webp" width="838" alt="Two cards: a recap of three very large numbers with what they count beside them, and a red invitation inside a double line with everything in the middle">
+</picture>
+
+- **Recap**: a year or a month in numbers. One to a line, such as “31 books finished” or “Running: 420 km”; the numbers are set large, and a line below may say more.
+- **Invite**: weddings, birthdays, a new home. Write a title, when and where; the last line is who asks, or else the name in your settings.
 
 Each style has four palettes. Fonts, sizes, spacing and colours can all be changed, and a changed style can be saved as a template.
 
@@ -134,7 +144,7 @@ npm run build
 The pictures are not screenshots of a web page. `src/engine/` works out where every character goes and paints it on a canvas; preview and export are the same code. Long images are painted and written to the PNG strip by strip: 18,000 characters came out as one PNG of 3240 × 326109 pixels, at full size.
 
 - `src/engine/`　parsing, line breaking, paging, painting, export
-- `src/style/`　the sixteen styles and their palettes
+- `src/style/`　the eighteen styles and their palettes
 - `src/editor/`　the editor
 - `src/store/`　documents, pictures, fonts, templates, backup
 - `src/ui/`　the interface

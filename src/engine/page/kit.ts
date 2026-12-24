@@ -141,7 +141,9 @@ export type Kit = ReturnType<typeof makeKit>
 export function makeKit(input: LayoutInput) {
   const { theme: T, settings, measure } = input
   const cards = settings.mode === 'cards'
-  const pad = cards ? T.cardPadding : T.padding
+  const given = cards ? T.cardPadding : T.padding
+  // on a square card there is little room inside the lines of an invitation
+  const pad = T.invite && cards && settings.ratio === '1:1' ? { ...given, top: given.top * 0.74, bottom: given.bottom * 0.72 } : given
 
   const styler = (base: TextStyle, opts: { rich: boolean; font?: FontSpec; color?: string }): Styler => {
     const baseFont = opts.font ?? base.font
