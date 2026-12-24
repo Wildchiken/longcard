@@ -1,6 +1,7 @@
 import { fontString } from '../engine/fonts'
 import { shorten } from '../engine/paint'
 import { dotGrid, fibres, grain, hexA, rng, squiggle, tape, windowLight } from '../themes/kit'
+import { BAND } from '../engine/page/handy'
 import type { Op } from '../engine/types'
 import type { FontSpec, HeadingStyle, Theme } from '../themes/types'
 import { FONT_CHOICES, UNIT as U, type FontKey, type StyleSpec } from './spec'
@@ -94,6 +95,11 @@ function build(S: StyleSpec, id: string): Theme {
   const isReview = D.layout === 'review'
   const isYear = D.layout === 'year'
   const isInvite = D.layout === 'invite'
+  const isRecipe = D.layout === 'recipe'
+  const isEntry = D.layout === 'entry'
+  const isTrip = D.layout === 'trip'
+  /** has a head of its own, on cards too */
+  const isOwn = isLetter || isDiary || isReview || isYear || isInvite || isRecipe || isEntry || isTrip
   const isVertical = D.layout === 'vertical'
   /** a bound book, with running heads */
   const running = D.masthead === 'running'
@@ -116,7 +122,7 @@ function build(S: StyleSpec, id: string): Theme {
   // ── title (first heading of a long image) ──
   const hero = D.titleDeco === 'hero'
   // some pages set their title themselves, without any of these
-  const titleColor = (D.titleDeco === 'stamp' || hero) && !isVertical && !isForm && !isQuote && !isDiary && !isReview && !isNote && !isYear && !isInvite ? C.bg : C.heading
+  const titleColor = (D.titleDeco === 'stamp' || hero) && !isVertical && !isForm && !isQuote && !isOwn && !isNote ? C.bg : C.heading
   const h1: HeadingStyle = {
     font: { ...hf, weight: D.headingBold ? 900 : 400 },
     size: z.title * U,
@@ -395,6 +401,10 @@ function build(S: StyleSpec, id: string): Theme {
     else if (D.masthead !== 'none' && !info.page.cover) masthead(ctx, w, pad.x, info)
     if (isMarked) gutter(ctx, h)
     if (isLetter) folds(ctx, w, h, info.page.ops)
+    if (isRecipe) {
+      ctx.fillStyle = C.accent
+      ctx.fillRect(0, 0, BAND, h)
+    }
     if (isInvite) {
       ctx.strokeStyle = C.accent
       for (const [d, lw] of [[14, 1], [18.5, 0.5]]) {
@@ -602,7 +612,7 @@ function build(S: StyleSpec, id: string): Theme {
     sub: { font: bf, size: (z.body + 0.5) * U, lineHeight: 1.75, color: isRail || isBands ? C.text : C.muted, align: D.titleAlign },
     valign: D.cover === 'bottom' ? 'bottom' : D.cover === 'top' || poster ? 'top' : 'center',
     paint(ctx, w, h, info) {
-      if (D.layout === 'cover' || running || isQuote || isRail || isBands || isTalk || isForm || isBoard || isMarked || isNote || isLetter || isDiary || isReview || isYear || isInvite || (D.layout === 'vertical' && info.page.ops[0]?.k === 'rect')) return
+      if (D.layout === 'cover' || running || isQuote || isRail || isBands || isTalk || isForm || isBoard || isMarked || isNote || isOwn || (D.layout === 'vertical' && info.page.ops[0]?.k === 'rect')) return
       const x = cardPadding.x
       ctx.fillStyle = C.muted
       ctx.font = fontString(bf, 11 * U)
@@ -755,7 +765,7 @@ function build(S: StyleSpec, id: string): Theme {
       layout: D.footer,
       numberStyle: D.number,
       headed: D.masthead !== 'none',
-      once: isCover || isLetter || isDiary || isReview || isYear || isInvite || isQuote || isVertical || D.meta,
+      once: isCover || isOwn || isQuote || isVertical || D.meta,
       running: isRail,
       // the running head or the band already carries the number
       hidden: running || D.masthead === 'band',
@@ -800,6 +810,44 @@ function build(S: StyleSpec, id: string): Theme {
       },
     }
   }
+  if (isRecipe) {
+    const ink = legible(C.bg, isDark(C.accent) ? '#FFFFFF' : '#000000', [C.accent])
+    return {
+      ...theme,
+      minAspect: 4 / 3,
+      headings: { ...theme.headings, 1: { ...h1, color: ink } },
+      recipe: {
+        ink,
+        color: accentText,
+        line: mix(C.bg, C.muted, 0.36),
+        facts: { font: { ...bf, weight: 700 }, size: 13 * U, lineHeight: 1.65, color: ink },
+        small: { font: bf, size: 10.5 * U, lineHeight: 1.6, color: legible(mix(C.accent, ink, 0.8), ink, [C.accent]) },
+      },
+    }
+  }
+  if (isEntry)
+    return {
+      ...theme,
+      minAspect: 4 / 3,
+      headings: { ...theme.headings, 1: { ...h1, size: z.title * 1.5 * U, lineHeight: 1.18 } },
+      entry: {
+        sound: { font: bf, size: 17 * U, lineHeight: 1.5, color: accentText },
+        tag: { font: { ...bf, weight: 700 }, size: 12.5 * U, lineHeight: 1.5, color: C.heading },
+        line: C.heading,
+        remark: C.muted,
+      },
+    }
+  if (isTrip)
+    return {
+      ...theme,
+      minAspect: 4 / 3,
+      trip: {
+        color: accentText,
+        paper: C.bg,
+        name: { font: { ...hf, weight: 900 }, size: (z.body + 2) * U, lineHeight: 1.45, color: C.heading },
+        note: { font: bf, size: (z.body - 1.5) * U, lineHeight: 1.6, color: C.muted },
+      },
+    }
   if (isMarked) return { ...theme, faded: C.muted, minAspect: 4 / 3 }
   if (isNote) {
     const loud = legible(C.bg, isDark(C.accent) ? '#FFFFFF' : '#000000', [C.accent])

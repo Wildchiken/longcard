@@ -129,13 +129,15 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): Paged {
   if (!cards && T.minAspect && height < PAGE_WIDTH * T.minAspect) {
     const full = Math.round(PAGE_WIDTH * T.minAspect)
     // a band of colour stays at the top, and a page of a book begins there
-    const share = T.note || T.letter || T.diary || T.year || T.invite ? 0 : T.review ? (bareTitle ? 0.34 : 0) : T.faded ? 0.3 : 0.5
+    const share = T.note || T.letter || T.diary || T.year || T.invite || T.recipe || T.entry || T.trip ? 0 : T.review ? (bareTitle ? 0.34 : 0) : T.faded ? 0.3 : 0.5
     if (share) for (const p of sheets) lower(p, (full - height) * share)
     height = full
   }
   // a quote sits in the middle of its card, a board hangs a little higher, and so does a talk of a few words
   const drop = !cards ? 0 : T.quoteCard ? 0.5 : T.collage ? 0.42 : T.talk && sheets.length === 1 ? 0.4 : bareTitle ? 0.34 : 0
   if (drop) for (const p of sheets) lower(p, Math.max(0, (foot - p.bottom) * drop))
+  for (const p of sheets)
+    for (const { box } of p.set) if (box.base) p.ops.push(...shift(box.base.ops, Math.min(height, Math.max(box.base.least, PAGE_WIDTH * 1.7))))
   // a printed form goes on to its foot
   if (cards && T.form) for (const p of sheets) p.under.push(...formFoot(kit, p.bottom, foot, p.torn))
 

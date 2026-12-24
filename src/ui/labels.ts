@@ -23,6 +23,9 @@ export const OPTION_LABELS: { [K in keyof typeof DETAIL_OPTIONS]: Record<(typeof
     review: { zh: '短评', en: 'Review' },
     year: { zh: '小结', en: 'Recap' },
     invite: { zh: '请柬', en: 'Invite' },
+    recipe: { zh: '菜谱', en: 'Recipe' },
+    entry: { zh: '词条', en: 'Word' },
+    trip: { zh: '行程', en: 'Day plan' },
   },
   titleAlign: { left: { zh: '左对齐', en: 'Left' }, center: { zh: '居中', en: 'Centre' } },
   titleDeco: {

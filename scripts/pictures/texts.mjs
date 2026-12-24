@@ -205,9 +205,21 @@ export const OCCASIONS = {
     invite: '# Come and see our new place\n\nSaturday, January 2, 6 pm\n12 Qingshi Lane, third floor\n\nJust bring your appetite.\n\nAmu and Xiaoman',
   },
 }
+export const HANDY = {
+  zh: {
+    recipe: '# 番茄炒蛋\n\n2 人份 · 10 分钟\n\n- 番茄 2 个\n- 鸡蛋 3 个\n- 糖 1 小勺\n- 盐 少许\n\n1. 鸡蛋打散，热油下锅，凝固就盛出。\n2. 番茄切块，炒到出沙，放糖和盐。\n3. 鸡蛋回锅，翻两下关火。',
+    entry: '# 落苏\n\nluò sū 名词\n\n江浙一带对茄子的叫法。\n\n> “今朝落苏蛮新鲜，\n> 买两根回去蒸蒸。”\n\n蒸熟撕开，拌酱油和麻油，夏天就吃这个。',
+    trip: '# 岛上一天\n\n![](lc:noon)\n\n06:40 码头看日出\n风大，多穿一件\n\n09:00 环岛骑车\n一圈 14 公里\n\n12:30 阿婆面馆\n点小份就够\n\n17:50 灯塔\n最后一班船 18:30',
+  },
+  en: {
+    recipe: '# Tomato and Eggs\n\nServes 2 · 10 minutes\n\n- Tomatoes: 2\n- Eggs: 3\n- Sugar: 1 tsp\n- Salt: a pinch\n\n1. Fry the beaten eggs until just set. Take them out.\n2. Cook the tomatoes soft. Add sugar and salt.\n3. Put the eggs back, stir twice.',
+    entry: '# petrichor\n\n/ˈpɛtrɪkɔː/ noun\n\nThe smell of rain on dry ground.\n\n> We opened the window for the petrichor.\n\nFrom Greek petra, stone, and ichor, the blood of the gods.',
+    trip: '# On the island\n\n![](lc:noon)\n\n06:40 Sunrise at the pier\nWindy, bring a coat\n\n09:00 Ride around the island\n14 km in all\n\n12:30 Noodles\nA small bowl will do\n\n17:50 Lighthouse\nLast boat at 18:30',
+  },
+}
 export const NAMES = {
-  zh: { book: '书页', cover: '海报', quote: '引文', rail: '边栏', steps: '步骤', vertical: '竖排', talk: '对话', list: '清单', collage: '拼贴', excerpt: '书摘', window: '窗光', marked: '划线', note: '感想', letter: '信', diary: '日记', review: '短评', year: '小结', invite: '请柬' },
-  en: { book: 'Book', cover: 'Poster', quote: 'Quote', rail: 'Rail', steps: 'Steps', vertical: 'Vertical', talk: 'Talk', list: 'List', collage: 'Collage', excerpt: 'Excerpt', window: 'Window', marked: 'Marked', note: 'Response', letter: 'Letter', diary: 'Diary', review: 'Review', year: 'Recap', invite: 'Invite' },
+  zh: { book: '书页', cover: '海报', quote: '引文', rail: '边栏', steps: '步骤', vertical: '竖排', talk: '对话', list: '清单', collage: '拼贴', excerpt: '书摘', window: '窗光', marked: '划线', note: '感想', letter: '信', diary: '日记', review: '短评', year: '小结', invite: '请柬', recipe: '菜谱', entry: '词条', trip: '行程' },
+  en: { book: 'Book', cover: 'Poster', quote: 'Quote', rail: 'Rail', steps: 'Steps', vertical: 'Vertical', talk: 'Talk', list: 'List', collage: 'Collage', excerpt: 'Excerpt', window: 'Window', marked: 'Marked', note: 'Response', letter: 'Letter', diary: 'Diary', review: 'Review', year: 'Recap', invite: 'Invite', recipe: 'Recipe', entry: 'Word', trip: 'Day plan' },
 }
 NINE.zh.cover = `周六旧物集市
 

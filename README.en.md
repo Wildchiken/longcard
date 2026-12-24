@@ -20,7 +20,7 @@ Works in the browser on a phone or a computer. No sign-up, nothing to install.�
 
 On a computer you write on the left and the picture follows on the right. On a phone you write first, then tap Preview to pick a style.
 
-## Eighteen styles
+## Twenty-one styles
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/readme/nine-phone-en.webp">
@@ -69,6 +69,17 @@ And two for occasions:
 
 - **Recap**: a year or a month in numbers. One to a line, such as “31 books finished” or “Running: 420 km”; the numbers are set large, and a line below may say more.
 - **Invite**: weddings, birthdays, a new home. Write a title, when and where; the last line is who asks, or else the name in your settings.
+
+The last three are for looking things up:
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/readme/handy-phone-en.webp">
+  <img src="docs/readme/handy-en.webp" width="838" alt="Three cards: a recipe with its name down a band of colour, ingredients and steps beside it; a very large word with its sound and meaning; the plan of a day, a photograph over a line of hours">
+</picture>
+
+- **Recipe**: ingredients such as “Eggs: 3” or “Sugar 1 tsp” go into two columns, a numbered list becomes the steps. “Serves 2 · 10 minutes” under the title goes to the foot of the band.
+- **Word**: the word is the title; the line below says how it sounds and what it is, such as “/ˈpɛtrɪkɔː/ noun”.
+- **Day plan**: one hour to a line, such as “06:40 Sunrise at the pier”, with a note below it. “Evening” and “9:00-10:30” will do as well. A picture under the title goes to the top.
 
 Each style has four palettes. Fonts, sizes, spacing and colours can all be changed, and a changed style can be saved as a template.
 
@@ -144,7 +155,7 @@ npm run build
 The pictures are not screenshots of a web page. `src/engine/` works out where every character goes and paints it on a canvas; preview and export are the same code. Long images are painted and written to the PNG strip by strip: 18,000 characters came out as one PNG of 3240 × 326109 pixels, at full size.
 
 - `src/engine/`　parsing, line breaking, paging, painting, export
-- `src/style/`　the eighteen styles and their palettes
+- `src/style/`　the twenty-one styles and their palettes
 - `src/editor/`　the editor
 - `src/store/`　documents, pictures, fonts, templates, backup
 - `src/ui/`　the interface

@@ -164,6 +164,12 @@ export interface Theme {
   year?: { colors: string[]; line: string; title: TextStyle; label: TextStyle; small: string }
   /** an invitation: the line over the title, the rule under it, and who asks */
   invite?: { line: string; over: TextStyle; host: TextStyle }
+  /** a recipe: the band with its name, the numbers of the steps, the lines between the ingredients */
+  recipe?: { ink: string; color: string; line: string; facts: TextStyle; small: TextStyle }
+  /** a word: how it sounds, what kind it is, the rule under it, remarks */
+  entry?: { sound: TextStyle; tag: TextStyle; line: string; remark: string }
+  /** the plan of a day: the hours and the line they are on, the stops, and notes on them */
+  trip?: { color: string; paper: string; name: TextStyle; note: TextStyle }
   /** an excerpt on a band of colour at the top, one's own words below it */
   note?: { fill: string; ink: string; mark: string; words: TextStyle; source: TextStyle }
   /**
