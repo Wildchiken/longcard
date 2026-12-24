@@ -1,10 +1,11 @@
 import { isSpeaker } from './page/quotecard'
+import { dayIn, isGreeting, scoreAfter, scoreIn } from './page/everyday'
 import { speakers } from './page/talk'
 import { wordsOf } from './parse'
 import { FACT, SAYS } from './structure'
 import type { Block } from './types'
 
-export type Suggestion = 'steps' | 'rail' | 'vertical' | 'quote' | 'book' | 'talk' | 'list' | 'collage' | 'excerpt' | 'marked' | 'note'
+export type Suggestion = 'steps' | 'rail' | 'vertical' | 'quote' | 'book' | 'talk' | 'list' | 'collage' | 'excerpt' | 'marked' | 'note' | 'letter' | 'diary' | 'review'
 
 const HOW_TO = /教程|步骤|怎么|如何|指南|攻略|手把手|流程|做法|入门|how to|guide|tutorial|step/i
 const STEP_HEAD = /^\s*(第?\s*[一二三四五六七八九十\d]+\s*步|step\s*\d+|\d{1,2}\s*[.、．)）])/i
@@ -21,6 +22,16 @@ export function suggestStyle(blocks: Block[]): Suggestion | null {
   const text = rest.map(wordsOf).join('')
   const size = Array.from(text).length
   const photos = rest.filter((b) => b.type === 'image').length
+  const line = (b: Block | undefined) => (b && 'runs' in b && !b.quote ? wordsOf(b).trim() : '')
+  const prose = rest.some((b) => b.type === 'paragraph' && Array.from(wordsOf(b)).length > 14) && !rest.some((b) => b.type === 'code' || b.type === 'table' || (b.type === 'heading' && b.level === 2))
+  if (prose && size <= 1200) {
+    // a film or a book, and what it was worth
+    if (title && (scoreAfter(title) || [...rest.slice(0, 3), rest[rest.length - 1]].some((b) => b.type === 'paragraph' && scoreIn(line(b))))) return 'review'
+    // "12月24日 小雪"
+    if (photos < 2 && dayIn((title || line(rest[0])).split('\n')[0]) && Array.from(title || line(rest[0]).split('\n')[0]).length <= 24) return 'diary'
+  }
+  // "外婆：", and then somebody is spoken to
+  if (prose && isGreeting(rest[0]) && rest[1]?.type === 'paragraph' && !SAYS.test(line(rest[1])) && /[你您]|\byour?\b/i.test(text) && (/^(?:亲爱的|敬爱的|尊敬的|dear\b)/i.test(line(rest[0])) || Array.from(line(rest[0])).length <= 6)) return 'letter'
   // more to look at than to read
   if (photos >= 2 && size / photos <= 110 && !rest.some((b) => b.type === 'code')) return 'collage'
   if (size < 8) return null

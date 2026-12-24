@@ -11,6 +11,7 @@ import { HAN, U, baselineIn, isSection, readingTime, scaled, shift, textOf, type
 import { SIGNS } from './marks'
 import { photo, photos } from './photos'
 import { noteHead } from './note'
+import { diaryHead, letterEnd, letterOf, reviewHead, verdictOf, type Letter } from './everyday'
 import { clauses, closingBracket, closingMark, isSpeaker, openingBracket, speaker } from './quotecard'
 import { bubble, codeBubble, narration, tableBubble, talkOpener } from './talk'
 import { railClosing, railOpener, sectionHeading } from './section'
@@ -47,6 +48,8 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
   let titled = !!T.collage
   /** a quote that ends with a mark has it */
   let shut = false
+  let letter: Letter | null = null
+  let verdict: Block | null = null
   /** sheets of code so far, numbered apart from bubbles and slips */
   let sheets = 9000
   const count = { 1: 0, 2: 0, 3: 0 }
@@ -258,7 +261,16 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
       dropCap(b, at, st)
       return
     }
-    const first = T.body.indent && !inQuote ? T.body.indent * body.size : 0
+    if (b === verdict) {
+      const style: TextStyle = { ...body, font: T.bold.font, size: body.size * 0.92, color: T.review!.color }
+      const set = kit.textBoxes(b.runs, style, { ...at, st: kit.styler(style, { rich: false }), mt: body.size * 1.4, mb: 0, keepAll: true, quote: 0 })
+      if (set[0]) set[0].foot = true
+      boxes.push(...set)
+      return
+    }
+    const first = T.body.indent && !inQuote && b !== letter?.greeting ? T.body.indent * body.size : 0
+    // 此致 is indented, 敬礼 is not
+    const wish = !!letter && /^此致\s*\n/.test(plain)
     // verse: every line starts at the same place, and stanzas stand apart
     const verse = plain.includes('\n')
     const gap = verse ? Math.max(paraGap, adv * 0.5) : paraGap
@@ -271,7 +283,7 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
     boxes.push(
       ...kit.textBoxes(runs, body, {
         ...at, st, mt: headlike ? Math.max(gap, adv * 0.5) : gap, mb: gap, quote: b.quote, keepAll: headlike, balance: short,
-        indent: edge !== null ? () => edge : first ? (k) => (k === 0 || verse ? first : 0) : undefined,
+        indent: edge !== null ? () => edge : first ? (k) => (k === 0 || (verse && !wish) ? first : 0) : undefined,
       }),
     )
   }
@@ -387,6 +399,28 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
     }
   }
 
+  if (T.diary) {
+    const head = diaryHead(kit, blocks)
+    if (head) {
+      boxes.push(...head.boxes)
+      blocks = head.rest
+      titled = true
+    }
+  }
+  if (T.review) {
+    const head = reviewHead(kit, blocks)
+    if (head) {
+      boxes.push(head.box)
+      blocks = head.rest
+      titled = true
+    }
+    verdict = verdictOf(blocks)
+  }
+  if (T.letter) {
+    letter = letterOf(kit, blocks)
+    blocks = letter.body
+  }
+
   let source = ''
   if (T.quoteCard) {
     if (blocks[0]?.type === 'heading' && blocks[0].level === 1) {
@@ -456,6 +490,10 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
     const mark = shut ? null : closingMark(kit)
     if (mark) boxes.push(mark)
     boxes.push(closingBracket(kit, source))
+  }
+  if (letter) {
+    if (boxes.length && letter.sign.length) boxes[boxes.length - 1].keep = true
+    boxes.push(...letterEnd(kit, letter.sign, body))
   }
   if (T.endMark) endMark(kit, boxes, body)
   // the date closes an essay; without a title, so does the name

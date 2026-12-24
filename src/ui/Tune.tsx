@@ -246,7 +246,8 @@ export function Tune({ comp, shell: Shell, leaving }: { comp: Composition | null
         <Looks label={t('dEndMark')} k="endMark" c={c} />
         {settings.mode === 'cards' && (
           <>
-            <Toggle label={t('cover')} on={settings.cover} set={(cover) => setSettings({ cover })} />
+            {/* a letter, a diary and a review begin on the first card */}
+            {!['letter', 'diary', 'review'].includes(settings.style.detail.layout) && <Toggle label={t('cover')} on={settings.cover} set={(cover) => setSettings({ cover })} />}
             {settings.cover && <Looks label={t('dCover')} k="cover" c={c} />}
             <Toggle label={t('pageNumbers')} on={settings.pageNumbers} set={(pageNumbers) => setSettings({ pageNumbers })} />
             {settings.pageNumbers && <Looks label={t('dNumber')} k="number" c={c} />}

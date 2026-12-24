@@ -22,8 +22,8 @@ export const DETAIL_OPTIONS = {
    *  brackets, text beside a rail, sections as numbered bands, vertical columns,
    *  speech bubbles, a checklist, photographs on a board, a line under a large
    *  quote mark, a line in the light of a window, a page with a sentence
-   *  underlined, or an excerpt with one's own words below */
-  layout: ['article', 'cover', 'quote', 'rail', 'steps', 'vertical', 'talk', 'list', 'collage', 'excerpt', 'window', 'marked', 'note'],
+   *  underlined, an excerpt with one's own words below, a letter, a diary, or a review */
+  layout: ['article', 'cover', 'quote', 'rail', 'steps', 'vertical', 'talk', 'list', 'collage', 'excerpt', 'window', 'marked', 'note', 'letter', 'diary', 'review'],
   titleAlign: ['left', 'center'],
   titleDeco: ['none', 'rule', 'underline', 'bar', 'box', 'tape', 'stamp', 'ornament', 'hero', 'sunk'],
   masthead: ['none', 'line', 'band', 'running'],

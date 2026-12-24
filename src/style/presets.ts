@@ -29,7 +29,7 @@ const c = (zh: string, en: string, bg: string, text: string, heading: string, ac
   colors: { bg, text, heading, accent, muted },
 })
 
-// Thirteen kinds of page. Each is modelled on something printed and keeps its own
+// Sixteen kinds of page. Each is modelled on something printed and keeps its own
 // structure on every page, headings or not; colours live inside a style as palettes.
 export const PRESETS: Preset[] = [
   // A bound book: the fold and the page edges, a running head with the folio in
@@ -145,7 +145,7 @@ export const PRESETS: Preset[] = [
   p(
     'marked',
     '划线',
-    'Underlined',
+    'Marked',
     {
       fonts: { heading: 'serif', body: 'serif' },
       size: { title: 24, h2: 17, body: 17, line: 1.98, para: 0, padX: 38, padY: 50, titleGap: 24 },
@@ -181,6 +181,72 @@ export const PRESETS: Preset[] = [
       c('松绿', 'Pine', '#F4F4EC', '#232A26', '#141A17', '#2C5547', '#6B746D'),
       c('藏青', 'Navy', '#F2F3F4', '#232830', '#121720', '#2A4065', '#6A717B'),
       c('夜', 'Night', '#17181A', '#D2CDC3', '#F1ECE1', '#D9B878', '#8D887F'),
+    ],
+  ),
+  // A sheet of writing paper that has been folded: written by hand, signed at
+  // the lower right.
+  p(
+    'letter',
+    '信',
+    'Letter',
+    {
+      fonts: { heading: 'kai', body: 'kai' },
+      size: { title: 24, h2: 20, body: 18, line: 2, para: 0, padX: 36, padY: 46, titleGap: 18 },
+      detail: {
+        layout: 'letter', titleAlign: 'center', titleDeco: 'none', h2: 'plain', quote: 'plain', hr: 'short', list: 'cn',
+        mark: 'under', paper: 'grain', indent: true, justify: true, footer: 'center', number: 'plain', meta: false,
+      },
+    },
+    [
+      // text is the ink
+      c('旧信纸', 'Old paper', '#E9E1D0', '#2B3350', '#2B3350', '#A8432F', '#6B6553'),
+      c('素白', 'White', '#F8F6F1', '#23211E', '#23211E', '#A8432F', '#777168'),
+      c('淡青', 'Pale green', '#DDE6E1', '#1E3B38', '#1E3B38', '#A8432F', '#54685F'),
+      c('藕粉', 'Rose', '#F1DFD9', '#4A2430', '#4A2430', '#A03A4A', '#80606A'),
+    ],
+  ),
+  // A diary: the number of the day as large as on a wall calendar, the weather
+  // beside it.
+  p(
+    'diary',
+    '日记',
+    'Diary',
+    {
+      fonts: { heading: 'serif', body: 'serif' },
+      size: { title: 23, h2: 18, body: 16.5, line: 1.96, para: 6, padX: 32, padY: 44, titleGap: 14 },
+      detail: {
+        layout: 'diary', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'short', list: 'dash',
+        mark: 'band', justify: true, footer: 'split', number: 'plain', meta: false,
+      },
+    },
+    [
+      // accent is the day
+      c('蓝', 'Blue', '#FBFAF6', '#25282B', '#17191B', '#2C5E8A', '#70777D'),
+      c('朱红', 'Red', '#FBF6EE', '#2A2522', '#1B1715', '#BF3B2B', '#7D736A'),
+      c('松绿', 'Pine', '#F2F4EC', '#232A25', '#151A17', '#2E6A4E', '#69736A'),
+      c('夜', 'Night', '#17191C', '#D6D1C5', '#F2EDE1', '#E3B45C', '#8F8B82'),
+    ],
+  ),
+  // A few words on a film or a book: its picture out to the edges, the title
+  // rising into it, the score beside.
+  p(
+    'review',
+    '短评',
+    'Review',
+    {
+      fonts: { heading: 'serif', body: 'serif' },
+      size: { title: 40, h2: 18, body: 16, line: 1.9, para: 10, padX: 30, padY: 42, titleGap: 16 },
+      detail: {
+        layout: 'review', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'short', list: 'dash',
+        mark: 'under', justify: true, footer: 'split', number: 'plain', meta: false,
+      },
+    },
+    [
+      // accent is the score
+      c('夜场', 'Late show', '#17191C', '#DDD8CC', '#F4EFE4', '#E8B04A', '#A6A196'),
+      c('酒红', 'Wine', '#2B1518', '#E6D5CC', '#F8EBE2', '#E99A7B', '#B39A93'),
+      c('墨绿', 'Bottle', '#15241F', '#D5DBCF', '#F0F1E4', '#CDB565', '#98A698'),
+      c('米白', 'Paper', '#F5F0E6', '#2A2622', '#191613', '#A8321F', '#756B5E'),
     ],
   ),
   // A magazine grid: heavy rules, numbers, author and date hanging in a narrow

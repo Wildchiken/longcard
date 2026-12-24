@@ -153,6 +153,13 @@ export interface Theme {
   brackets?: { look: Look; color: string; thick: number; source: TextStyle }
   /** once a sentence is marked, all other words step back into this colour */
   faded?: string
+  /** a letter: who and when at the end, to the right */
+  letter?: boolean
+  /** a diary: the number of the day over the text, and what stands beside it */
+  diary?: { color: string; beside: TextStyle }
+  /** a review: the score and the last words in `color`, stars not given in `off`;
+   *  `fade` is the paper, so far let through */
+  review?: { color: string; off: string; small: TextStyle; fade: (alpha: number) => string }
   /** an excerpt on a band of colour at the top, one's own words below it */
   note?: { fill: string; ink: string; mark: string; words: TextStyle; source: TextStyle }
   /**

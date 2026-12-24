@@ -20,7 +20,7 @@ Works in the browser on a phone or a computer. No sign-up, nothing to install.�
 
 On a computer you write on the left and the picture follows on the right. On a phone you write first, then tap Preview to pick a style.
 
-## Thirteen styles
+## Sixteen styles
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/readme/nine-phone-en.webp">
@@ -41,13 +41,24 @@ For a line worth keeping, there are four more:
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/readme/reading-phone-en.webp">
-  <img src="docs/readme/reading-en.webp" width="838" alt="Four cards: Excerpt with one large quote mark, Window with light falling on a wall, Underlined with one sentence marked in a page, Response with a quote above and one’s own words below">
+  <img src="docs/readme/reading-en.webp" width="838" alt="Four cards: Excerpt with one large quote mark, Window with light falling on a wall, Marked with one sentence marked in a page, Response with a quote above and one’s own words below">
 </picture>
 
 - **Excerpt**: one large quote mark and the words under it. End with a line like “— Emily Dickinson” and the source is set for you. Centre the title, and a second mark closes the quote.
 - **Window**: a few short lines in the light from a window. Longer texts get plain paper.
-- **Underlined**: paste a whole passage and highlight the sentence you like; the rest steps back.
+- **Marked**: paste a whole passage and highlight the sentence you like; the rest steps back.
 - **Response**: the excerpt above, your own words below.
+
+And three for ordinary days:
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/readme/everyday-phone-en.webp">
+  <img src="docs/readme/everyday-en.webp" width="838" alt="Three cards: a letter on paper that has been folded, a diary page under a very large date, a review with a film still, a title and a score">
+</picture>
+
+- **Letter**: writing paper that has been folded. Begin with “Dear Ann,”; your name and the date go to the lower right, unless you sign it yourself.
+- **Diary**: the day in very large figures. A first line like “Dec 24, snow” sets the day; otherwise it is the date of the text.
+- **Review**: a film or a book. Put a picture under the title, and “8.5”, “4/5” or “★★★★☆” on a line of its own as the score.
 
 Each style has four palettes. Fonts, sizes, spacing and colours can all be changed, and a changed style can be saved as a template.
 
@@ -123,7 +134,7 @@ npm run build
 The pictures are not screenshots of a web page. `src/engine/` works out where every character goes and paints it on a canvas; preview and export are the same code. Long images are painted and written to the PNG strip by strip: 18,000 characters came out as one PNG of 3240 × 326109 pixels, at full size.
 
 - `src/engine/`　parsing, line breaking, paging, painting, export
-- `src/style/`　the thirteen styles and their palettes
+- `src/style/`　the sixteen styles and their palettes
 - `src/editor/`　the editor
 - `src/store/`　documents, pictures, fonts, templates, backup
 - `src/ui/`　the interface

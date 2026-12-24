@@ -30,6 +30,8 @@ export interface Box {
   quote: number
   ops: Op[]
   brk?: boolean
+  /** where a page has room left, this and what follows go down towards its foot */
+  foot?: boolean
   /** the first box of a block: its place in the text */
   at?: string
   /** which block it is part of, which box of that block, and of how many */
