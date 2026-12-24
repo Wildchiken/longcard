@@ -13,6 +13,7 @@ import { photo, photos } from './photos'
 import { noteHead } from './note'
 import { diaryHead, letterEnd, letterOf, reviewHead, verdictOf, type Letter } from './everyday'
 import { besideBand, entry, lineOf, recipe, trip, type Made } from './handy'
+import { captioned, essay, film, oneLine, roll, tiles } from './modern'
 import { hostLine, invitation, yearRows } from './occasions'
 import { clauses, closingBracket, closingMark, isSpeaker, openingBracket, speaker } from './quotecard'
 import { bubble, codeBubble, narration, tableBubble, talkOpener } from './talk'
@@ -39,6 +40,7 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
   const paraGap = T.body.paraGap * s
   const SEC = T.section
   const rail = SEC?.kind === 'rail'
+  const margin = T.modern?.kind === 'essay'
   const full: Place = { x: X, w: W }
   const beside: Place = SEC ? { x: X + SEC.inset + SEC.gap, w: W - SEC.inset - SEC.gap } : full
   let col = rail ? beside : T.form ? { x: X + CELL, w: W - CELL * 2 } : full
@@ -450,6 +452,17 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
     if (made.boxes.length) titled = true
     if (plan) alongside = { blocks: plan.beside, at: plan.at }
   }
+  if (T.modern?.kind === 'line') return blocks.length ? oneLine(kit, blocks) : []
+  if (T.modern) {
+    const { kind } = T.modern
+    const wide = kind === 'essay' ? essay(kit, blocks) : kind === 'caption' ? captioned(kit, blocks) : null
+    const made = wide ?? (kind === 'roll' ? roll : kind === 'film' ? film : tiles)(kit, blocks)
+    boxes.push(...made.boxes)
+    blocks = made.rest
+    own = made.own
+    titled = true
+    if (wide) col = wide.at
+  }
   if (T.invite) {
     const head = invitation(kit, blocks)
     boxes.push(...head.boxes)
@@ -485,12 +498,16 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
     const on = alongside?.blocks.has(b) ? alongside.at : col
     const at = { x: on.x + indent, w: on.w - indent }
     // on a grid, tables and photographs run across the rail too
-    const wide = rail && !b.quote ? full : at
+    const wide = (rail || margin) && !b.quote ? full : at
     // photographs that do not fill the measure hang from the left edge of the text, in a book from its middle
     const hang = T.colophon || T.form || T.quoteCard ? undefined : at.x
     if (i === closing) boxes.push(rail ? railClosing(kit) : { h: 0, mt: 0, mb: 0, keep: true, quote: 0, ops: [], clear: true })
     else if (own.has(b)) boxes.push(...own.get(b)!)
-    else if (b.type === 'heading') heading(b, at)
+    else if (b.type === 'heading') {
+      // back to the left edge of the page
+      heading(b, margin ? wide : at)
+      if (margin && wide !== at && boxes[from]) boxes[from].span = true
+    }
     else if (b.type === 'paragraph') paragraph(b, at)
     else if (b.type === 'listItem') listItem(b, at, i)
     else if (b.type === 'code') code(b, at)
@@ -513,6 +530,7 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
       const across = (box: Box): Box => ({ ...box, span: large && wide !== at, fit: box.fit && ((h) => across(box.fit!(h))) })
       boxes.push(across(set.length > 1 ? photos(kit, set, place) : photo(kit, b, place)))
     } else boxes.push({ h: 0, mt: 0, mb: 0, keep: false, quote: 0, ops: [], brk: true })
+    if (b.type === 'heading') for (const box of boxes.slice(from)) for (const op of box.ops) if (op.k === 'text') op.head = true
     if (b.type !== 'paragraph' && b.type !== 'heading') dropCapPending = leadPending = false
     // whatever else is in a form gets a cell of its own
     if (T.form && boxes.length > from && !boxes[from].panel && !boxes[from].brk) {

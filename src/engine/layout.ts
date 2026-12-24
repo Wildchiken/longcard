@@ -6,6 +6,7 @@ import { paginate, type Paged } from './page/paginate'
 import { isArticle, isSpeaker, quoteScale } from './page/quotecard'
 import { opening, titleFirst } from './page/collage'
 import { noteOn } from './page/note'
+import { isLine, isRoll, thingsOf } from './page/modern'
 import { asSteps } from './page/section'
 import { turns } from './page/talk'
 import { PAGE_WIDTH, type Block, type Page, type Run } from './types'
@@ -28,6 +29,12 @@ export function layout(input: LayoutInput): Page[] {
   if (T.vertical && suitsVertical(blocks)) return layoutVertical(input)
   if (T.vertical) input = { ...input, theme: across(T) }
   if (T.collage || T.hero || T.review || T.trip || T.cover.kind === 'grid') input = { ...input, blocks: titleFirst(blocks) }
+  if (T.modern) {
+    const at = T.modern.kind === 'film' || T.modern.kind === 'caption' ? titleFirst(blocks) : T.modern.kind === 'line' ? quoted(blocks) : blocks
+    const suits = { line: isLine, roll: isRoll, tiles: thingsOf, essay: null, caption: null, film: null }[T.modern.kind]
+    // a text it is not made for is an article in the same type
+    input = { ...input, blocks: at, ...(suits && !suits(at) && { theme: T.modern.article }) }
+  }
   if (T.talk) input = { ...input, blocks: turns(blocks) }
   if (T.section?.kind === 'bands') input = { ...input, blocks: asSteps(blocks) }
   if (T.quoteCard && !isArticle(blocks)) return quote({ ...input, blocks: quoted(blocks) })
@@ -39,7 +46,7 @@ export function layout(input: LayoutInput): Page[] {
 }
 
 /** Pages that begin in a way of their own, on cards too. */
-const hasOwnHead = (T: Theme) => !!(T.letter || T.diary || T.review || T.year || T.invite || T.recipe || T.entry || T.trip)
+const hasOwnHead = (T: Theme) => !!(T.letter || T.diary || T.review || T.year || T.invite || T.recipe || T.entry || T.trip || T.modern)
 
 /** All words but the marked ones in a paler ink. */
 const stepBack = (T: Theme, color: string): Theme => ({ ...T, body: { ...T.body, color }, bold: { ...T.bold, color }, italic: { ...T.italic, color }, quote: { ...T.quote, color } })
@@ -121,8 +128,8 @@ function cards(input: LayoutInput) {
     }
 
   // an invitation, a recipe, a word, a day: one card if it can be
-  const { invite, recipe, entry, trip } = input.theme
-  const least = invite ? 0.64 : recipe || entry || trip ? 0.8 : 1
+  const { invite, recipe, entry, trip, modern } = input.theme
+  const least = invite ? 0.64 : recipe || entry || trip || (modern && modern.kind !== 'essay' && modern.kind !== 'film') ? 0.8 : 1
   if (least < 1 && plain.fills.length > 1 && !blocks.some((b) => b.type === 'pagebreak'))
     for (let scale = 0.94; scale >= least; scale -= 0.04) {
       const next = compose(input, { scale })

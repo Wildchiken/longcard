@@ -101,13 +101,15 @@ export type Op =
       text: string
       font: string
       color: string
+      /** part of a heading, which stays with what follows it */
+      head?: boolean
     }
   /** one piece of a vertical column: (x, y) is its centre. `up` stands, `side` lies
    *  along the column, `mid` centres its ink, `corner` puts it top right (，。、) */
   | { k: 'glyph'; x: number; y: number; text: string; font: string; size: number; color: string; as: 'up' | 'side' | 'mid' | 'corner' }
   | { k: 'rect'; x: number; y: number; w: number; h: number; color: string; r?: number }
-  /** `cut`: how far down the picture the frame begins, and how high the whole picture is, when only a part of it shows */
-  | { k: 'image'; x: number; y: number; w: number; h: number; src: string; r?: number; cut?: { from: number; h: number } }
+  /** `cut`: how far down and in the picture the frame begins, and how large the whole picture is, when only a part of it shows */
+  | { k: 'image'; x: number; y: number; w: number; h: number; src: string; r?: number; cut?: { from: number; h: number; left?: number; w?: number } }
   | { k: 'fn'; x: number; y: number; h: number; fn: (ctx: CanvasRenderingContext2D) => void }
 
 export interface Page {

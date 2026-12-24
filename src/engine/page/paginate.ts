@@ -79,7 +79,7 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): Paged {
       drop = Math.max(0, end - dry.end)
       // an invitation hangs a little above the middle, and who asks stands at its foot
       if (T.invite) lift = drop * 0.4
-      else drop = Math.min(170 * U, drop)
+      else if (!T.modern) drop = Math.min(170 * U, drop)
     } else if (T.invite && set.length) {
       const dry = stackOf(T)
       for (const b of set) dry.add(b)
@@ -129,7 +129,7 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): Paged {
   if (!cards && T.minAspect && height < PAGE_WIDTH * T.minAspect) {
     const full = Math.round(PAGE_WIDTH * T.minAspect)
     // a band of colour stays at the top, and a page of a book begins there
-    const share = T.note || T.letter || T.diary || T.year || T.invite || T.recipe || T.entry || T.trip ? 0 : T.review ? (bareTitle ? 0.34 : 0) : T.faded ? 0.3 : 0.5
+    const share = T.note || T.letter || T.diary || T.year || T.invite || T.recipe || T.entry || T.trip || T.modern ? 0 : T.review ? (bareTitle ? 0.34 : 0) : T.faded ? 0.3 : 0.5
     if (share) for (const p of sheets) lower(p, (full - height) * share)
     height = full
   }
@@ -184,7 +184,7 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): Paged {
       starts: p.starts,
       manual: p.manual,
       num: i + 1,
-      bare,
+      bare: bare || p.set.some(({ box }) => box.bare),
       numTotal: sheets.length,
     })),
   }

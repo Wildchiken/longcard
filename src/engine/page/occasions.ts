@@ -130,7 +130,7 @@ export function yearRows(kit: Kit, blocks: Block[]): { boxes: Box[]; rest: Block
     // the text between the numbers, and that after the last, is about the number above it
     const notes = parts.slice(first, end).some((p) => !isRow(p))
     // one size for all, unless one of them is very long
-    const step = (c: string, em: number) => measure.width(c, fontString({ family: 'Fraunces', weight: 700 }, em)) - em * 0.04
+    const step = (c: string, em: number) => measure.width(c, fontString(kit.T.figures, em)) - em * 0.04
     const fits = ({ n: figures, post }: Tally) => {
       const least = Math.min(W * 0.5, measure.width(post, fontString(label.font, label.size)) + 2)
       let k = 1
@@ -152,7 +152,7 @@ export function yearRows(kit: Kit, blocks: Block[]): { boxes: Box[]; rest: Block
       }
       const { pre, n: figures, post } = p.tally
       const em = size * Math.min(all, fits(p.tally))
-      const font = fontString({ family: 'Fraunces', weight: 700 }, em)
+      const font = fontString(kit.T.figures, em)
       const head = pre && !beside ? label.size * 1.5 : 0
       const air = size * all * 0.25
       const base = air + head + size * all * 0.7

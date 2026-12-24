@@ -1,13 +1,14 @@
 import { isSpeaker } from './page/quotecard'
 import { dayIn, isGreeting, scoreAfter, scoreIn } from './page/everyday'
 import { amountIn, countStops, factsIn, soundIn } from './page/handy'
+import { countNamed, thingsOf } from './page/modern'
 import { talliesOf, WHEN } from './page/occasions'
 import { speakers } from './page/talk'
 import { wordsOf } from './parse'
 import { FACT, SAYS } from './structure'
 import type { Block } from './types'
 
-export type Suggestion = 'steps' | 'rail' | 'vertical' | 'quote' | 'book' | 'talk' | 'list' | 'collage' | 'excerpt' | 'marked' | 'note' | 'letter' | 'diary' | 'review' | 'year' | 'invite' | 'recipe' | 'entry' | 'trip'
+export type Suggestion = 'steps' | 'rail' | 'vertical' | 'quote' | 'book' | 'talk' | 'list' | 'collage' | 'excerpt' | 'marked' | 'note' | 'letter' | 'diary' | 'review' | 'year' | 'invite' | 'recipe' | 'entry' | 'trip' | 'caption' | 'roll' | 'film' | 'tiles'
 
 const HOW_TO = /教程|步骤|怎么|如何|指南|攻略|手把手|流程|做法|入门|how to|guide|tutorial|step/i
 const STEP_HEAD = /^\s*(第?\s*[一二三四五六七八九十\d]+\s*步|step\s*\d+|\d{1,2}\s*[.、．)）])/i
@@ -16,6 +17,9 @@ const YEAR = /(?:19|20)\d\d|年|月|小结|总结|回顾|盘点|数字|\b(?:year
 const ASKS = /邀请|请柬|请帖|诚邀|敬邀|恭请|恭候|请你来|请大家来|想请你|想请大家|光临|喜宴|喜酒|满月酒|乔迁|(?:我们|要)结婚|婚礼|生日(?:会|派对|宴)|\binvit(?:e|ed|ation)\b|\bjoin us\b/i
 
 const DISH = /菜谱|食谱|做法|配方|\brecipe\b/i
+
+const NAMES = /歌单|书单|片单|影单|节目单|曲目|剧单|听的歌|的歌$|读的书|看的(?:书|电影|剧|片)|playlist|reading list|watch ?list|songs|albums/i
+const NEWS = /周报|日报|月报|[本这上下]周|今日|几件事|[二两三四五六七八九十\d]件事|要点|速览|简报|公告|通知|更新|\b(?:weekly|updates?|news|highlights|this week|release notes)\b/i
 
 const TO_DO = /清单|待办|要带|必备|购物|采购|准备什么|打包|checklist|to-?do|packing|shopping/i
 
@@ -43,6 +47,13 @@ export function suggestStyle(blocks: Block[]): Suggestion | null {
   }
   // hour after hour
   if (!coded && countStops(rest) >= 3 && countStops(rest) * 3 >= every.length) return 'trip'
+  // names, one to a line, and whose they are
+  if (title && !coded && !photos) {
+    const named = countNamed(rest)
+    if (named >= 3 && (NAMES.test(title) || named * 4 >= every.length * 3)) return 'roll'
+    if (NAMES.test(title) && rest.filter((b) => b.type === 'listItem' && !b.depth && Array.from(wordsOf(b)).length <= 20).length >= 3) return 'roll'
+    if (NEWS.test(title) && size <= 500 && thingsOf(blocks)) return 'tiles'
+  }
   // "31 本书读完了", under "我的 2026"
   if (title && size <= 600 && !photos && YEAR.test(title)) {
     const parts = talliesOf(rest)
@@ -59,6 +70,8 @@ export function suggestStyle(blocks: Block[]): Suggestion | null {
   }
   // "外婆：", and then somebody is spoken to
   if (prose && isGreeting(rest[0]) && rest[1]?.type === 'paragraph' && !SAYS.test(line(rest[1])) && /[你您]|\byour?\b/i.test(text) && (/^(?:亲爱的|敬爱的|尊敬的|dear\b)/i.test(line(rest[0])) || Array.from(line(rest[0])).length <= 6)) return 'letter'
+  // one photograph, and a few words with it
+  if (title && photos === 1 && !coded && size <= 160 && rest.slice(0, 2).some((b) => b.type === 'image') && rest.every((b) => b.type === 'image' || (b.type === 'paragraph' && !b.quote))) return size <= 36 ? 'film' : 'caption'
   // more to look at than to read
   if (photos >= 2 && size / photos <= 110 && !rest.some((b) => b.type === 'code')) return 'collage'
   if (size < 8) return null

@@ -20,7 +20,7 @@ Works in the browser on a phone or a computer. No sign-up, nothing to install.�
 
 On a computer you write on the left and the picture follows on the right. On a phone you write first, then tap Preview to pick a style.
 
-## Twenty-one styles
+## Twenty-seven styles
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/readme/nine-phone-en.webp">
@@ -36,6 +36,20 @@ On a computer you write on the left and the picture follows on the right. On a p
 - **Talk**: chats and interviews. A line that starts with “Ann:” or “Q:” is that person speaking.
 - **List**: packing, shopping, to-dos. A box for every item; `- [x]` ticks it, and what follows a colon is set small.
 - **Collage**: photos. Each keeps its own proportions and is taped down, with paper slips beside it.
+
+For something clean and modern, six more:
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/readme/modern-phone-en.webp">
+  <img src="docs/readme/modern-en.webp" width="838" alt="Six cards: a sentence in large type at the lower left, an essay under a large blue title, a photograph running off the top right corner, a playlist on black, a photograph over a whole card with its title, three things on three tiles">
+</picture>
+
+- **One line**: a sentence or two, as large as they go, in the lower left corner. The second half is paler.
+- **Essay**: a large title, the text in a column to the right, who and when beside it.
+- **Caption**: one photograph and a few words, which line up with its left edge.
+- **Photo cover**: a photograph over the whole card, the title across its foot. If there is more text, it goes on below.
+- **Playlist**: songs, books, films, one to a line, such as “Night Train - Amu”. The names are large, whose they are stands at the right.
+- **Points**: weekly notes, updates, notices. Each on a tile; in “Old shop: open until nine”, what comes before the colon is set large.
 
 For a line worth keeping, there are four more:
 
@@ -155,7 +169,7 @@ npm run build
 The pictures are not screenshots of a web page. `src/engine/` works out where every character goes and paints it on a canvas; preview and export are the same code. Long images are painted and written to the PNG strip by strip: 18,000 characters came out as one PNG of 3240 × 326109 pixels, at full size.
 
 - `src/engine/`　parsing, line breaking, paging, painting, export
-- `src/style/`　the twenty-one styles and their palettes
+- `src/style/`　the twenty-seven styles and their palettes
 - `src/editor/`　the editor
 - `src/store/`　documents, pictures, fonts, templates, backup
 - `src/ui/`　the interface
@@ -166,4 +180,4 @@ A push to `main` updates the site. `npm run pictures` makes the pictures on this
 
 If something is set badly, open an [issue](https://github.com/Wildchiken/longcard/issues/new) with the text and the picture you saved.
 
-Code: MIT. Fonts: Noto Sans SC, Noto Serif SC, LXGW WenKai, ZCOOL XiaoWei, Fraunces and JetBrains Mono, all under the [SIL Open Font License](public/fonts-license.txt).
+Code: MIT. Fonts: Noto Sans SC, Noto Serif SC, LXGW WenKai, Zhuque Fangsong, ZCOOL XiaoWei, Inter, Inter Tight, Jost, Bodoni Moda, Cormorant Garamond, Fraunces and JetBrains Mono, all under the [SIL Open Font License](public/fonts-license.txt).

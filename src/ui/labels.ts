@@ -26,6 +26,12 @@ export const OPTION_LABELS: { [K in keyof typeof DETAIL_OPTIONS]: Record<(typeof
     recipe: { zh: '菜谱', en: 'Recipe' },
     entry: { zh: '词条', en: 'Word' },
     trip: { zh: '行程', en: 'Day plan' },
+    line: { zh: '一句', en: 'One line' },
+    essay: { zh: '长文', en: 'Essay' },
+    caption: { zh: '图说', en: 'Caption' },
+    roll: { zh: '歌单', en: 'Playlist' },
+    film: { zh: '封面', en: 'Photo cover' },
+    tiles: { zh: '要点', en: 'Points' },
   },
   titleAlign: { left: { zh: '左对齐', en: 'Left' }, center: { zh: '居中', en: 'Centre' } },
   titleDeco: {

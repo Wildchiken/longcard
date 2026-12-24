@@ -29,7 +29,7 @@ const c = (zh: string, en: string, bg: string, text: string, heading: string, ac
   colors: { bg, text, heading, accent, muted },
 })
 
-// Twenty-one kinds of page. Each is modelled on something printed and keeps its own
+// Twenty-seven kinds of page. Each is modelled on something printed and keeps its own
 // structure on every page, headings or not; colours live inside a style as palettes.
 export const PRESETS: Preset[] = [
   // A bound book: the fold and the page edges, a running head with the folio in
@@ -40,7 +40,7 @@ export const PRESETS: Preset[] = [
     '书页',
     'Book',
     {
-      fonts: { heading: 'serif', body: 'serif' },
+      fonts: { heading: 'song', body: 'song' },
       size: { title: 28, h2: 17, body: 16, line: 1.95, para: 0, padX: 34, padY: 58, titleGap: 40 },
       detail: {
         layout: 'article', masthead: 'running', titleAlign: 'center', titleDeco: 'sunk', h2: 'center', quote: 'plain', hr: 'stars', list: 'cn',
@@ -54,6 +54,126 @@ export const PRESETS: Preset[] = [
       c('夜读', 'Night', '#1B1C1E', '#C6C1B6', '#EDE8DC', '#D2A35C', '#7D7A73'),
     ],
   ),
+  // An essay: a large title in colour, the text in a column to the right, who and when beside it.
+  p(
+    'essay',
+    '长文',
+    'Essay',
+    {
+      fonts: { heading: 'medium', body: 'inter' },
+      size: { title: 70, h2: 21, body: 15, line: 1.78, para: 11, padX: 24, padY: 34, titleGap: 40 },
+      detail: {
+        layout: 'essay', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'line', list: 'dash',
+        mark: 'under', justify: false, footer: 'split', number: 'plain', meta: false,
+      },
+    },
+    [
+      c('钴蓝', 'Cobalt', '#FFFFFF', '#16181B', '#0B0C0E', '#1238E0', '#737B84'),
+      c('朱红', 'Vermilion', '#FFFFFF', '#16181B', '#0B0C0E', '#E0341A', '#737B84'),
+      c('冷灰', 'Cool grey', '#EDEFF1', '#16181B', '#0B0C0E', '#0B0C0E', '#69717A'),
+      c('夜', 'Night', '#0F1114', '#D5D9DD', '#FFFFFF', '#8FA6FF', '#8D959E'),
+    ],
+  ),
+  // One sentence, as large as it goes, in the lower left corner; its second half paler.
+  p(
+    'line',
+    '一句',
+    'One line',
+    {
+      fonts: { heading: 'medium', body: 'inter' },
+      size: { title: 53, h2: 19, body: 16, line: 1.75, para: 11, padX: 24, padY: 48, titleGap: 20 },
+      detail: {
+        layout: 'line', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'line', list: 'dash',
+        mark: 'under', justify: false, footer: 'split', number: 'plain', meta: false,
+      },
+    },
+    [
+      c('雾灰', 'Mist', '#E8EAED', '#0B0C0E', '#0B0C0E', '#1238E0', '#7E868F'),
+      c('白', 'White', '#FFFFFF', '#0B0C0E', '#0B0C0E', '#1238E0', '#858D96'),
+      c('黑', 'Black', '#0B0C0E', '#E8EAED', '#FFFFFF', '#8FA6FF', '#7D858E'),
+      c('蓝', 'Blue', '#1238E0', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#A9B9FF'),
+    ],
+  ),
+  // A photograph that runs off the top and the right of the page; the words hang from its left edge.
+  p(
+    'caption',
+    '图说',
+    'Caption',
+    {
+      fonts: { heading: 'medium', body: 'inter' },
+      size: { title: 34, h2: 19, body: 14.5, line: 1.7, para: 9, padX: 24, padY: 40, titleGap: 14 },
+      detail: {
+        layout: 'caption', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'line', list: 'dash',
+        mark: 'under', justify: false, footer: 'split', number: 'plain', meta: false,
+      },
+    },
+    [
+      c('浅灰', 'Pale grey', '#F4F5F6', '#3E444B', '#0B0C0E', '#1238E0', '#747C85'),
+      c('白', 'White', '#FFFFFF', '#3A3F45', '#0B0C0E', '#E0341A', '#747C85'),
+      c('石墨', 'Graphite', '#22262B', '#CDD2D7', '#FFFFFF', '#9DB0FF', '#929AA3'),
+      c('黑', 'Black', '#0B0C0E', '#C9CED3', '#FFFFFF', '#9DB0FF', '#8A929B'),
+    ],
+  ),
+  // A photograph over the whole sheet, a large title across its foot.
+  p(
+    'film',
+    '封面',
+    'Photo cover',
+    {
+      fonts: { heading: 'medium', body: 'inter' },
+      size: { title: 64, h2: 21, body: 15.5, line: 1.8, para: 11, padX: 24, padY: 44, titleGap: 14 },
+      detail: {
+        layout: 'film', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'line', list: 'dash',
+        mark: 'under', justify: false, footer: 'split', number: 'plain', meta: false,
+      },
+    },
+    [
+      c('黑', 'Black', '#0B0C0E', '#D9DDE1', '#FFFFFF', '#9DB0FF', '#8D959E'),
+      c('白', 'White', '#FFFFFF', '#1B1E22', '#0B0C0E', '#1238E0', '#737B84'),
+      c('海军蓝', 'Navy', '#0E1C33', '#D5DEEA', '#FFFFFF', '#9FC2FF', '#8FA0B5'),
+      c('冷灰', 'Cool grey', '#E8EAED', '#1B1E22', '#0B0C0E', '#1238E0', '#676F78'),
+    ],
+  ),
+  // Songs, books, films: their names are the page.
+  p(
+    'roll',
+    '歌单',
+    'Playlist',
+    {
+      fonts: { heading: 'medium', body: 'inter' },
+      size: { title: 38, h2: 19, body: 15, line: 1.7, para: 10, padX: 24, padY: 28, titleGap: 14 },
+      detail: {
+        layout: 'roll', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'line', list: 'dash',
+        mark: 'under', justify: false, footer: 'split', number: 'plain', meta: false,
+      },
+    },
+    [
+      c('黑', 'Black', '#0B0C0E', '#D9DDE1', '#FFFFFF', '#9DB0FF', '#8D949C'),
+      c('白', 'White', '#FFFFFF', '#1B1E22', '#0B0C0E', '#1238E0', '#737B84'),
+      c('蓝', 'Blue', '#1238E0', '#E6EBFF', '#FFFFFF', '#FFFFFF', '#B9C6FF'),
+      c('番茄', 'Tomato', '#C8321A', '#FFF1EE', '#FFFFFF', '#FFFFFF', '#FFE0DA'),
+    ],
+  ),
+  // A few things: each on a tile of its own, the first in colour.
+  p(
+    'tiles',
+    '要点',
+    'Points',
+    {
+      fonts: { heading: 'medium', body: 'inter' },
+      size: { title: 40, h2: 20, body: 15, line: 1.7, para: 10, padX: 24, padY: 30, titleGap: 14 },
+      detail: {
+        layout: 'tiles', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'line', list: 'dash',
+        mark: 'under', justify: false, footer: 'split', number: 'plain', meta: false,
+      },
+    },
+    [
+      c('钴蓝', 'Cobalt', '#FFFFFF', '#2B3036', '#0B0C0E', '#1238E0', '#737B84'),
+      c('番茄', 'Tomato', '#FFFFFF', '#2B3036', '#0B0C0E', '#D93A20', '#737B84'),
+      c('黑白', 'Black and white', '#F1F2F4', '#2B3036', '#0B0C0E', '#0B0C0E', '#69717A'),
+      c('夜', 'Night', '#0F1114', '#CDD2D7', '#FFFFFF', '#5B7CFF', '#8D959E'),
+    ],
+  ),
   // A poster: one strong ink, the title as large as the sheet allows, each line
   // filled to the margins. The text pages carry a strip of the same ink.
   p(
@@ -61,7 +181,7 @@ export const PRESETS: Preset[] = [
     '海报',
     'Poster',
     {
-      fonts: { heading: 'sans', body: 'sans' },
+      fonts: { heading: 'sans', body: 'inter' },
       size: { title: 58, h2: 27, body: 16, line: 1.85, para: 13, padX: 26, padY: 44, titleGap: 20 },
       detail: {
         layout: 'cover', masthead: 'band', titleAlign: 'left', titleDeco: 'none', h2: 'accent', quote: 'bar', hr: 'line', list: 'square',
@@ -83,7 +203,7 @@ export const PRESETS: Preset[] = [
     '引文',
     'Quote',
     {
-      fonts: { heading: 'serif', body: 'serif' },
+      fonts: { heading: 'medium', body: 'medium' },
       size: { title: 24, h2: 29, body: 24, line: 1.62, para: 12, padX: 34, padY: 60, titleGap: 20 },
       detail: {
         layout: 'quote', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'line', list: 'dash',
@@ -104,7 +224,7 @@ export const PRESETS: Preset[] = [
     '书摘',
     'Excerpt',
     {
-      fonts: { heading: 'serif', body: 'serif' },
+      fonts: { heading: 'songthin', body: 'song' },
       size: { title: 24, h2: 27, body: 23, line: 1.8, para: 8, padX: 34, padY: 52, titleGap: 20 },
       detail: {
         layout: 'excerpt', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'line', list: 'dash',
@@ -125,7 +245,7 @@ export const PRESETS: Preset[] = [
     '窗光',
     'Window',
     {
-      fonts: { heading: 'serif', body: 'serif' },
+      fonts: { heading: 'song', body: 'song' },
       size: { title: 24, h2: 26, body: 22, line: 1.86, para: 6, padX: 46, padY: 56, titleGap: 20 },
       detail: {
         layout: 'window', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'line', list: 'dash',
@@ -147,7 +267,7 @@ export const PRESETS: Preset[] = [
     '划线',
     'Marked',
     {
-      fonts: { heading: 'serif', body: 'serif' },
+      fonts: { heading: 'song', body: 'song' },
       size: { title: 24, h2: 17, body: 17, line: 1.98, para: 0, padX: 38, padY: 50, titleGap: 24 },
       detail: {
         layout: 'marked', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'plain', hr: 'stars', list: 'cn',
@@ -168,7 +288,7 @@ export const PRESETS: Preset[] = [
     '感想',
     'Response',
     {
-      fonts: { heading: 'serif', body: 'serif' },
+      fonts: { heading: 'medium', body: 'inter' },
       size: { title: 24, h2: 18, body: 16, line: 1.92, para: 10, padX: 30, padY: 46, titleGap: 18 },
       detail: {
         layout: 'note', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'short', list: 'dash',
@@ -190,7 +310,7 @@ export const PRESETS: Preset[] = [
     '信',
     'Letter',
     {
-      fonts: { heading: 'kai', body: 'kai' },
+      fonts: { heading: 'kailight', body: 'kailight' },
       size: { title: 24, h2: 20, body: 18, line: 2, para: 0, padX: 36, padY: 46, titleGap: 18 },
       detail: {
         layout: 'letter', titleAlign: 'center', titleDeco: 'none', h2: 'plain', quote: 'plain', hr: 'short', list: 'cn',
@@ -212,7 +332,7 @@ export const PRESETS: Preset[] = [
     '日记',
     'Diary',
     {
-      fonts: { heading: 'serif', body: 'serif' },
+      fonts: { heading: 'medium', body: 'light' },
       size: { title: 23, h2: 18, body: 16.5, line: 1.96, para: 6, padX: 32, padY: 44, titleGap: 14 },
       detail: {
         layout: 'diary', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'short', list: 'dash',
@@ -234,7 +354,7 @@ export const PRESETS: Preset[] = [
     '短评',
     'Review',
     {
-      fonts: { heading: 'serif', body: 'serif' },
+      fonts: { heading: 'medium', body: 'inter' },
       size: { title: 40, h2: 18, body: 16, line: 1.9, para: 10, padX: 30, padY: 42, titleGap: 16 },
       detail: {
         layout: 'review', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'short', list: 'dash',
@@ -256,7 +376,7 @@ export const PRESETS: Preset[] = [
     '小结',
     'Recap',
     {
-      fonts: { heading: 'serif', body: 'serif' },
+      fonts: { heading: 'medium', body: 'inter' },
       size: { title: 18, h2: 18, body: 15.5, line: 1.85, para: 8, padX: 30, padY: 38, titleGap: 14 },
       detail: {
         layout: 'year', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'short', list: 'dash',
@@ -278,7 +398,7 @@ export const PRESETS: Preset[] = [
     '请柬',
     'Invite',
     {
-      fonts: { heading: 'serif', body: 'serif' },
+      fonts: { heading: 'songthin', body: 'song' },
       size: { title: 54, h2: 19, body: 16.5, line: 2, para: 0, padX: 40, padY: 54, titleGap: 22 },
       detail: {
         layout: 'invite', titleAlign: 'center', titleDeco: 'none', h2: 'center', quote: 'plain', hr: 'short', list: 'dash',
@@ -300,7 +420,7 @@ export const PRESETS: Preset[] = [
     '菜谱',
     'Recipe',
     {
-      fonts: { heading: 'serif', body: 'serif' },
+      fonts: { heading: 'medium', body: 'inter' },
       size: { title: 46, h2: 17, body: 15, line: 1.72, para: 8, padX: 26, padY: 34, titleGap: 14 },
       detail: {
         layout: 'recipe', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'short', list: 'dash',
@@ -309,7 +429,7 @@ export const PRESETS: Preset[] = [
     },
     [
       // accent is the band
-      c('陈皮', 'Orange', '#F6EFDF', '#3A2B1A', '#2A1D10', '#B4591A', '#7A6A53'),
+      c('陈皮', 'Orange', '#F7F6F4', '#3A2B1A', '#2A1D10', '#B4591A', '#7A6A53'),
       c('青椒', 'Green', '#F1F3E6', '#263020', '#1A2315', '#47703A', '#667059'),
       c('酱红', 'Soy', '#F7EEE6', '#33211C', '#241511', '#8A2F25', '#7D685F'),
       c('夜宵', 'Late night', '#1D1B18', '#E0D8C8', '#F6EEDD', '#D99A45', '#A0978A'),
@@ -321,15 +441,15 @@ export const PRESETS: Preset[] = [
     '词条',
     'Word',
     {
-      fonts: { heading: 'serif', body: 'serif' },
+      fonts: { heading: 'medium', body: 'inter' },
       size: { title: 58, h2: 18, body: 16.5, line: 1.85, para: 9, padX: 34, padY: 44, titleGap: 16 },
       detail: {
         layout: 'entry', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'short', list: 'dash',
-        mark: 'under', paper: 'grain', justify: true, footer: 'split', number: 'plain', meta: false,
+        mark: 'under', justify: true, footer: 'split', number: 'plain', meta: false,
       },
     },
     [
-      c('字典纸', 'Paper', '#F3F1EA', '#25241F', '#1B1B19', '#A5452C', '#6F695D'),
+      c('白', 'White', '#F4F5F5', '#25241F', '#1B1B19', '#A5452C', '#6F695D'),
       c('靛蓝', 'Indigo', '#EDF0F3', '#222A33', '#141C26', '#2B5486', '#626D79'),
       c('竹青', 'Bamboo', '#EEF2E9', '#242D26', '#162019', '#3C6B4B', '#647064'),
       c('夜', 'Night', '#191A1C', '#D7D2C7', '#F3EEE3', '#E09A6B', '#938E84'),
@@ -341,7 +461,7 @@ export const PRESETS: Preset[] = [
     '行程',
     'Day plan',
     {
-      fonts: { heading: 'serif', body: 'serif' },
+      fonts: { heading: 'medium', body: 'inter' },
       size: { title: 40, h2: 20, body: 15.5, line: 1.8, para: 8, padX: 28, padY: 42, titleGap: 22 },
       detail: {
         layout: 'trip', titleAlign: 'left', titleDeco: 'none', h2: 'accent', quote: 'bar', hr: 'short', list: 'dash',
@@ -363,7 +483,7 @@ export const PRESETS: Preset[] = [
     '边栏',
     'Rail',
     {
-      fonts: { heading: 'serif', body: 'serif' },
+      fonts: { heading: 'medium', body: 'inter' },
       size: { title: 36, h2: 20, body: 15.5, line: 1.85, para: 11, padX: 22, padY: 40, titleGap: 18 },
       detail: {
         layout: 'rail', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'line', list: 'dash',
@@ -384,7 +504,7 @@ export const PRESETS: Preset[] = [
     '步骤',
     'Steps',
     {
-      fonts: { heading: 'sans', body: 'sans' },
+      fonts: { heading: 'medium', body: 'inter' },
       size: { title: 34, h2: 23, body: 16, line: 1.8, para: 11, padX: 26, padY: 48, titleGap: 22 },
       detail: {
         layout: 'steps', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'short', list: 'dot',
@@ -405,7 +525,7 @@ export const PRESETS: Preset[] = [
     '竖排',
     'Vertical',
     {
-      fonts: { heading: 'serif', body: 'serif' },
+      fonts: { heading: 'fang', body: 'fang' },
       size: { title: 38, h2: 18, body: 16, line: 1.95, para: 0, padX: 26, padY: 44, titleGap: 20 },
       detail: {
         layout: 'vertical', titleAlign: 'center', titleDeco: 'none', h2: 'plain', quote: 'plain', hr: 'ornament', list: 'cn',
@@ -427,7 +547,7 @@ export const PRESETS: Preset[] = [
     '对话',
     'Talk',
     {
-      fonts: { heading: 'sans', body: 'sans' },
+      fonts: { heading: 'medium', body: 'inter' },
       size: { title: 34, h2: 16, body: 16, line: 1.7, para: 12, padX: 20, padY: 36, titleGap: 18 },
       detail: {
         layout: 'talk', titleAlign: 'left', titleDeco: 'none', h2: 'center', quote: 'bar', hr: 'dots', list: 'dot',
@@ -449,7 +569,7 @@ export const PRESETS: Preset[] = [
     '清单',
     'List',
     {
-      fonts: { heading: 'sans', body: 'sans' },
+      fonts: { heading: 'medium', body: 'medium' },
       size: { title: 29, h2: 14, body: 16, line: 1.7, para: 8, padX: 20, padY: 26, titleGap: 16 },
       detail: {
         layout: 'list', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'plain', hr: 'line', list: 'dot',
@@ -471,7 +591,7 @@ export const PRESETS: Preset[] = [
     '拼贴',
     'Collage',
     {
-      fonts: { heading: 'sans', body: 'sans' },
+      fonts: { heading: 'medium', body: 'inter' },
       size: { title: 30, h2: 15, body: 14.5, line: 1.72, para: 8, padX: 18, padY: 32, titleGap: 16 },
       detail: {
         layout: 'collage', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'line', list: 'dot',

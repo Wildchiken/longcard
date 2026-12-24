@@ -16,7 +16,7 @@ const isTitle = (b: Block | undefined): b is Extract<Block, { type: 'heading' }>
 const isPlain = (b: Block | undefined): b is Words => b?.type === 'paragraph' && !b.quote
 const long = (s: string) => Array.from(s).reduce((n, c) => n + (HAN.test(c) ? 1 : 0.5), 0)
 
-function linesOf(runs: Run[]): Run[][] {
+export function linesOf(runs: Run[]): Run[][] {
   const out: Run[][] = []
   let rest = runs
   for (let br = textOf(rest).indexOf('\n'); br >= 0; br = textOf(rest).indexOf('\n')) {
@@ -147,7 +147,7 @@ export function recipe(kit: Kit, blocks: Block[]): Made {
     // "葱花" between two that say how much
     else if (b.type === 'listItem' && !b.ordered && !b.depth && !b.quote && b.task === null && long(textOf(b.runs)) <= 12 && (isAmount(rest[i - 1]) || isAmount(rest[i + 1]) || listed.has(rest[i - 1]))) listed.add(b)
   })
-  const figure = fontString({ family: 'Fraunces', weight: 700 }, body.size * 1.7)
+  const figure = fontString(T.figures, body.size * 1.7)
   rest.forEach((b, i) => {
     if (listed.has(b)) {
       const all = linesOf((b as Words).runs)
@@ -427,7 +427,7 @@ export function trip(kit: Kit, blocks: Block[]): Made & { beside: Set<Block>; at
       }
       const digits = /\d[:：]\d/.test(f.stop.time)
       const time = (text: string, size: number, base: number, color: string) => {
-        const face = digits ? { family: 'Fraunces', weight: 700 } : name.font
+        const face = digits ? T.figures : name.font
         const w = measure.width(text, fontString(face, size))
         const em = Math.min(size, (size * (RAIL - 10 * U)) / w)
         ops.push({ k: 'text', x: X, y: base, text, font: fontString(face, em), color })
