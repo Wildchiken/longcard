@@ -54,7 +54,7 @@ describe('a page with one line', () => {
 describe('suggestions for plain text', () => {
   const s = (md: string) => suggestStyle(toBlocks(md))
   it('does not take prices, times and outlines for verse', () => {
-    expect(s('# 我的一天\n\n7:30 起床\n8:00 出门\n9:00 到公司\n12:30 吃饭\n23:00 关灯')).toBeNull()
+    expect(s('# 我的一天\n\n7:30 起床\n8:00 出门\n9:00 到公司\n12:30 吃饭\n23:00 关灯')).toBe('trip')
     expect(s('# 大纲\n\n第一讲 相机\n\n1.1 光圈\n1.2 快门\n\n第二讲 构图\n\n2.1 三分法\n2.2 引导线')).not.toBe('vertical')
     expect(s('# 静夜思\n\n李白\n\n床前明月光，\n疑是地上霜。\n举头望明月，\n低头思故乡。')).toBe('vertical')
   })

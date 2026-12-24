@@ -26,6 +26,9 @@ const IDLE: Record<Layout, Setting[]> = {
   review: ['lead', 'masthead', 'titleAlign', 'titleDeco', 'cover', 'meta', 'size.titleGap'],
   year: ['titleAlign', 'titleDeco', 'lead', 'masthead', 'cover', 'meta', 'size.titleGap'],
   invite: ['titleAlign', 'titleDeco', 'lead', 'masthead', 'cover', 'meta', 'dropCap', 'indent', 'justify', 'list'],
+  recipe: ['titleAlign', 'titleDeco', 'lead', 'masthead', 'cover', 'meta', 'size.titleGap'],
+  entry: ['titleAlign', 'titleDeco', 'lead', 'masthead', 'cover', 'meta', 'size.titleGap'],
+  trip: ['titleAlign', 'titleDeco', 'lead', 'masthead', 'cover', 'meta'],
   collage: ['titleAlign', 'titleDeco', 'endMark', 'h2', 'hr', 'cover', 'dropCap', 'lead', 'size.titleGap'],
 }
 
@@ -37,6 +40,7 @@ const SAME: Partial<Record<Layout, Partial<Record<Kind, string>>>> = {
   excerpt: { footer: 'split center=stack' },
   window: { footer: 'split center=stack' },
   review: { footer: 'split center=stack' },
+  recipe: { footer: 'split center=stack' },
   invite: { h2: 'plain=center accent bar rule label number underline squiggle' },
   rail: { h2: 'plain=bar=label center accent rule=number underline=squiggle' },
   steps: { h2: 'plain=bar=rule=number=underline=squiggle=label center accent' },

@@ -1,18 +1,21 @@
 import { isSpeaker } from './page/quotecard'
 import { dayIn, isGreeting, scoreAfter, scoreIn } from './page/everyday'
+import { amountIn, countStops, factsIn, soundIn } from './page/handy'
 import { talliesOf, WHEN } from './page/occasions'
 import { speakers } from './page/talk'
 import { wordsOf } from './parse'
 import { FACT, SAYS } from './structure'
 import type { Block } from './types'
 
-export type Suggestion = 'steps' | 'rail' | 'vertical' | 'quote' | 'book' | 'talk' | 'list' | 'collage' | 'excerpt' | 'marked' | 'note' | 'letter' | 'diary' | 'review' | 'year' | 'invite'
+export type Suggestion = 'steps' | 'rail' | 'vertical' | 'quote' | 'book' | 'talk' | 'list' | 'collage' | 'excerpt' | 'marked' | 'note' | 'letter' | 'diary' | 'review' | 'year' | 'invite' | 'recipe' | 'entry' | 'trip'
 
 const HOW_TO = /教程|步骤|怎么|如何|指南|攻略|手把手|流程|做法|入门|how to|guide|tutorial|step/i
 const STEP_HEAD = /^\s*(第?\s*[一二三四五六七八九十\d]+\s*步|step\s*\d+|\d{1,2}\s*[.、．)）])/i
 
 const YEAR = /(?:19|20)\d\d|年|月|小结|总结|回顾|盘点|数字|\b(?:year|month|recap|review|numbers)\b/i
 const ASKS = /邀请|请柬|请帖|诚邀|敬邀|恭请|恭候|请你来|请大家来|想请你|想请大家|光临|喜宴|喜酒|满月酒|乔迁|(?:我们|要)结婚|婚礼|生日(?:会|派对|宴)|\binvit(?:e|ed|ation)\b|\bjoin us\b/i
+
+const DISH = /菜谱|食谱|做法|配方|\brecipe\b/i
 
 const TO_DO = /清单|待办|要带|必备|购物|采购|准备什么|打包|checklist|to-?do|packing|shopping/i
 
@@ -28,6 +31,18 @@ export function suggestStyle(blocks: Block[]): Suggestion | null {
   const photos = rest.filter((b) => b.type === 'image').length
   const line = (b: Block | undefined) => (b && 'runs' in b && !b.quote ? wordsOf(b).trim() : '')
   const prose = rest.some((b) => b.type === 'paragraph' && Array.from(wordsOf(b)).length > 14) && !rest.some((b) => b.type === 'code' || b.type === 'table' || (b.type === 'heading' && b.level === 2))
+  const coded = rest.some((b) => b.type === 'code' || b.type === 'table')
+  // a word, and how it sounds
+  if (title && !coded && size <= 500 && Array.from(title).length <= (/[\u3400-\u9fff]/.test(title) ? 8 : 22) && rest[0]?.type === 'paragraph' && soundIn(line(rest[0]).split('\n')[0])) return 'entry'
+  const every = rest.filter((b) => (b.type === 'paragraph' || b.type === 'listItem') && !b.quote).flatMap((b) => wordsOf(b).split('\n')).filter((l) => l.trim())
+  // how much of what, and what to do with it
+  if (title && !coded) {
+    const parts = every.filter((l) => amountIn(l)).length
+    const steps = rest.filter((b) => b.type === 'listItem' && b.ordered && !b.depth).length
+    if (parts >= 2 && (steps >= 2 || DISH.test(title) || rest.slice(0, 2).some((b) => b.type === 'paragraph' && factsIn(line(b))))) return 'recipe'
+  }
+  // hour after hour
+  if (!coded && countStops(rest) >= 3 && countStops(rest) * 3 >= every.length) return 'trip'
   // "31 本书读完了", under "我的 2026"
   if (title && size <= 600 && !photos && YEAR.test(title)) {
     const parts = talliesOf(rest)

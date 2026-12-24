@@ -12,6 +12,7 @@ import { SIGNS } from './marks'
 import { photo, photos } from './photos'
 import { noteHead } from './note'
 import { diaryHead, letterEnd, letterOf, reviewHead, verdictOf, type Letter } from './everyday'
+import { besideBand, entry, lineOf, recipe, trip, type Made } from './handy'
 import { hostLine, invitation, yearRows } from './occasions'
 import { clauses, closingBracket, closingMark, isSpeaker, openingBracket, speaker } from './quotecard'
 import { bubble, codeBubble, narration, tableBubble, talkOpener } from './talk'
@@ -52,6 +53,9 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
   let letter: Letter | null = null
   let verdict: Block | null = null
   let host: Run[] | null = null
+  /** blocks set by the page itself, and those beside the line of a day */
+  let own: Made['own'] = new Map()
+  let alongside: { blocks: Set<Block>; at: Place } | null = null
   /** sheets of code so far, numbered apart from bubbles and slips */
   let sheets = 9000
   const count = { 1: 0, 2: 0, 3: 0 }
@@ -428,6 +432,24 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
       titled = true
     }
   }
+  if (T.recipe) {
+    const head = recipe(kit, blocks)
+    boxes.push(...head.boxes)
+    blocks = head.rest
+    own = head.own
+    titled = true
+    col = besideBand(kit)
+  }
+  if (T.entry || T.trip) {
+    const head = T.entry ? entry(kit, blocks) : null
+    const plan = T.trip ? trip(kit, blocks) : null
+    const made = (head ?? plan)!
+    boxes.push(...made.boxes)
+    blocks = made.rest
+    own = made.own
+    if (made.boxes.length) titled = true
+    if (plan) alongside = { blocks: plan.beside, at: plan.at }
+  }
   if (T.invite) {
     const head = invitation(kit, blocks)
     boxes.push(...head.boxes)
@@ -460,12 +482,14 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
     if (i < done) return
     const from = boxes.length
     const indent = b.quote * (T.form ? itemAt(s) : T.quote.indent)
-    const at = { x: col.x + indent, w: col.w - indent }
+    const on = alongside?.blocks.has(b) ? alongside.at : col
+    const at = { x: on.x + indent, w: on.w - indent }
     // on a grid, tables and photographs run across the rail too
     const wide = rail && !b.quote ? full : at
     // photographs that do not fill the measure hang from the left edge of the text, in a book from its middle
     const hang = T.colophon || T.form || T.quoteCard ? undefined : at.x
     if (i === closing) boxes.push(rail ? railClosing(kit) : { h: 0, mt: 0, mb: 0, keep: true, quote: 0, ops: [], clear: true })
+    else if (own.has(b)) boxes.push(...own.get(b)!)
     else if (b.type === 'heading') heading(b, at)
     else if (b.type === 'paragraph') paragraph(b, at)
     else if (b.type === 'listItem') listItem(b, at, i)
@@ -497,13 +521,16 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
     }
     const set = boxes.slice(from)
     for (const box of set) {
-      box.cx = col.x
-      box.cw = col.w
+      box.cx = on.x
+      box.cw = on.w
+      box.panel ??= lineOf.get(b)
     }
     if (b.at && set[0]) set[0].at = b.at
     label(blocks, i, set)
   })
 
+  // beside the name of a dish the text begins level with it
+  if (T.recipe && boxes[1]) boxes[1].mt = 0
   if (T.quoteCard) {
     if (boxes.length) boxes[boxes.length - 1].keep = true
     const mark = shut ? null : closingMark(kit)

@@ -27,7 +27,7 @@ export function layout(input: LayoutInput): Page[] {
   input = { ...input, blocks }
   if (T.vertical && suitsVertical(blocks)) return layoutVertical(input)
   if (T.vertical) input = { ...input, theme: across(T) }
-  if (T.collage || T.hero || T.review || T.cover.kind === 'grid') input = { ...input, blocks: titleFirst(blocks) }
+  if (T.collage || T.hero || T.review || T.trip || T.cover.kind === 'grid') input = { ...input, blocks: titleFirst(blocks) }
   if (T.talk) input = { ...input, blocks: turns(blocks) }
   if (T.section?.kind === 'bands') input = { ...input, blocks: asSteps(blocks) }
   if (T.quoteCard && !isArticle(blocks)) return quote({ ...input, blocks: quoted(blocks) })
@@ -39,7 +39,7 @@ export function layout(input: LayoutInput): Page[] {
 }
 
 /** Pages that begin in a way of their own, on cards too. */
-const hasOwnHead = (T: Theme) => !!(T.letter || T.diary || T.review || T.year || T.invite)
+const hasOwnHead = (T: Theme) => !!(T.letter || T.diary || T.review || T.year || T.invite || T.recipe || T.entry || T.trip)
 
 /** All words but the marked ones in a paler ink. */
 const stepBack = (T: Theme, color: string): Theme => ({ ...T, body: { ...T.body, color }, bold: { ...T.bold, color }, italic: { ...T.italic, color }, quote: { ...T.quote, color } })
@@ -120,9 +120,11 @@ function cards(input: LayoutInput) {
       if (next.said !== best.said) consider(next, { said }, price, 0.05)
     }
 
-  // an invitation is one card if it can be
-  if (input.theme.invite && plain.fills.length > 1 && !blocks.some((b) => b.type === 'pagebreak'))
-    for (let scale = 0.94; scale >= 0.64; scale -= 0.04) {
+  // an invitation, a recipe, a word, a day: one card if it can be
+  const { invite, recipe, entry, trip } = input.theme
+  const least = invite ? 0.64 : recipe || entry || trip ? 0.8 : 1
+  if (least < 1 && plain.fills.length > 1 && !blocks.some((b) => b.type === 'pagebreak'))
+    for (let scale = 0.94; scale >= least; scale -= 0.04) {
       const next = compose(input, { scale })
       if (next.fills.length === 1) return next.pages
     }

@@ -29,7 +29,7 @@ const c = (zh: string, en: string, bg: string, text: string, heading: string, ac
   colors: { bg, text, heading, accent, muted },
 })
 
-// Eighteen kinds of page. Each is modelled on something printed and keeps its own
+// Twenty-one kinds of page. Each is modelled on something printed and keeps its own
 // structure on every page, headings or not; colours live inside a style as palettes.
 export const PRESETS: Preset[] = [
   // A bound book: the fold and the page edges, a running head with the folio in
@@ -291,6 +291,69 @@ export const PRESETS: Preset[] = [
       c('米白', 'Ivory', '#F8F2E7', '#3B2C26', '#8E2A22', '#A67C3D', '#7D6C5E'),
       c('墨绿', 'Bottle', '#1D3B31', '#F1EEDD', '#F6F1DF', '#D3B877', '#B5C2B0'),
       c('淡粉', 'Blush', '#F5E3DE', '#4A2A2E', '#8C2F3F', '#A9525C', '#83606A'),
+    ],
+  ),
+  // A recipe: its name down a band of colour, what goes in it and how much, the
+  // steps under large numbers.
+  p(
+    'recipe',
+    '菜谱',
+    'Recipe',
+    {
+      fonts: { heading: 'serif', body: 'serif' },
+      size: { title: 46, h2: 17, body: 15, line: 1.72, para: 8, padX: 26, padY: 34, titleGap: 14 },
+      detail: {
+        layout: 'recipe', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'short', list: 'dash',
+        mark: 'under', footer: 'split', number: 'plain', meta: false,
+      },
+    },
+    [
+      // accent is the band
+      c('陈皮', 'Orange', '#F6EFDF', '#3A2B1A', '#2A1D10', '#B4591A', '#7A6A53'),
+      c('青椒', 'Green', '#F1F3E6', '#263020', '#1A2315', '#47703A', '#667059'),
+      c('酱红', 'Soy', '#F7EEE6', '#33211C', '#241511', '#8A2F25', '#7D685F'),
+      c('夜宵', 'Late night', '#1D1B18', '#E0D8C8', '#F6EEDD', '#D99A45', '#A0978A'),
+    ],
+  ),
+  // A word: as large as the line, how it sounds, what kind it is, what it means.
+  p(
+    'entry',
+    '词条',
+    'Word',
+    {
+      fonts: { heading: 'serif', body: 'serif' },
+      size: { title: 58, h2: 18, body: 16.5, line: 1.85, para: 9, padX: 34, padY: 44, titleGap: 16 },
+      detail: {
+        layout: 'entry', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'short', list: 'dash',
+        mark: 'under', paper: 'grain', justify: true, footer: 'split', number: 'plain', meta: false,
+      },
+    },
+    [
+      c('字典纸', 'Paper', '#F3F1EA', '#25241F', '#1B1B19', '#A5452C', '#6F695D'),
+      c('靛蓝', 'Indigo', '#EDF0F3', '#222A33', '#141C26', '#2B5486', '#626D79'),
+      c('竹青', 'Bamboo', '#EEF2E9', '#242D26', '#162019', '#3C6B4B', '#647064'),
+      c('夜', 'Night', '#191A1C', '#D7D2C7', '#F3EEE3', '#E09A6B', '#938E84'),
+    ],
+  ),
+  // The plan of a day: a photograph with the title on it, and the hours down a line.
+  p(
+    'trip',
+    '行程',
+    'Day plan',
+    {
+      fonts: { heading: 'serif', body: 'serif' },
+      size: { title: 40, h2: 20, body: 15.5, line: 1.8, para: 8, padX: 28, padY: 42, titleGap: 22 },
+      detail: {
+        layout: 'trip', titleAlign: 'left', titleDeco: 'none', h2: 'accent', quote: 'bar', hr: 'short', list: 'dash',
+        mark: 'under', footer: 'split', number: 'plain', meta: false,
+      },
+    },
+    [
+      // accent is the line and the hours
+      c('海岛', 'Island', '#E9EEE8', '#24332F', '#1C2B28', '#2F6B62', '#566963'),
+      c('沙丘', 'Dune', '#F4ECDF', '#3A2D21', '#291E14', '#A9562A', '#78685A'),
+      c('晴空', 'Sky', '#F2F6F9', '#24303B', '#15202B', '#2C67A0', '#607080'),
+      c('夜航', 'Night', '#18212B', '#CFD8DE', '#F1F4F2', '#E6BC68', '#8E9CA8'),
     ],
   ),
   // A magazine grid: heavy rules, numbers, author and date hanging in a narrow

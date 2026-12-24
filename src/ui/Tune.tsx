@@ -247,7 +247,7 @@ export function Tune({ comp, shell: Shell, leaving }: { comp: Composition | null
         {settings.mode === 'cards' && (
           <>
             {/* these begin on the first card */}
-            {!['letter', 'diary', 'review', 'year', 'invite'].includes(settings.style.detail.layout) && <Toggle label={t('cover')} on={settings.cover} set={(cover) => setSettings({ cover })} />}
+            {!['letter', 'diary', 'review', 'year', 'invite', 'recipe', 'entry', 'trip'].includes(settings.style.detail.layout) && <Toggle label={t('cover')} on={settings.cover} set={(cover) => setSettings({ cover })} />}
             {settings.cover && <Looks label={t('dCover')} k="cover" c={c} />}
             <Toggle label={t('pageNumbers')} on={settings.pageNumbers} set={(pageNumbers) => setSettings({ pageNumbers })} />
             {settings.pageNumbers && <Looks label={t('dNumber')} k="number" c={c} />}

@@ -1,8 +1,8 @@
 // the pages for what one has read, and those for ordinary days: each set side by side
 import { bench, pages, shoot, close, SHADOW, GREY } from './bench.mjs'
-import { EVERYDAY, NAMES, OCCASIONS, READING } from './texts.mjs'
+import { EVERYDAY, HANDY, NAMES, OCCASIONS, READING } from './texts.mjs'
 const p = await bench()
-for (const [name, texts, wide] of [['reading', READING, 190], ['everyday', EVERYDAY, 258], ['occasions', OCCASIONS, 258]])
+for (const [name, texts, wide] of [['reading', READING, 190], ['everyday', EVERYDAY, 258], ['occasions', OCCASIONS, 258], ['handy', HANDY, 258]])
   for (const lang of ['zh', 'en']) {
     const sign = lang === 'zh' ? '阿木' : 'Amu'
     const im = []
