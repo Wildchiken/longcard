@@ -113,8 +113,32 @@
 
 .board {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 10px;
+}
+
+/* the board scrolls by itself: palettes, sizes and shapes stay in view below it,
+   and a row cut in half says that there is more */
+:root:not([data-screen='flat']) .tools-main .board {
+  flex: 0 1 auto;
+  min-height: 236px;
+  overflow: hidden auto;
+  margin: -6px -12px -6px -6px;
+  padding: 6px 12px 6px 6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+  scrollbar-gutter: stable;
+  mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
+}
+
+@container (max-width: 230px) {
+  .tools-main .board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tools-main .style-card.is-row {
+    grid-column: 1 / -1;
+  }
 }
 
 .style-card {
@@ -210,7 +234,6 @@
 }
 
 .style-card.is-row {
-  grid-column: span 2;
   flex-direction: row;
   height: 32px;
   padding: 0 8px;
@@ -363,11 +386,11 @@
 
 .kit .style-card {
   flex: none;
-  width: 60px;
+  width: 84px;
 }
 
 .kit .thumb {
-  aspect-ratio: 60 / 78;
+  aspect-ratio: 84 / 104;
 }
 
 .kit .pals {
@@ -997,10 +1020,8 @@
 
 /* ── small windows ── */
 
-/* the pages of the board give, so that nothing below them has to be looked for */
 :root[data-screen='desk'] .tools-main .thumb {
-  aspect-ratio: 84 / 108;
-  max-height: max(56px, calc((100vh - 586px) / 4));
+  aspect-ratio: 84 / 98;
 }
 
 /* a browser window on a 13-inch laptop is about 690 to 790 high */
@@ -1009,10 +1030,6 @@
     .tools-body {
       gap: 10px;
       padding-block: 12px;
-    }
-
-    .tools-main .thumb {
-      max-height: max(56px, calc((100vh - 554px) / 4));
     }
 
     .tools-main .pal {
