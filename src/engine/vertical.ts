@@ -35,7 +35,7 @@ export function verticalText(s: string): string {
 }
 
 const CN = '〇一二三四五六七八九'
-const cnNumber = (n: number) => (n <= 10 ? (n === 10 ? '十' : CN[n]) : n < 20 ? '十' + CN[n - 10] : CN[Math.floor(n / 10)] + '十' + (n % 10 ? CN[n % 10] : ''))
+export const cnNumber = (n: number) => (n <= 10 ? (n === 10 ? '十' : CN[n]) : n < 20 ? '十' + CN[n - 10] : CN[Math.floor(n / 10)] + '十' + (n % 10 ? CN[n % 10] : ''))
 
 /** "2026.12.21" → "二〇二六年十二月二十一日" */
 export function verticalDate(date: string): string {

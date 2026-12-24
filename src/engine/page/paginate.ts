@@ -52,6 +52,8 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): Paged {
   const foot = cards ? pageH - pad.bottom : Infinity
   const room = foot - top
   const bands = boxes.filter((b) => b.band).length
+  /** a review that is only a title yet */
+  const bareTitle = !!T.review && boxes.length === 1 && !boxes[0].ops.some((o) => o.k === 'image')
   // a manual gives every step a card of its own, unless there are too many
   const steps = cards && bands >= 2 && bands <= 9
   const cut = cards ? plan(kit, boxes, room, steps) : { cards: [{ from: 0, to: boxes.length, shrink: 0 }], cost: 0, size: 0 }
@@ -66,9 +68,18 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): Paged {
     if (before?.brk) p.manual = before.at
     const stack = stackOf(T, above ? -(boxes[card.from].panel!.lead ?? 0) : 0)
     const set = cards ? settle(kit, boxes, card, room) : boxes.filter((b) => !b.brk)
+    // who and when of a letter go down towards the foot of the sheet
+    const low = set.findIndex((b) => b.foot)
+    let drop = 0
+    if (low >= 0) {
+      const dry = stackOf(T)
+      for (const b of set) dry.add(b)
+      const end = cards ? room : PAGE_WIDTH * (T.minAspect ?? 0) - pad.bottom - top
+      drop = Math.min(170 * U, Math.max(0, end - dry.end))
+    }
     set.forEach((box, i) => {
       const at = stack.add(box)
-      const y = top + at.y
+      const y = top + at.y + (low >= 0 && i >= low ? drop : 0)
       if (box.at) p.starts.push({ at: box.at, y })
       // a card can start here, but not between a heading and its text
       if (cards && box.at && i && !set[i - 1].keep) p.marks.push({ at: box.at, pos: y - at.gap / 2 })
@@ -110,12 +121,12 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): Paged {
   if (!cards && T.minAspect && height < PAGE_WIDTH * T.minAspect) {
     const full = Math.round(PAGE_WIDTH * T.minAspect)
     // a band of colour stays at the top, and a page of a book begins there
-    const share = T.note ? 0 : T.faded ? 0.3 : 0.5
+    const share = T.note || T.letter || T.diary ? 0 : T.review ? (bareTitle ? 0.34 : 0) : T.faded ? 0.3 : 0.5
     if (share) for (const p of sheets) lower(p, (full - height) * share)
     height = full
   }
   // a quote sits in the middle of its card, a board hangs a little higher, and so does a talk of a few words
-  const drop = !cards ? 0 : T.quoteCard ? 0.5 : T.collage ? 0.42 : T.talk && sheets.length === 1 ? 0.4 : 0
+  const drop = !cards ? 0 : T.quoteCard ? 0.5 : T.collage ? 0.42 : T.talk && sheets.length === 1 ? 0.4 : bareTitle ? 0.34 : 0
   if (drop) for (const p of sheets) lower(p, Math.max(0, (foot - p.bottom) * drop))
   // a printed form goes on to its foot
   if (cards && T.form) for (const p of sheets) p.under.push(...formFoot(kit, p.bottom, foot, p.torn))

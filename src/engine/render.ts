@@ -78,7 +78,7 @@ const SIGNED = /^(?:[^\n]*\n+){1,12}?\s*[—–]{1,2}\s*[^\s—–]/
  * quote; nor when somebody has said so (`not`).
  */
 export function autoTitle(src: string, kind?: Kind, not?: string) {
-  const said = (isSaying(kind) && src.length < SAYING) || (kind === 'note' && SIGNED.test(src))
+  const said = (isSaying(kind) && src.length < SAYING) || (kind === 'note' && SIGNED.test(src)) || (kind === 'letter' && /^\s*[^\n]{1,28}[：:，,！!]\s*\n/.test(src))
   const m = said ? null : /^\s*([^\s#>|`<+-][^\n]*)\n(?:\s*\n|(?=[-*+] |1[.)] |#{1,6} |```))([\s\S]*)$/.exec(src)
   if (!m || m[1].trim() === not || /^(?:\* |!\[|\d+[.)] )/.test(m[1])) return src
   const line = m[1].trim().replace(/^\*\*([^*]+)\*\*$/, '$1').replace(/\\([!-/:-@[-`{-~])/g, '$1')

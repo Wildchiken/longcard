@@ -1,6 +1,7 @@
 import { fontString } from '../engine/fonts'
 import { shorten } from '../engine/paint'
 import { dotGrid, fibres, grain, hexA, rng, squiggle, tape, windowLight } from '../themes/kit'
+import type { Op } from '../engine/types'
 import type { FontSpec, HeadingStyle, Theme } from '../themes/types'
 import { FONT_CHOICES, UNIT as U, type FontKey, type StyleSpec } from './spec'
 
@@ -72,6 +73,9 @@ function build(S: StyleSpec, id: string): Theme {
   const isQuote = D.layout === 'quote' || isExcerpt || isWindow
   const isMarked = D.layout === 'marked'
   const isNote = D.layout === 'note'
+  const isLetter = D.layout === 'letter'
+  const isDiary = D.layout === 'diary'
+  const isReview = D.layout === 'review'
   const isVertical = D.layout === 'vertical'
   /** a bound book, with running heads */
   const running = D.masthead === 'running'
@@ -94,7 +98,7 @@ function build(S: StyleSpec, id: string): Theme {
   // ── title (first heading of a long image) ──
   const hero = D.titleDeco === 'hero'
   // some pages set their title themselves, without any of these
-  const titleColor = (D.titleDeco === 'stamp' || hero) && !isVertical && !isForm && !isQuote ? C.bg : C.heading
+  const titleColor = (D.titleDeco === 'stamp' || hero) && !isVertical && !isForm && !isQuote && !isDiary && !isReview && !isNote ? C.bg : C.heading
   const h1: HeadingStyle = {
     font: { ...hf, weight: D.headingBold ? 900 : 400 },
     size: z.title * U,
@@ -372,6 +376,7 @@ function build(S: StyleSpec, id: string): Theme {
     if (running) binding(ctx, w, h, pad.x, info)
     else if (D.masthead !== 'none' && !info.page.cover) masthead(ctx, w, pad.x, info)
     if (isMarked) gutter(ctx, h)
+    if (isLetter) folds(ctx, w, h, info.page.ops)
     // a poster ends in the ink it began with
     if (isCover && info.mode === 'long') {
       ctx.fillStyle = C.accent
@@ -413,6 +418,39 @@ function build(S: StyleSpec, id: string): Theme {
       case 'kraft':
         fibres(ctx, w, h, info.scale, dark ? 'rgba(255,255,255,0.05)' : 'rgba(80,50,20,0.08)', 'rgba(255,255,255,0.12)', D.paper === 'kraft' ? 9 : 3)
         break
+    }
+  }
+
+  /** A letter has been folded: creases that run between the lines, never through them. */
+  function folds(ctx: CanvasRenderingContext2D, w: number, h: number, ops: Op[]) {
+    const taken = ops.flatMap((o): [number, number][] => {
+      if (o.k === 'glyph') return [[o.y - o.size, o.y + o.size]]
+      if (o.k === 'text') {
+        const size = Number(/([\d.]+)px/.exec(o.font)?.[1] ?? body)
+        return [[o.y - size * 0.92, o.y + size * 0.2]]
+      }
+      return [[o.y, o.y + o.h]]
+    })
+    const free = (y: number, air: number) => taken.every(([a, b]) => y < a - air || y > b + air)
+    const n = Math.max(1, Math.min(12, Math.round((h / w) * 0.72)))
+    for (let i = 1; i <= n; i++) {
+      const want = n === 1 ? h * 0.62 : (h * i) / (n + 1)
+      // in an open space if there is one near, or else between two lines
+      const near = (air: number, reach: number) => {
+        for (let d = 0; d < reach; d += 2) for (const y of [want + d, want - d]) if (y > 30 * U && y < h - 30 * U && free(y, air)) return y
+        return null
+      }
+      const y = near(15 * U, 64 * U) ?? near(5 * U, 60 * U) ?? near(2 * U, 90 * U)
+      if (y === null) continue
+      const down = ctx.createLinearGradient(0, y, 0, y + 26 * U)
+      down.addColorStop(0, 'rgba(70,52,28,0.1)')
+      down.addColorStop(1, 'rgba(70,52,28,0)')
+      ctx.fillStyle = down
+      ctx.fillRect(0, y, w, 26 * U)
+      ctx.fillStyle = 'rgba(70,52,28,0.17)'
+      ctx.fillRect(0, y, w, 0.8 * U)
+      ctx.fillStyle = 'rgba(255,255,255,0.35)'
+      ctx.fillRect(0, y - 0.8 * U, w, 0.8 * U)
     }
   }
 
@@ -539,7 +577,7 @@ function build(S: StyleSpec, id: string): Theme {
     sub: { font: bf, size: (z.body + 0.5) * U, lineHeight: 1.75, color: isRail || isBands ? C.text : C.muted, align: D.titleAlign },
     valign: D.cover === 'bottom' ? 'bottom' : D.cover === 'top' || poster ? 'top' : 'center',
     paint(ctx, w, h, info) {
-      if (D.layout === 'cover' || running || isQuote || isRail || isBands || isTalk || isForm || isBoard || isMarked || isNote || (D.layout === 'vertical' && info.page.ops[0]?.k === 'rect')) return
+      if (D.layout === 'cover' || running || isQuote || isRail || isBands || isTalk || isForm || isBoard || isMarked || isNote || isLetter || isDiary || isReview || (D.layout === 'vertical' && info.page.ops[0]?.k === 'rect')) return
       const x = cardPadding.x
       ctx.fillStyle = C.muted
       ctx.font = fontString(bf, 11 * U)
@@ -692,12 +730,20 @@ function build(S: StyleSpec, id: string): Theme {
       layout: D.footer,
       numberStyle: D.number,
       headed: D.masthead !== 'none',
-      once: isCover || isQuote || isVertical || D.meta,
+      once: isCover || isLetter || isDiary || isReview || isQuote || isVertical || D.meta,
       running: isRail,
       // the running head or the band already carries the number
       hidden: running || D.masthead === 'band',
     },
   }
+  if (isLetter) return { ...theme, letter: true, minAspect: 4 / 3 }
+  if (isDiary) return { ...theme, minAspect: 4 / 3, diary: { color: C.accent, beside: { font: { ...bf, weight: 700 }, size: 16 * U, lineHeight: 1.72, color: accentText } } }
+  if (isReview)
+    return {
+      ...theme,
+      minAspect: 4 / 3,
+      review: { color: accentText, off: hexA(C.text, 0.22), small: { font: bf, size: 13 * U, lineHeight: 1.5, color: C.muted }, fade: (a) => hexA(C.bg, a) },
+    }
   if (isMarked) return { ...theme, faded: C.muted, minAspect: 4 / 3 }
   if (isNote) {
     const loud = legible(C.bg, isDark(C.accent) ? '#FFFFFF' : '#000000', [C.accent])

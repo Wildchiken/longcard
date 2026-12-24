@@ -21,6 +21,9 @@ const IDLE: Record<Layout, Setting[]> = {
   window: ['titleDeco', 'endMark', 'cover', 'dropCap', 'meta', 'lead', 'size.title', 'size.titleGap'],
   marked: [],
   note: ['titleAlign', 'titleDeco', 'cover', 'lead', 'size.title', 'size.titleGap'],
+  letter: ['masthead', 'cover', 'footer', 'meta'],
+  diary: ['titleDeco', 'lead', 'masthead', 'cover', 'meta'],
+  review: ['lead', 'masthead', 'titleAlign', 'titleDeco', 'cover', 'meta', 'size.titleGap'],
   collage: ['titleAlign', 'titleDeco', 'endMark', 'h2', 'hr', 'cover', 'dropCap', 'lead', 'size.titleGap'],
 }
 
@@ -31,6 +34,7 @@ const SAME: Partial<Record<Layout, Partial<Record<Kind, string>>>> = {
   quote: { h2: 'plain=accent center bar rule label number underline squiggle', footer: 'split center=stack' },
   excerpt: { footer: 'split center=stack' },
   window: { footer: 'split center=stack' },
+  review: { footer: 'split center=stack' },
   rail: { h2: 'plain=bar=label center accent rule=number underline=squiggle' },
   steps: { h2: 'plain=bar=rule=number=underline=squiggle=label center accent' },
   vertical: {

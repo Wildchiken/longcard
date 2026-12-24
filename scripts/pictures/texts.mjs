@@ -183,9 +183,21 @@ export const READING = {
     note: 'It is not down in any map; true places never are.\n\n— Melville, Moby-Dick\n\nI read this on a train and missed my stop. The next town had one bakery and no signal.',
   },
 }
+export const EVERYDAY = {
+  zh: {
+    letter: '外婆：\n\n虾干收到了，分了一半给隔壁。海边的风比家里大，您寄来的围巾刚好用上。\n\n周日中午到家，不用准备菜，想吃您腌的萝卜。',
+    diary: '12月24日 小雪\n\n早上推开窗，楼下的车都白了。煮了一锅粥，喝了两碗。\n\n下午去修表，师傅说明天才能好。回来的路上买了糖炒栗子，边走边剥，到家只剩一半。',
+    review: '# 夜航船\n\n![](lc:boat)\n\n8.5\n\n前半小时差点睡着，后来船灯一亮，就再没看过手机。最好的一场戏没有台词，两个人只是把船划回来。\n\n适合一个人看',
+  },
+  en: {
+    letter: 'Dear Grandma,\n\nThe shrimp came yesterday. I gave half to the people next door. It is windy by the sea, and your scarf fits just right.\n\nI will be home on Sunday at noon.',
+    diary: 'Dec 24, light snow\n\nThe cars were white this morning. I made a pot of porridge and had two bowls.\n\nBought roast chestnuts on the way back. Half of them made it home.',
+    review: '# Night Boat\n\n![](lc:boat)\n\n8.5\n\nSlow at first. Then the lamp came on, and I never looked at my phone again.\n\nBest seen alone',
+  },
+}
 export const NAMES = {
-  zh: { book: '书页', cover: '海报', quote: '引文', rail: '边栏', steps: '步骤', vertical: '竖排', talk: '对话', list: '清单', collage: '拼贴', excerpt: '书摘', window: '窗光', marked: '划线', note: '感想' },
-  en: { book: 'Book', cover: 'Poster', quote: 'Quote', rail: 'Rail', steps: 'Steps', vertical: 'Vertical', talk: 'Talk', list: 'List', collage: 'Collage', excerpt: 'Excerpt', window: 'Window', marked: 'Underlined', note: 'Response' },
+  zh: { book: '书页', cover: '海报', quote: '引文', rail: '边栏', steps: '步骤', vertical: '竖排', talk: '对话', list: '清单', collage: '拼贴', excerpt: '书摘', window: '窗光', marked: '划线', note: '感想', letter: '信', diary: '日记', review: '短评' },
+  en: { book: 'Book', cover: 'Poster', quote: 'Quote', rail: 'Rail', steps: 'Steps', vertical: 'Vertical', talk: 'Talk', list: 'List', collage: 'Collage', excerpt: 'Excerpt', window: 'Window', marked: 'Marked', note: 'Response', letter: 'Letter', diary: 'Diary', review: 'Review' },
 }
 NINE.zh.cover = `周六旧物集市
 

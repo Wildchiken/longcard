@@ -77,7 +77,9 @@ describe('every style', () => {
   it('says who and when once', () => {
     for (const id of IDS) {
       for (const [name, md] of Object.entries(TEXTS)) {
-        const date = id === 'vertical' && name !== 'english' ? '二〇三一年四月五日' : DATE
+        // written out in a letter, and in large figures over a diary
+        const zh = name !== 'english'
+        const date = id === 'vertical' && zh ? '二〇三一年四月五日' : id === 'letter' ? (zh ? '四月五日' : 'April 5, 2031') : id === 'diary' ? (zh ? '5四月星期六' : '5AprilSaturday') : DATE
         const [long] = written(md, id, { mode: 'long' }).words
         expect(count(long, NAME), where(id, name, 'long, name')).toBe(1)
         expect(count(long, date), where(id, name, 'long, date')).toBe(1)

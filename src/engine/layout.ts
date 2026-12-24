@@ -27,7 +27,7 @@ export function layout(input: LayoutInput): Page[] {
   input = { ...input, blocks }
   if (T.vertical && suitsVertical(blocks)) return layoutVertical(input)
   if (T.vertical) input = { ...input, theme: across(T) }
-  if (T.collage || T.hero || T.cover.kind === 'grid') input = { ...input, blocks: titleFirst(blocks) }
+  if (T.collage || T.hero || T.review || T.cover.kind === 'grid') input = { ...input, blocks: titleFirst(blocks) }
   if (T.talk) input = { ...input, blocks: turns(blocks) }
   if (T.section?.kind === 'bands') input = { ...input, blocks: asSteps(blocks) }
   if (T.quoteCard && !isArticle(blocks)) return quote({ ...input, blocks: quoted(blocks) })
@@ -37,6 +37,9 @@ export function layout(input: LayoutInput): Page[] {
   if (T.quoteCard) return pages.map((p) => ({ ...p, article: true }))
   return T.vertical ? pages.map((p) => framed(makeKit(input), p)) : pages
 }
+
+/** Pages that begin in a way of their own, on cards too. */
+const hasOwnHead = (T: Theme) => !!(T.letter || T.diary || T.review)
 
 /** All words but the marked ones in a paler ink. */
 const stepBack = (T: Theme, color: string): Theme => ({ ...T, body: { ...T.body, color }, bold: { ...T.bold, color }, italic: { ...T.italic, color }, quote: { ...T.quote, color } })
@@ -188,7 +191,7 @@ function compose(input: LayoutInput, { scale = 1, said = 'first', cover: wanted 
   const front = makeKit(input)
   let words: Run[] | null = null
   const title = blocks[0]
-  if (kit.cards && wanted && !T.quoteCard && !noteOn(kit, blocks) && title?.type === 'heading' && title.level === 1) {
+  if (kit.cards && wanted && !T.quoteCard && !hasOwnHead(T) && !noteOn(kit, blocks) && title?.type === 'heading' && title.level === 1) {
     // the photograph on the cover speaks for itself
     const shot = T.collage ? opening(blocks) : null
     const photo = shot ? null : coverPhoto(kit, blocks)

@@ -113,13 +113,12 @@
 
 .board {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px 8px;
 }
 
 .style-card {
   position: relative;
-  grid-column: span 2;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -211,7 +210,7 @@
 }
 
 .style-card.is-row {
-  grid-column: span 3;
+  grid-column: span 2;
   flex-direction: row;
   height: 32px;
   padding: 0 8px;
@@ -1001,7 +1000,7 @@
 /* the pages of the board give, so that nothing below them has to be looked for */
 :root[data-screen='desk'] .tools-main .thumb {
   aspect-ratio: 84 / 108;
-  max-height: max(56px, calc((100vh - 550px) / 3));
+  max-height: max(56px, calc((100vh - 586px) / 4));
 }
 
 /* a browser window on a 13-inch laptop is about 690 to 790 high */
@@ -1013,7 +1012,7 @@
     }
 
     .tools-main .thumb {
-      max-height: max(56px, calc((100vh - 518px) / 3));
+      max-height: max(56px, calc((100vh - 554px) / 4));
     }
 
     .tools-main .pal {
