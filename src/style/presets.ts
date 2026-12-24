@@ -13,6 +13,8 @@ export interface Preset {
   spec: StyleSpec
   /** colour schemes made for this layout; the first is the default */
   palettes: Palette[]
+  /** no longer offered: texts already set in it still open and look as they did */
+  retired?: boolean
 }
 
 const p = (id: string, zh: string, en: string, patch: SpecPatch, palettes: Palette[]): Preset => ({
@@ -29,7 +31,7 @@ const c = (zh: string, en: string, bg: string, text: string, heading: string, ac
   colors: { bg, text, heading, accent, muted },
 })
 
-// Twenty-seven kinds of page. Each is modelled on something printed and keeps its own
+// Twenty-five kinds of page, and two that are no longer offered. Each is modelled on something printed and keeps its own
 // structure on every page, headings or not; colours live inside a style as palettes.
 export const PRESETS: Preset[] = [
   // A bound book: the fold and the page edges, a running head with the folio in
@@ -607,6 +609,12 @@ export const PRESETS: Preset[] = [
     ],
   ),
 ]
+
+// 引文: a single line is set by 一句 and 书摘; 边栏: a large title with the text at the right is 长文
+for (const x of PRESETS) if (x.id === 'quote' || x.id === 'rail') x.retired = true
+
+/** Those to choose from. */
+export const OFFERED = PRESETS.filter((x) => !x.retired)
 
 export const presetById = (id: string) => PRESETS.find((x) => x.id === id)
 

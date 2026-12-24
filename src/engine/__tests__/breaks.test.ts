@@ -102,8 +102,8 @@ describe('style suggestions', () => {
   it('knows a poem, a how-to, notes, a line and an essay', () => {
     expect(s('静夜思\n\n床前明月光，\n疑是地上霜。\n举头望明月，\n低头思故乡。')).toBe('vertical')
     expect(s('# 怎么煮面\n\n## 烧水\n\n水要多。\n\n## 下面\n\n搅一下。\n\n## 出锅\n\n过凉水。')).toBe('steps')
-    expect(s('# 读书笔记\n\n## 一\n\n- 地方政府\n- 土地财政\n\n## 二\n\n- 产业政策\n\n## 三\n\n- 城市化')).toBe('rail')
-    expect(s('开一次，酸一次，急什么。')).toBe('quote')
+    expect(s('# 读书笔记\n\n## 一\n\n- 地方政府\n- 土地财政\n\n## 二\n\n- 产业政策\n\n## 三\n\n- 城市化')).toBe('essay')
+    expect(s('开一次，酸一次，急什么。')).toBe('line')
     expect(s('# 外婆\n\n' + '外婆家灶台边上一直摆着三个腌菜坛子。'.repeat(12) + '\n\n' + '那时候不懂，觉得酸菜就是酸菜。'.repeat(12))).toBe('book')
   })
   it('knows a talk and a checklist', () => {

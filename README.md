@@ -6,7 +6,7 @@
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/readme/hero-phone-zh.webp">
-  <img src="docs/readme/hero-zh.webp" width="838" alt="同一篇文章：左边是贴进去的文字，右边是排好的海报长图、引文长图，和三张竖排卡片">
+  <img src="docs/readme/hero-zh.webp" width="838" alt="同一篇文章：左边是贴进去的文字，右边是排好的海报长图、长文长图，和三张竖排卡片">
 </picture>
 
 ## 贴进去，挑一种样式，存下来
@@ -15,22 +15,20 @@
   <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/readme/demo-still-phone-zh.webp">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/demo-still-zh.webp">
   <source media="(max-width: 600px)" srcset="docs/readme/demo-phone-zh.webp">
-  <img src="docs/readme/demo-zh.webp" width="838" alt="录屏：点“粘贴文字”，依次换成海报、引文、竖排，再改成卡片，点保存">
+  <img src="docs/readme/demo-zh.webp" width="838" alt="录屏：点“粘贴文字”，依次换成长文、海报、书页，再改成卡片，点保存">
 </picture>
 
 电脑上左边写，右边跟着变。手机上先写，点“预览”再挑样式。
 
-## 二十七种样式
+## 二十五种样式
 
 <picture>
-  <source media="(max-width: 600px)" srcset="docs/readme/nine-phone-zh.webp">
-  <img src="docs/readme/nine-zh.webp" width="838" alt="九张完整的长图，每种样式一张：海报、书页、引文、清单、拼贴、竖排、对话、边栏、步骤">
+  <source media="(max-width: 600px)" srcset="docs/readme/board-phone-zh.webp">
+  <img src="docs/readme/board-zh.webp" width="838" alt="七张完整的长图，每种样式一张：书页、海报、步骤、竖排、对话、清单、拼贴">
 </picture>
 
 - **书页**：长文章。像翻开的书，有页眉，段首空两格。
 - **海报**：短标题。一整面颜色，标题一行一行撑满。
-- **引文**：一两句话。“——”开头的一行算出处。
-- **边栏**：分几节的文章。粗线隔开，序号放在左边。
 - **步骤**：教程。“1.”“第一步”开头的，一步一个大数字；做成卡片，一步一张，封面列出每一步。
 - **竖排**：诗和信。从右往左读，四个字以内的中文署名刻成一方印；做成卡片，封面是一本线装书。
 - **对话**：聊天和问答。“老板：”“问：”这样的开头，会认成说话的人。
@@ -165,7 +163,7 @@ npm run build
 图不是网页截图。每个字的位置由 `src/engine/` 算好，直接画在 Canvas 上，预览和保存用同一份代码。长图分段画、分段写进 PNG，试过一万八千字：一张 3240 × 326109 像素的 PNG，没有缩小。
 
 - `src/engine/`　解析、断行、分页、绘制、导出
-- `src/style/`　二十七种样式和配色
+- `src/style/`　二十五种样式和配色
 - `src/editor/`　编辑区
 - `src/store/`　文稿、图片、字体、模版、备份
 - `src/ui/`　界面

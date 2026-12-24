@@ -1,5 +1,5 @@
 // my own short texts, one for each style; the poems are old enough to be free
-export const NINE = {
+export const BOARD = {
   zh: {
     book: `修表的人
 
@@ -15,26 +15,6 @@ export const NINE = {
 旧书、旧衣服、不玩了的玩具，都可以拿来换。
 
 下雨就改到周日。`,
-    quote: `不急。
-
-水开了，
-
-它自己会响。
-
-—— 外婆`,
-    rail: `租房前要问的事
-
-## 押金什么时候退
-
-写进合同：交房后七天内。
-
-## 提前退租怎么办
-
-提前三十天说，押金照退。
-
-## 东西坏了谁修
-
-老化的房东修，弄坏的自己修。`,
     steps: `溏心蛋
 
 ## 水开了再放蛋
@@ -88,7 +68,7 @@ export const NINE = {
 没有人说话。`,
   },
 }
-NINE.en = {
+BOARD.en = {
   book: `The Watch Mender
 
 Mr Zhou mends watches at the corner: one lamp, one glass, one row of open watches.
@@ -136,7 +116,7 @@ Seven for large ones.
 ## Straight into cold water
 
 They only peel well once they are cold.`,
-  vertical: NINE.zh.vertical,
+  vertical: BOARD.zh.vertical,
   talk: `Half Past Nine
 
 Owner: Wide noodles or thin?
@@ -236,10 +216,10 @@ export const MODERN = {
   },
 }
 export const NAMES = {
-  zh: { line: '一句', essay: '长文', caption: '图说', roll: '歌单', film: '封面', tiles: '要点', book: '书页', cover: '海报', quote: '引文', rail: '边栏', steps: '步骤', vertical: '竖排', talk: '对话', list: '清单', collage: '拼贴', excerpt: '书摘', window: '窗光', marked: '划线', note: '感想', letter: '信', diary: '日记', review: '短评', year: '小结', invite: '请柬', recipe: '菜谱', entry: '词条', trip: '行程' },
-  en: { line: 'One line', essay: 'Essay', caption: 'Caption', roll: 'Playlist', film: 'Photo cover', tiles: 'Points', book: 'Book', cover: 'Poster', quote: 'Quote', rail: 'Rail', steps: 'Steps', vertical: 'Vertical', talk: 'Talk', list: 'List', collage: 'Collage', excerpt: 'Excerpt', window: 'Window', marked: 'Marked', note: 'Response', letter: 'Letter', diary: 'Diary', review: 'Review', year: 'Recap', invite: 'Invite', recipe: 'Recipe', entry: 'Word', trip: 'Day plan' },
+  zh: { line: '一句', essay: '长文', caption: '图说', roll: '歌单', film: '封面', tiles: '要点', book: '书页', cover: '海报', steps: '步骤', vertical: '竖排', talk: '对话', list: '清单', collage: '拼贴', excerpt: '书摘', window: '窗光', marked: '划线', note: '感想', letter: '信', diary: '日记', review: '短评', year: '小结', invite: '请柬', recipe: '菜谱', entry: '词条', trip: '行程' },
+  en: { line: 'One line', essay: 'Essay', caption: 'Caption', roll: 'Playlist', film: 'Photo cover', tiles: 'Points', book: 'Book', cover: 'Poster', steps: 'Steps', vertical: 'Vertical', talk: 'Talk', list: 'List', collage: 'Collage', excerpt: 'Excerpt', window: 'Window', marked: 'Marked', note: 'Response', letter: 'Letter', diary: 'Diary', review: 'Review', year: 'Recap', invite: 'Invite', recipe: 'Recipe', entry: 'Word', trip: 'Day plan' },
 }
-NINE.zh.cover = `周六旧物集市
+BOARD.zh.cover = `周六旧物集市
 
 上午九点到下午四点，就在三号楼前的空地上。
 

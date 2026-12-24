@@ -2,8 +2,8 @@ import { bench, pages, shoot, close, SHADOW, GREY } from './bench.mjs'
 import { ESSAY } from './texts.mjs'
 const p = await bench()
 const SET = {
-  zh: { sign: '阿木', raw: '原文', a: ['cover', 0, '海报，长图'], b: ['quote', 0, '引文，长图'], c: ['vertical', 0, '竖排，三张卡片'] },
-  en: { sign: 'Amu', raw: 'Your text', a: ['cover', 0, 'Poster, long image'], b: ['rail', 0, 'Rail, long image'], c: ['quote', 0, 'Quote, three cards'] },
+  zh: { sign: '阿木', raw: '原文', a: ['cover', 0, '海报，长图'], b: ['essay', 0, '长文，长图'], c: ['vertical', 0, '竖排，三张卡片'] },
+  en: { sign: 'Amu', raw: 'Your text', a: ['cover', 0, 'Poster, long image'], b: ['essay', 0, 'Essay, long image'], c: ['book', 0, 'Book, as cards'] },
 }
 const fig = (inner, cap, w) => `<figure style="width:${w}px">${inner}<figcaption>${cap}</figcaption></figure>`
 for (const lang of process.argv[2]?.split(',') ?? ['zh', 'en']) {

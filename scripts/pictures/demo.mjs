@@ -45,7 +45,7 @@ const style = (i) => p.locator('.style-card').nth(i)
 await snap(); hold(900)
 await to('.start .btn.primary'); await tap('.start .btn.primary', { wait: 2200 }); hold(1500)
 if (phone) { await to('.go-look'); await tap('.go-look', { wait: 1500 }); hold(900); if (!(await p.locator('.kit[data-open=style]').count())) { await to('.tabs button:nth-child(1)'); await tap('.tabs button:nth-child(1)', { wait: 900 }) } }
-for (const [i, ms] of [[1, 1300], [7, 1200], [8, 1300]]) { await to(style(i)); await tap(style(i), { wait: 1300 }); hold(ms); still ??= frames.length - 1 }
+for (const [i, ms] of [[1, 1300], [7, 1200], [0, 1300]]) { await to(style(i)); await tap(style(i), { wait: 1300 }); hold(ms); still ??= frames.length - 1 }
 const shape = phone ? '.seg.mode button:nth-child(2)' : '.seg.shapes button:nth-child(2)'
 await to(shape); await tap(shape, { wait: 1500 }); hold(1400)
 await to('.save'); await tap('.save', { wait: 3000, slide: phone ? 6 : 0 }); hold(phone ? 1200 : 1500)

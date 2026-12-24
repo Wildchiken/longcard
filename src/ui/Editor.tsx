@@ -307,7 +307,7 @@ export function Editor({ before, after }: { before?: ReactNode; after?: ReactNod
       const to = d && styleFor(d.content, d.settings.styleId)
       const p = to && presetById(to)
       if (!p) return
-      const why = t(({ steps: 'whySteps', rail: 'whyRail', vertical: 'whyVertical', quote: 'whyQuote', book: 'whyBook', talk: 'whyTalk', list: 'whyList', collage: 'whyCollage', excerpt: 'whyExcerpt', marked: 'whyMarked', note: 'whyNote', letter: 'whyLetter', diary: 'whyDiary', review: 'whyReview', year: 'whyYear', invite: 'whyInvite', recipe: 'whyRecipe', entry: 'whyEntry', trip: 'whyTrip', caption: 'whyCaption', roll: 'whyRoll', film: 'whyFilm', tiles: 'whyTiles' } as const)[to])
+      const why = t(({ steps: 'whySteps', essay: 'whyEssay', vertical: 'whyVertical', line: 'whyLine', book: 'whyBook', talk: 'whyTalk', list: 'whyList', collage: 'whyCollage', excerpt: 'whyExcerpt', marked: 'whyMarked', note: 'whyNote', letter: 'whyLetter', diary: 'whyDiary', review: 'whyReview', year: 'whyYear', invite: 'whyInvite', recipe: 'whyRecipe', entry: 'whyEntry', trip: 'whyTrip', caption: 'whyCaption', roll: 'whyRoll', film: 'whyFilm', tiles: 'whyTiles' } as const)[to])
       toast(t('tryStyle', { why, name: p[useLang.getState().lang] }), { label: t('useIt'), run: () => pickStyle(p.id, p.spec) })
     }, 200)
 
