@@ -6,7 +6,7 @@ Works in the browser on a phone or a computer. No sign-up, nothing to install.�
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/readme/hero-phone-en.webp">
-  <img src="docs/readme/hero-en.webp" width="838" alt="One text, laid out three ways: the pasted text on the left, then a Poster long image, a Rail long image and three Quote cards">
+  <img src="docs/readme/hero-en.webp" width="838" alt="One text, laid out three ways: the pasted text on the left, then a Poster long image, an Essay long image and Book cards">
 </picture>
 
 ## Paste, pick a style, save
@@ -15,22 +15,20 @@ Works in the browser on a phone or a computer. No sign-up, nothing to install.�
   <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/readme/demo-still-phone-en.webp">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/demo-still-en.webp">
   <source media="(max-width: 600px)" srcset="docs/readme/demo-phone-en.webp">
-  <img src="docs/readme/demo-en.webp" width="838" alt="Screen recording: paste the text, try Poster, Rail and Quote, switch to cards, save">
+  <img src="docs/readme/demo-en.webp" width="838" alt="Screen recording: paste the text, try Essay, Poster and Book, switch to cards, save">
 </picture>
 
 On a computer you write on the left and the picture follows on the right. On a phone you write first, then tap Preview to pick a style.
 
-## Twenty-seven styles
+## Twenty-five styles
 
 <picture>
-  <source media="(max-width: 600px)" srcset="docs/readme/nine-phone-en.webp">
-  <img src="docs/readme/nine-en.webp" width="838" alt="Nine whole long images, one for each style: Poster, Book, Collage, Rail, Steps, List, Quote, Vertical, Talk">
+  <source media="(max-width: 600px)" srcset="docs/readme/board-phone-en.webp">
+  <img src="docs/readme/board-en.webp" width="838" alt="Seven whole long images, one for each style: Book, Poster, Steps, Vertical, Talk, List, Collage">
 </picture>
 
 - **Book**: long pieces. An open book with running heads.
 - **Poster**: short titles. One flat colour, with the title set line by line to the full width.
-- **Quote**: a sentence or two. A line that starts with “—” is the source.
-- **Rail**: articles in sections. A thick rule above each, its number at the left.
 - **Steps**: how-tos. Lines that start with “1.” or “Step 1” each get a large number; as cards, one step per card and a cover that lists them.
 - **Vertical**: Chinese poems and letters, read from right to left. A Chinese signature of up to four characters becomes a seal; as cards, the cover is a thread-bound book.
 - **Talk**: chats and interviews. A line that starts with “Ann:” or “Q:” is that person speaking.
@@ -169,7 +167,7 @@ npm run build
 The pictures are not screenshots of a web page. `src/engine/` works out where every character goes and paints it on a canvas; preview and export are the same code. Long images are painted and written to the PNG strip by strip: 18,000 characters came out as one PNG of 3240 × 326109 pixels, at full size.
 
 - `src/engine/`　parsing, line breaking, paging, painting, export
-- `src/style/`　the twenty-seven styles and their palettes
+- `src/style/`　the twenty-five styles and their palettes
 - `src/editor/`　the editor
 - `src/store/`　documents, pictures, fonts, templates, backup
 - `src/ui/`　the interface

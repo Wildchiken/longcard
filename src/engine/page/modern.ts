@@ -45,10 +45,17 @@ function large(kit: Kit, runs: Run[], style: TextStyle, x: number, y: number, w:
   return { ...p, ops }
 }
 
+/** The size at which the longest word still has room on a line. */
+function whole(kit: Kit, runs: Run[], style: TextStyle, w: number) {
+  const font = fontString(style.font, 100)
+  const widest = Math.max(0, ...(textOf(runs).match(/[^\s\u2e80-\u9fff\uff00-\uffef]+/g) ?? []).map((x) => kit.measure.width(x, font)))
+  return widest ? Math.min(style.size, (w * 98) / widest) : style.size
+}
+
 /** The largest size, from `most` down to `least`, that takes no more than `lines` and stays within `h`. */
 function fitted(kit: Kit, runs: Run[], style: TextStyle, x: number, w: number, o: { least: number; lines: number; h?: number }) {
-  let size = style.size
-  let p = large(kit, runs, style, x, 0, w)
+  let size = whole(kit, runs, style, w)
+  let p = large(kit, runs, { ...style, size }, x, 0, w)
   while ((p.lines > o.lines || p.h > (o.h ?? Infinity)) && size > o.least) {
     size = Math.max(o.least, size * 0.95)
     p = large(kit, runs, { ...style, size }, x, 0, w)
@@ -110,7 +117,7 @@ export function oneLine(kit: Kit, blocks: Block[]): Box[] {
   const base = { ...T.headings[1], lineHeight: 1.2 }
   const from = who ? kit.place(who.runs.map((r, i) => (i ? r : { ...r, text: r.text.replace(/^\s*[—–-]{1,2}\s*/, '') })), { ...smallOf(kit, M.soft), size: 15 * U * Math.min(1.3, s) }, X, 0, W) : null
   const room = sheet - 130 * U - (from ? from.h + 18 * U : 0)
-  let size = Math.min(84 * U, base.size * s)
+  let size = whole(kit, [...dark, { text: ' ' }, ...soft], { ...base, size: Math.min(84 * U, base.size * s) }, W)
   const set = () => {
     const a = large(kit, dark, { ...base, size, color: T.ink }, X - size * 0.03, 0, W)
     const b = soft.length ? large(kit, soft, { ...base, size, color: M.soft }, X - size * 0.03, a.h, W) : { ops: [], h: 0, lines: 0 }
@@ -439,7 +446,7 @@ export function tiles(kit: Kit, blocks: Block[]): Made {
     const w = row.length > 1 ? half : W
     const inks = r ? { ink: T.ink, soft: T.body.color, fill: M.fill } : { ink: M.onAccent, soft: M.onAccent, fill: M.accent }
     const set = row.map((t) => {
-      const h = large(kit, t.head, { ...headStyle, color: inks.ink }, 0, 0, w - px * 2)
+      const h = large(kit, t.head, { ...headStyle, size: whole(kit, t.head, headStyle, w - px * 2), color: inks.ink }, 0, 0, w - px * 2)
       const parts = t.text.map((x) => kit.place(x, { ...textStyle, color: inks.soft }, 0, 0, w - px * 2, { balance: false }))
       return { t, h, parts, n: ++index, size: h.h + (parts.length ? 4 * U : 0) + parts.reduce((a, p) => a + p.h, 0) }
     })

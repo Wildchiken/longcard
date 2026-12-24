@@ -1,11 +1,11 @@
 // the picture a shared link shows: one strip of paper, folded into five cards → public/og.jpg
 import { bench, pages, close } from './bench.mjs'
-import { ESSAY, NINE } from './texts.mjs'
+import { BOARD, ESSAY, MODERN } from './texts.mjs'
 const W = 1280, H = 640
 const p = await bench()
 const essay = ESSAY.zh.replace(/'/g, '’'), one = async (o, s = {}) => (await pages(p, { sign: '阿木', ...o }, { scale: 0.7, ...s }))
-const card = async (sid, k = 0) => (await one({ sid, mode: 'cards', ratio: '3:4', text: NINE.zh[sid].replace(/'/g, '’') }, { from: k }))[0]
-const set = [(await one({ sid: 'cover', mode: 'cards', text: essay }))[0], await card('quote'), await card('vertical'), await card('steps', 1), await card('talk')]
+const card = async (sid, k = 0) => (await one({ sid, mode: 'cards', ratio: '3:4', text: (BOARD.zh[sid] ?? MODERN.zh[sid]).replace(/'/g, '’') }, { from: k }))[0]
+const set = [(await one({ sid: 'cover', mode: 'cards', text: essay }))[0], await card('line'), await card('vertical'), await card('steps', 1), await card('talk')]
 const mark = (px, fg = '#1a1a18') => `<div style="display:flex;align-items:center;gap:${px * 0.43}px;font:italic 900 ${px}px/1 Fraunces;letter-spacing:-.01em;color:${fg}"><i style="width:${px * 0.62}px;height:${px * 0.62}px;border-radius:${px * 0.1}px;background:#d8361e;transform:rotate(-4deg)"></i>Longcard</div>`
 const picture = () => {
   // one strip of paper, folded: each panel is a card, joined at the edges and turned the other way

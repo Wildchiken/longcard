@@ -8,7 +8,7 @@ import { wordsOf } from './parse'
 import { FACT, SAYS } from './structure'
 import type { Block } from './types'
 
-export type Suggestion = 'steps' | 'rail' | 'vertical' | 'quote' | 'book' | 'talk' | 'list' | 'collage' | 'excerpt' | 'marked' | 'note' | 'letter' | 'diary' | 'review' | 'year' | 'invite' | 'recipe' | 'entry' | 'trip' | 'caption' | 'roll' | 'film' | 'tiles'
+export type Suggestion = 'steps' | 'essay' | 'vertical' | 'line' | 'book' | 'talk' | 'list' | 'collage' | 'excerpt' | 'marked' | 'note' | 'letter' | 'diary' | 'review' | 'year' | 'invite' | 'recipe' | 'entry' | 'trip' | 'caption' | 'roll' | 'film' | 'tiles'
 
 const HOW_TO = /教程|步骤|怎么|如何|指南|攻略|手把手|流程|做法|入门|how to|guide|tutorial|step/i
 const STEP_HEAD = /^\s*(第?\s*[一二三四五六七八九十\d]+\s*步|step\s*\d+|\d{1,2}\s*[.、．)）])/i
@@ -113,13 +113,13 @@ export function suggestStyle(blocks: Block[]): Suggestion | null {
     }
   }
 
-  if (!heads.length && !items.length && !code && !facts && size <= 80 && rest.length <= 3) return 'quote'
+  if (!heads.length && !items.length && !code && !facts && size <= 80 && rest.length <= 3) return 'line'
 
   if (heads.length >= 3) {
     const numbered = heads.filter((h) => STEP_HEAD.test(wordsOf(h))).length
     if (HOW_TO.test(title) || numbered * 2 > heads.length && HOW_TO.test(text.slice(0, 200)) || heads.filter((h) => /步|step/i.test(wordsOf(h))).length >= 2) return 'steps'
-    // notes: many short pieces under their headings
-    if (items.length >= heads.length || size / heads.length < 160) return 'rail'
+    // many short pieces under their headings
+    if (items.length >= heads.length || size / heads.length < 160) return 'essay'
   }
   if (heads.length < 3 && !items.length && !code && size >= 300) return 'book'
   return null

@@ -8,7 +8,7 @@ import { getImageBlob } from '../store/db'
 import { useDocs } from '../store/docs'
 import { sampleFor } from '../store/sample'
 import { useStyles } from '../store/styles'
-import { PRESETS } from '../style/presets'
+import { OFFERED, PRESETS, presetById } from '../style/presets'
 import type { StyleSpec } from '../style/spec'
 import { byArrows } from './parts'
 import { useToast } from './hooks'
@@ -135,7 +135,7 @@ export function StyleBoard({ go, rows }: { go: boolean; rows: boolean }) {
 
   return (
     <div className="board" ref={row} role="radiogroup" aria-label={t('tabStyle')} onKeyDown={byArrows}>
-      {PRESETS.map((p, i) => card(p.id, p[lang], p.spec, !i, false))}
+      {(presetById(current)?.retired ? PRESETS.filter((p) => !p.retired || p.id === current) : OFFERED).map((p, i) => card(p.id, p[lang], p.spec, !i, false))}
       {rows && templates.length > 0 && <h3 className="board-head">{t('mine')}</h3>}
       {templates.map((x) => card('tpl:' + x.id, x.spec.name, x.spec, false, rows))}
     </div>

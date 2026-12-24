@@ -79,3 +79,11 @@ it('each is suggested for its own kind of text', () => {
   expect(styleFor(NEWS, 'book')).toBe('tiles')
   expect(styleFor('# 周末露营\n\n- 帐篷\n- 睡袋\n- 头灯', 'book')).not.toBe('roll')
 })
+
+it('no word of a title is cut in two', () => {
+  const words = (id: string, md: string) => textOf(written(md, id, { mode: 'cards' }).pages[0])
+  for (const [id, md] of [['essay', '# Grandma’s Responsibilities\n\nThree jars.'], ['line', 'Uncharacteristically quiet tonight.'], ['film', '# Internationalisation\n\n![](lc:a)']]) {
+    const long = md.match(/[\p{L}’]{9,}/u)![0]
+    expect(words(id, md).some((o) => o.text.includes(long)), id).toBe(true)
+  }
+})

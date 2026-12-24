@@ -64,6 +64,6 @@ describe('suggestions for plain text', () => {
     expect(s('今天的早餐\n🥛牛奶一杯\n🍞吐司两片\n🍓草莓五颗\n元气满满')).toBeNull()
   })
   it('sees the sections of an answer that begins at ###', () => {
-    expect(s('### 光照\n\n- 早上晒太阳\n\n### 温差\n\n- 多穿一件\n\n### 吃饭\n\n- 七分饱')).toBe('rail')
+    expect(s('### 光照\n\n- 早上晒太阳\n\n### 温差\n\n- 多穿一件\n\n### 吃饭\n\n- 七分饱')).toBe('essay')
   })
 })
