@@ -29,7 +29,7 @@ const c = (zh: string, en: string, bg: string, text: string, heading: string, ac
   colors: { bg, text, heading, accent, muted },
 })
 
-// Sixteen kinds of page. Each is modelled on something printed and keeps its own
+// Eighteen kinds of page. Each is modelled on something printed and keeps its own
 // structure on every page, headings or not; colours live inside a style as palettes.
 export const PRESETS: Preset[] = [
   // A bound book: the fold and the page edges, a running head with the folio in
@@ -247,6 +247,50 @@ export const PRESETS: Preset[] = [
       c('酒红', 'Wine', '#2B1518', '#E6D5CC', '#F8EBE2', '#E99A7B', '#B39A93'),
       c('墨绿', 'Bottle', '#15241F', '#D5DBCF', '#F0F1E4', '#CDB565', '#98A698'),
       c('米白', 'Paper', '#F5F0E6', '#2A2622', '#191613', '#A8321F', '#756B5E'),
+    ],
+  ),
+  // A year in numbers: each on a line of its own, as large as there is room, and
+  // what it counts at the other end of the line.
+  p(
+    'year',
+    '小结',
+    'Recap',
+    {
+      fonts: { heading: 'serif', body: 'serif' },
+      size: { title: 18, h2: 18, body: 15.5, line: 1.85, para: 8, padX: 30, padY: 38, titleGap: 14 },
+      detail: {
+        layout: 'year', titleAlign: 'left', titleDeco: 'none', h2: 'plain', quote: 'bar', hr: 'short', list: 'dash',
+        mark: 'under', justify: true, footer: 'split', number: 'plain', meta: false,
+      },
+    },
+    [
+      // accent is the first number; the third is its neighbour on the wheel
+      c('夜蓝', 'Midnight', '#23395B', '#F4EFE4', '#F4EFE4', '#F3C969', '#BFD0E6'),
+      c('松绿', 'Pine', '#1F4438', '#EFEFE2', '#F3F1E4', '#EBC65F', '#B4CBBE'),
+      c('砖红', 'Brick', '#82372B', '#F8E9DC', '#FBEFE3', '#F6C667', '#EBC4B2'),
+      c('米白', 'Paper', '#F5F0E6', '#2A2622', '#1B1815', '#C0462C', '#756B5E'),
+    ],
+  ),
+  // An invitation: a double line around it, everything in the middle, who asks at
+  // the foot.
+  p(
+    'invite',
+    '请柬',
+    'Invite',
+    {
+      fonts: { heading: 'serif', body: 'serif' },
+      size: { title: 54, h2: 19, body: 16.5, line: 2, para: 0, padX: 40, padY: 54, titleGap: 22 },
+      detail: {
+        layout: 'invite', titleAlign: 'center', titleDeco: 'none', h2: 'center', quote: 'plain', hr: 'short', list: 'dash',
+        mark: 'under', footer: 'center', number: 'plain', meta: false,
+      },
+    },
+    [
+      // accent is the frame and the names
+      c('大红', 'Red', '#9E2B25', '#FBEFD9', '#FBEFD9', '#E7C78E', '#EBCDA6'),
+      c('米白', 'Ivory', '#F8F2E7', '#3B2C26', '#8E2A22', '#A67C3D', '#7D6C5E'),
+      c('墨绿', 'Bottle', '#1D3B31', '#F1EEDD', '#F6F1DF', '#D3B877', '#B5C2B0'),
+      c('淡粉', 'Blush', '#F5E3DE', '#4A2A2E', '#8C2F3F', '#A9525C', '#83606A'),
     ],
   ),
   // A magazine grid: heavy rules, numbers, author and date hanging in a narrow

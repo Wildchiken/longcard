@@ -71,15 +71,23 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): Paged {
     // who and when of a letter go down towards the foot of the sheet
     const low = set.findIndex((b) => b.foot)
     let drop = 0
+    let lift = 0
     if (low >= 0) {
       const dry = stackOf(T)
       for (const b of set) dry.add(b)
       const end = cards ? room : PAGE_WIDTH * (T.minAspect ?? 0) - pad.bottom - top
-      drop = Math.min(170 * U, Math.max(0, end - dry.end))
+      drop = Math.max(0, end - dry.end)
+      // an invitation hangs a little above the middle, and who asks stands at its foot
+      if (T.invite) lift = drop * 0.4
+      else drop = Math.min(170 * U, drop)
+    } else if (T.invite && set.length) {
+      const dry = stackOf(T)
+      for (const b of set) dry.add(b)
+      if (!torn && cut.cards.length === 1) lift = Math.max(0, (cards ? room : PAGE_WIDTH * (T.minAspect ?? 0) - pad.bottom - top) - dry.end) * 0.44
     }
     set.forEach((box, i) => {
       const at = stack.add(box)
-      const y = top + at.y + (low >= 0 && i >= low ? drop : 0)
+      const y = top + at.y + (low >= 0 && i >= low ? drop : lift)
       if (box.at) p.starts.push({ at: box.at, y })
       // a card can start here, but not between a heading and its text
       if (cards && box.at && i && !set[i - 1].keep) p.marks.push({ at: box.at, pos: y - at.gap / 2 })
@@ -121,7 +129,7 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): Paged {
   if (!cards && T.minAspect && height < PAGE_WIDTH * T.minAspect) {
     const full = Math.round(PAGE_WIDTH * T.minAspect)
     // a band of colour stays at the top, and a page of a book begins there
-    const share = T.note || T.letter || T.diary ? 0 : T.review ? (bareTitle ? 0.34 : 0) : T.faded ? 0.3 : 0.5
+    const share = T.note || T.letter || T.diary || T.year || T.invite ? 0 : T.review ? (bareTitle ? 0.34 : 0) : T.faded ? 0.3 : 0.5
     if (share) for (const p of sheets) lower(p, (full - height) * share)
     height = full
   }

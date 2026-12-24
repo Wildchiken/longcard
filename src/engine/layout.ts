@@ -39,7 +39,7 @@ export function layout(input: LayoutInput): Page[] {
 }
 
 /** Pages that begin in a way of their own, on cards too. */
-const hasOwnHead = (T: Theme) => !!(T.letter || T.diary || T.review)
+const hasOwnHead = (T: Theme) => !!(T.letter || T.diary || T.review || T.year || T.invite)
 
 /** All words but the marked ones in a paler ink. */
 const stepBack = (T: Theme, color: string): Theme => ({ ...T, body: { ...T.body, color }, bold: { ...T.bold, color }, italic: { ...T.italic, color }, quote: { ...T.quote, color } })
@@ -118,6 +118,13 @@ function cards(input: LayoutInput) {
       const next = compose(input, { said })
       if (!next.fills.length) return next.pages
       if (next.said !== best.said) consider(next, { said }, price, 0.05)
+    }
+
+  // an invitation is one card if it can be
+  if (input.theme.invite && plain.fills.length > 1 && !blocks.some((b) => b.type === 'pagebreak'))
+    for (let scale = 0.94; scale >= 0.64; scale -= 0.04) {
+      const next = compose(input, { scale })
+      if (next.fills.length === 1) return next.pages
     }
 
   // a touch smaller or larger, if the cards come out better

@@ -28,6 +28,22 @@ function mix(a: string, b: string, t: number) {
   return '#' + [1, 3, 5].map((i) => Math.round(at(a, i) * (1 - t) + at(b, i) * t).toString(16).padStart(2, '0')).join('')
 }
 
+/** A neighbour on the colour wheel, as strong as the colour itself. */
+function turned(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+  const [hi, lo] = [Math.max(r, g, b), Math.min(r, g, b)]
+  const d = hi - lo
+  if (!d) return hex
+  const from = (hi === r ? (g - b) / d : hi === g ? 2 + (b - r) / d : 4 + (r - g) / d) * 60 + 360
+  // from yellow to coral, but from red to ochre, not to pink
+  const hue = (from + (from % 360 < 28 ? 28 : -28)) % 360
+  const at = (n: number) => {
+    const k = (n + hue / 60) % 6
+    return hi - d * Math.max(0, Math.min(k, 4 - k, 1))
+  }
+  return '#' + [5, 3, 1].map((n) => Math.round(at(n) * 255).toString(16).padStart(2, '0')).join('')
+}
+
 const contrast = (a: string, b: string) => {
   const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p)
   return (x + 0.05) / (y + 0.05)
@@ -76,6 +92,8 @@ function build(S: StyleSpec, id: string): Theme {
   const isLetter = D.layout === 'letter'
   const isDiary = D.layout === 'diary'
   const isReview = D.layout === 'review'
+  const isYear = D.layout === 'year'
+  const isInvite = D.layout === 'invite'
   const isVertical = D.layout === 'vertical'
   /** a bound book, with running heads */
   const running = D.masthead === 'running'
@@ -98,7 +116,7 @@ function build(S: StyleSpec, id: string): Theme {
   // ── title (first heading of a long image) ──
   const hero = D.titleDeco === 'hero'
   // some pages set their title themselves, without any of these
-  const titleColor = (D.titleDeco === 'stamp' || hero) && !isVertical && !isForm && !isQuote && !isDiary && !isReview && !isNote ? C.bg : C.heading
+  const titleColor = (D.titleDeco === 'stamp' || hero) && !isVertical && !isForm && !isQuote && !isDiary && !isReview && !isNote && !isYear && !isInvite ? C.bg : C.heading
   const h1: HeadingStyle = {
     font: { ...hf, weight: D.headingBold ? 900 : 400 },
     size: z.title * U,
@@ -377,6 +395,13 @@ function build(S: StyleSpec, id: string): Theme {
     else if (D.masthead !== 'none' && !info.page.cover) masthead(ctx, w, pad.x, info)
     if (isMarked) gutter(ctx, h)
     if (isLetter) folds(ctx, w, h, info.page.ops)
+    if (isInvite) {
+      ctx.strokeStyle = C.accent
+      for (const [d, lw] of [[14, 1], [18.5, 0.5]]) {
+        ctx.lineWidth = lw * U
+        ctx.strokeRect(d * U, d * U, w - d * 2 * U, h - d * 2 * U)
+      }
+    }
     // a poster ends in the ink it began with
     if (isCover && info.mode === 'long') {
       ctx.fillStyle = C.accent
@@ -577,7 +602,7 @@ function build(S: StyleSpec, id: string): Theme {
     sub: { font: bf, size: (z.body + 0.5) * U, lineHeight: 1.75, color: isRail || isBands ? C.text : C.muted, align: D.titleAlign },
     valign: D.cover === 'bottom' ? 'bottom' : D.cover === 'top' || poster ? 'top' : 'center',
     paint(ctx, w, h, info) {
-      if (D.layout === 'cover' || running || isQuote || isRail || isBands || isTalk || isForm || isBoard || isMarked || isNote || isLetter || isDiary || isReview || (D.layout === 'vertical' && info.page.ops[0]?.k === 'rect')) return
+      if (D.layout === 'cover' || running || isQuote || isRail || isBands || isTalk || isForm || isBoard || isMarked || isNote || isLetter || isDiary || isReview || isYear || isInvite || (D.layout === 'vertical' && info.page.ops[0]?.k === 'rect')) return
       const x = cardPadding.x
       ctx.fillStyle = C.muted
       ctx.font = fontString(bf, 11 * U)
@@ -730,7 +755,7 @@ function build(S: StyleSpec, id: string): Theme {
       layout: D.footer,
       numberStyle: D.number,
       headed: D.masthead !== 'none',
-      once: isCover || isLetter || isDiary || isReview || isQuote || isVertical || D.meta,
+      once: isCover || isLetter || isDiary || isReview || isYear || isInvite || isQuote || isVertical || D.meta,
       running: isRail,
       // the running head or the band already carries the number
       hidden: running || D.masthead === 'band',
@@ -744,6 +769,37 @@ function build(S: StyleSpec, id: string): Theme {
       minAspect: 4 / 3,
       review: { color: accentText, off: hexA(C.text, 0.22), small: { font: bf, size: 13 * U, lineHeight: 1.5, color: C.muted }, fade: (a) => hexA(C.bg, a) },
     }
+  if (isYear)
+    return {
+      ...theme,
+      minAspect: 4 / 3,
+      // without any numbers it is a page like others, and has a title of their size
+      headings: { ...theme.headings, 1: { ...h1, size: z.title * 1.7 * U } },
+      year: {
+        colors: [accentText, C.heading, legible(turned(C.accent), C.text, papers)],
+        line: mix(C.bg, C.muted, 0.42),
+        title: { font: hf, size: z.title * U, lineHeight: 1.4, color: C.muted },
+        label: { font: { ...bf, weight: 700 }, size: 18 * U, lineHeight: 1.4, color: C.heading },
+        small: C.muted,
+      },
+    }
+  if (isInvite) {
+    const room = (p: typeof padding) => ({ ...p, bottom: p.bottom + 20 * U })
+    return {
+      ...theme,
+      minAspect: 4 / 3,
+      padding: room(theme.padding),
+      cardPadding: room(theme.cardPadding),
+      body: { ...theme.body, align: 'center', justify: false, indent: 0 },
+      headings: { ...theme.headings, 2: { ...theme.headings[2], align: 'center' }, 3: { ...theme.headings[3], align: 'center' } },
+      dropCap: undefined,
+      invite: {
+        line: C.accent,
+        over: { font: { ...bf, weight: 700 }, size: 15 * U, lineHeight: 1.5, color: accentText },
+        host: { font: { ...bf, weight: 700 }, size: 16.5 * U, lineHeight: 1.6, color: accentText, align: 'center' },
+      },
+    }
+  }
   if (isMarked) return { ...theme, faded: C.muted, minAspect: 4 / 3 }
   if (isNote) {
     const loud = legible(C.bg, isDark(C.accent) ? '#FFFFFF' : '#000000', [C.accent])
