@@ -40,7 +40,7 @@ export interface HeadingBox {
 
 export interface PageInfo {
   page: Page
-  mode: 'long' | 'cards'
+  mode: 'long' | 'cards' | 'book'
   seed: number
   /** the document's title, for running heads */
   title: string

@@ -4,7 +4,7 @@ import { topSpot } from '../editor/place'
 import { loadLetters, quiet } from '../engine/fonts'
 import type { Composition } from '../engine/render'
 import { useLang, useT } from '../i18n'
-import { useDocs } from '../store/docs'
+import { readEditor, useDocs } from '../store/docs'
 import { step, useHistory } from '../store/history'
 import { useStyles } from '../store/styles'
 import { charCount } from './count'
@@ -19,6 +19,7 @@ import { useScreen } from './screen'
 import { Sheet } from './Sheet'
 import { openAt } from './sight'
 import { Stage } from './Stage'
+import { StyleBoard } from './Styles'
 import { closeSheet, look, openSheet, useStep, write } from './steps'
 import { ModeSwitch, ToolCard, ToolColumn } from './Tools'
 import { Tune } from './Tune'
@@ -142,6 +143,7 @@ function GoLook({ empty }: { empty: boolean }) {
       disabled={empty}
       onClick={() => {
         // unless nothing has moved since the picture was left
+        readEditor()
         const at = topSpot()
         if (from.current !== (at?.at ?? '')) openAt(at)
         from.current = at?.at ?? ''
@@ -226,6 +228,12 @@ function Sheets({ comp }: { comp: Composition | null }) {
         <AppSettings />
       </Sheet>
     )
+  if (value === 'styles')
+    return (
+      <Sheet name="styles" title={t('allStyles')} onClose={closeSheet} leaving={leaving} side={<span className="style-key"><i className="fits" />{t('stylePicks')}</span>}>
+        <StyleBoard go={!!comp} rows={false} catalog />
+      </Sheet>
+    )
   if (value === 'tune') return <Tune comp={comp} shell={Sheet} leaving={leaving} />
   if (value === 'save' && comp) return <Save comp={comp} shell={Sheet} leaving={leaving} />
   return null
@@ -245,16 +253,22 @@ function Workspace() {
   const shown = beside || looking
   const empty = !doc.content.trim()
   const { comp, busy, failed } = useComposition(doc.content, doc.settings, doc.id, doc.createdAt, shown)
-  const ready = empty ? null : comp
+  const book = doc.settings.mode === 'book'
+  const matches = comp?.settings === doc.settings && comp.content === doc.content
+  const ready = !empty && !failed && matches ? comp : null
 
+  // Keep the sheet and the previous preview mounted while a new layout is
+  // prepared. The export actions check that they have the current revision.
+  const preview = comp?.settings.mode === doc.settings.mode && !empty && !failed ? comp : null
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey) return
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.isComposing || e.keyCode === 229) return
       const key = e.key.toLowerCase()
       const undo = key === 'z' && !inField(e.target)
       const redo = undo ? e.shiftKey : key === 'y' && e.ctrlKey && !inField(e.target)
       if (key === 'e' && !e.shiftKey) {
-        if (!empty) {
+        readEditor()
+        if (useDocs.getState().doc?.content.trim() && !failed) {
           if (!shown) look()
           openSheet('save')
         }
@@ -266,14 +280,26 @@ function Workspace() {
     }
     addEventListener('keydown', k, true)
     return () => removeEventListener('keydown', k, true)
-  }, [empty, shown, t, toast])
+  }, [failed, shown, t, toast])
 
   const phone = screen === 'phone'
-  const cards = doc.settings.mode === 'cards'
+  const cards = doc.settings.mode !== 'long'
+  const reader = useStep((s) => s.sheet === 'reader') && phone && !book && looking
+  useEffect(() => {
+    if (!reader) return
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') closeSheet() }
+    addEventListener('keydown', close)
+    return () => removeEventListener('keydown', close)
+  }, [reader])
   const goLook = <GoLook empty={empty} />
   return (
-    <div className="app" data-step={beside ? 'both' : looking ? 'look' : 'write'}>
-      {beside ? (
+    <div className="app" data-step={beside ? 'both' : looking ? 'look' : 'write'} data-reader={reader || undefined}>
+      {reader ? (
+        <header className="top reader-head">
+          <button className="btn ghost icon" aria-label={t('close')} onClick={closeSheet}><Icon.close /></button>
+          <span>{t('tapToEdit')}</span>
+        </header>
+      ) : beside ? (
         <DeskHead />
       ) : looking ? (
         screen !== 'flat' && (
@@ -281,8 +307,11 @@ function Workspace() {
             <BackToText />
             {phone ? <ModeSwitch /> : <b className="top-title">{doc.title || t('untitled')}</b>}
             <span className="top-end">
+              {phone && !cards && !empty && (
+                <button className="btn ghost icon" aria-label={t('seeFull')} disabled={!ready} onClick={() => openSheet('reader')}><Icon.expand /></button>
+              )}
               {phone && cards && !empty && (
-                <button className="btn ghost" aria-pressed={breaking} disabled={!comp} onClick={() => setBreaking(!breaking)}>
+                <button className="btn ghost" aria-pressed={breaking} disabled={!ready} onClick={() => setBreaking(!breaking)}>
                   {t('breaks')}
                 </button>
               )}
@@ -316,11 +345,11 @@ function Workspace() {
             after={(phone || screen === 'flat') && goLook}
           />
         </section>
-        <Stage comp={comp} empty={empty} busy={busy} failed={failed} beside={beside} shown={shown} foot={phone ? <ToolCard comp={ready} /> : undefined} />
-        {!phone && <ToolColumn comp={ready} back={screen === 'flat' && <BackToText />} hidden={!shown} />}
+        <Stage key={opened} comp={comp} empty={empty} busy={busy} failed={failed} beside={beside} shown={shown} foot={phone ? <ToolCard comp={preview} /> : undefined} />
+        {!phone && <ToolColumn comp={preview} back={screen === 'flat' && <BackToText />} hidden={!shown} />}
       </main>
 
-      <Sheets comp={ready} />
+      <Sheets comp={preview} />
       <ToastView />
     </div>
   )
@@ -335,7 +364,7 @@ export function App() {
   const lang = useLang((s) => s.lang)
   // On a first visit there is no service worker yet, and installing it means
   // downloading the app once more: let the first picture come before it.
-  const [calm, setCalm] = useState(() => !!navigator.serviceWorker?.controller)
+  const [calm, setCalm] = useState(() => import.meta.env.MODE !== 'portable' && !!navigator.serviceWorker?.controller)
   useEffect(() => void quiet.then(() => setCalm(true)), [])
   useApplyScheme()
   useVisibleHeight()
@@ -350,7 +379,7 @@ export function App() {
   return (
     <>
       {ready && fontsReady && doc ? <Workspace /> : null}
-      {calm && <Pwa />}
+      {import.meta.env.MODE !== 'portable' && calm && <Pwa />}
     </>
   )
 }

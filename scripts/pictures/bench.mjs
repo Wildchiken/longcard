@@ -22,6 +22,7 @@ export async function bench() {
   await p.goto(APP)
   await p.evaluate(async (src) => {
     const { compose, renderToCanvas } = await import('/src/engine/render.ts')
+    const { openImages } = await import('/src/engine/images.ts')
     const { DEFAULT_SETTINGS } = await import('/src/engine/types.ts')
     const { presetById } = await import('/src/style/presets.ts')
     const { mergeSpec } = await import('/src/style/spec.ts')
@@ -29,6 +30,7 @@ export async function bench() {
     window.LC = {
       async pages(j, { scale = 0.5, from = 0, n = 1, y0 = 0, y1 = 1e9 } = {}) {
         const P = presetById(j.sid), base = { ...P.spec, colors: P.palettes[j.pal ?? 0].colors }
+        openImages(j.text)
         const c = await compose(j.text, { ...DEFAULT_SETTINGS, styleId: j.sid, style: j.patch ? mergeSpec(base, j.patch) : base, mode: j.mode ?? 'long', ratio: j.ratio ?? '3:4', signature: j.sign ?? '', ...j.settings }, { date: Date.UTC(2026, 11, 22), seed: 7, resolveBlob: scene })
         return c.pages.slice(from, from + n).map((pg) => { const k = renderToCanvas(c, pg, scale, y0, Math.min(pg.height, y1)); return { w: k.width, h: k.height, full: pg.height, total: c.pages.length, bg: c.theme.swatch[0], url: k.toDataURL('image/png') } })
       },

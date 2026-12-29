@@ -3,7 +3,7 @@ import { fontString } from '../fonts'
 import { wordsOf } from '../parse'
 import { PAGE_WIDTH, type Block, type Measurer, type Op, type Run } from '../types'
 import { posterTitle } from './bigtitle'
-import { HAN, U, scaled, shift, textOf, type Box, type Kit } from './kit'
+import { HAN, U, byline, scaled, shift, textOf, type Box, type Kit } from './kit'
 
 // A quote card: the words between two heavy corner brackets, or under one large
 // quote mark, or with nothing around them, set as large as there are few of them. The title becomes the source, beside the closing one.
@@ -106,18 +106,13 @@ export function closingBracket(kit: Kit, title: string): Box {
   const { source } = (kit.T.quoteCard ?? kit.T.brackets)!
   // a title that brings its own marks, or is not Chinese, needs none
   const named = HAN.test(title) && !/[《》]/.test(title) ? `《${title}》` : title
-  const lines = [named, [kit.name, kit.date].filter(Boolean).join('  ')].filter(Boolean)
+  // Keep the source with the quote. Personal credits belong to the
+  // footer unless they complete a corner bracket.
   if (lookOf(kit) !== 'corners') {
-    const align = kit.T.quoteCard ? kit.T.body.align : undefined
-    const ops: Op[] = []
-    let h = 0
-    for (const text of lines) {
-      const l = kit.place([{ text }], { ...source, align }, X, h, W)
-      ops.push(...l.ops)
-      h += l.h
-    }
-    return { h, mt: h ? gap * 1.2 : 0, mb: 0, keep: true, quote: 0, ops }
+    const line = named ? kit.place([{ text: named }], { ...source, align: kit.T.body.align }, X, 0, W) : null
+    return { h: line?.h ?? 0, mt: line ? gap * 1.2 : 0, mb: 0, keep: true, quote: 0, ops: line?.ops ?? [] }
   }
+  const lines = [named, [kit.name, kit.date].filter(Boolean).join('  ')].filter(Boolean)
   const set = lines.map((text) => kit.place([{ text }], source, X, 0, W - arm - 20 * U))
   const all = set.reduce((a, l) => a + l.h, 0)
   const h = Math.max(leg, all)
@@ -135,13 +130,14 @@ export function bracketCover(kit: Kit, title: Run[], top: number, bottom: number
   const { T, X, W } = kit
   const open = openingBracket(kit)
   const end = closingBracket(kit, '')
-  const room = bottom - top
+  const credit = lookOf(kit) === 'corners' ? [] : byline(kit, T.brackets!.source, X, bottom, W)
+  const room = bottom - top - (credit.length ? 22 * U : 0)
   const above = 26 * U
   const below = 30 * U
   const around = open.h + end.h + above + below
   const head = posterTitle(kit, title, { ...T.headings[1], color: T.body.color }, { w: W, h: Math.min(room * 0.62, room - around), max: T.headings[1].size * 2.6 })
   const y = top + Math.max(0, (room - around - head.h) / 2)
-  return [...shift(open.ops, y), ...head.draw(X, y + open.h + above, T.body.color), ...shift(end.ops, y + open.h + above + head.h + below)]
+  return [...shift(open.ops, y), ...head.draw(X, y + open.h + above, T.body.color), ...shift(end.ops, y + open.h + above + head.h + below), ...credit]
 }
 
 /** "——外婆": who said the words above it. */

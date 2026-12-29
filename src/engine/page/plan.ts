@@ -102,6 +102,25 @@ function priceOfCut(prev: Box, box: Box, taste: Taste) {
   return c
 }
 
+/** Prefer a page turn at a sentence or a clause. A break just before
+ * punctuation can leave a couple of words stranded at the top of a card. */
+function turnAfter(line: Box, next: Box) {
+  if (line.panel || line.item || line.again || line.closes) return 'fixed'
+  if (line.stop) return 'sentence'
+  const end = line.ops.findLast((o) => o.k === 'text')
+  if (!end) return 'fixed'
+  if (/[，；、,;—]["”’」』）)]*$/.test(end.text)) return 'clause'
+  // The opening words and the punctuation can be separate drawing
+  // instructions when a line is justified, highlighted or mixed-script.
+  let start = ''
+  for (const op of next.ops) {
+    if (op.k !== 'text') continue
+    start += op.text
+    if (start.length >= 9) break
+  }
+  return /^(?:[\u3400-\u9fff]{1,3}[，；。？！]|[A-Za-z]{1,7}[.!?](?:\s|$))/.test(start) ? 'fragment' : 'open'
+}
+
 /** One more card costs a little; empty paper costs by its square, so that sets come out even. */
 function priceOfCard(empty: number, give: number, tail: number) {
   const e = Math.max(0, empty - give)
@@ -115,11 +134,15 @@ export interface Card {
   to: number
   /** how much of their height the pictures on it give up, from 0 to 1 of what they can */
   shrink: number
+  /** A tiny change of scale could keep a short fragment with its context. */
+  stranded?: boolean
 }
 
 /** `steps`: every band has a card of its own. */
-export function plan({ T }: Kit, boxes: Box[], room: number, steps: boolean): { cards: Card[]; cost: number; size: number } {
+export function plan({ T, settings }: Kit, boxes: Box[], room: number, steps: boolean): { cards: Card[]; cost: number; size: number } {
   const taste = tasteOf(T)
+  const reading = settings.mode === 'cards' && !steps
+  const turns: ReturnType<typeof turnAfter>[] = []
   const n = boxes.length
   // the cheapest way to have set everything before box i, and the card that ends there
   const best = Array.from({ length: n + 1 }, () => ({ cost: Infinity, size: 0, from: -1, card: null as Card | null }))
@@ -164,20 +187,82 @@ export function plan({ T }: Kit, boxes: Box[], room: number, steps: boolean): { 
       if (over > flex + 0.5 && j > i) break
       let c = priceOfCard(Math.max(0, -over) / room, (gaps * taste.give) / room, last ? taste.tail : 1)
       if (over > 0.5) c += over > flex + 0.5 ? 2 : 0.05 + 0.5 * (over / flex) ** 2
+      let stranded = false
       if (!last) {
         const next = boxes[j + 1]
         c += priceOfCut(box, next, taste)
-        // if a paragraph has to be cut, then at the foot of a full card
-        if (!newBlock(box, next) && !box.keep) c += (0.6 * Math.max(0, -over)) / room
+        if (!newBlock(box, next) && !box.keep) {
+          const spare = Math.max(0, -over) / room
+          // Scan a line only once, even if many pages can end here.
+          const turn = reading ? (turns[j] ??= turnAfter(box, next)) : 'fixed'
+          stranded = turn === 'fragment'
+          if (turn === 'fixed') c += 0.6 * spare
+          else if (turn === 'sentence') c += 0.16 * spare
+          else if (turn === 'clause') c += 0.24 * spare
+          else c += 0.36 * spare + (turn === 'fragment' ? 0.18 : 0.06)
+        } else if (reading && newBlock(box, next) && box.item && next.item && (box.item === 1 || next.item === 1)) {
+          // Avoid a list's first or last item alone across the turn.
+          stranded = true
+          c += 0.18
+        }
         // two lines under a heading, and the rest overleaf
         if (head >= 0 && !next.head && used - head < room * 0.15) c += 0.12
       }
-      take(j + 1, c, used / room, { from: i, to: j + 1, shrink: over > 0.5 && flex ? Math.min(1, over / flex) : 0 })
+      take(j + 1, c, used / room, { from: i, to: j + 1, stranded, shrink: over > 0.5 && flex ? Math.min(1, over / flex) : 0 })
     }
   }
   const cards: Card[] = []
   for (let j = n; j > 0; j = best[j].from) if (best[j].card) cards.unshift(best[j].card!)
   return { cards, cost: best[n].cost, size: best[n].size }
+}
+
+/** A short essay on a single sheet has a different aim from a series of
+ * cards. Plan up to eight meaningful stops, keeping a heading with its
+ * following paragraph and a short list together. No edits to the source.
+ * An unsplittable block simply falls back to the ordinary page planner. */
+export function bookPlan(kit: Kit, boxes: Box[], room: number, limit: number) {
+  const { T } = kit
+  const n = boxes.length
+  if (!n || n > 300 || boxes.some((b) => b.brk || b.band || b.reach !== undefined || b.again || b.base || b.foot || b.full)) return null
+  const stop = (j: number) => {
+    if (j === 0 || j === n) return true
+    const before = boxes[j - 1],
+      after = boxes[j]
+    if (before.keep || before.divider || tornAt(boxes, j) || (before.item && after.item)) return false
+    if (newBlock(before, after)) return true
+    // Long paragraphs may breathe at the end of a sentence, never after one line.
+    return before.stop && (after.k ?? 0) >= 2 && (after.n ?? 0) - (after.k ?? 0) >= 2
+  }
+  const places = Array.from({ length: n + 1 }, (_, j) => j).filter(stop)
+  // Keep a divider attached to what comes next, without giving it a leaf.
+  const target = Math.min(limit, places.length - 1)
+  if (target < 2) return null
+  const want = Math.min(1, heightOf(T, boxes) / room / target)
+  const taste = tasteOf(T)
+  type Cut = { cost: number; size: number; cards: Card[] }
+  const best: (Cut | undefined)[][] = Array.from({ length: target + 1 }, () => [])
+  best[0][0] = { cost: 0, size: 0, cards: [] }
+  for (const from of places) {
+    if (from === n) break
+    const stack = stackOf(T, startOf(boxes, from))
+    for (let j = from; j < n; j++) {
+      const b = boxes[j]
+      if (b.divider && stack.empty) continue
+      stack.add(b)
+      if (stack.end > room + 0.01) break
+      const to = j + 1
+      if (!stop(to) || b.divider) continue
+      const fill = stack.end / room
+      const penalty = to === n ? 0 : Math.max(0, priceOfCut(b, boxes[to], taste))
+      const price = 2 * (fill - want) ** 2 + penalty + (fill < 0.12 ? 0.16 : 0)
+      for (let k = 1; k <= target; k++) {
+        const prev = best[k - 1][from]
+        if (!prev || prev.cost + price >= (best[k][to]?.cost ?? Infinity)) continue
+        best[k][to] = { cost: prev.cost + price, size: prev.size + fill, cards: [...prev.cards, { from, to, shrink: 0 }] }
+      }
+    }
+  }
+  return best[target][n] ?? null
 }
 
 const sized = (box: Box, { h, ops }: Pick<Box, 'h' | 'ops'>): Box => ({ ...box, h, ops })

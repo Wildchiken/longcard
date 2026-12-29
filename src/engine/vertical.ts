@@ -7,7 +7,7 @@ import { posterTitle } from './page/bigtitle'
 import { makeKit, shift, type Box, type Kit } from './page/kit'
 import { isSpeaker } from './page/quotecard'
 import { table } from './page/table'
-import { PAGE_WIDTH, RATIO_HEIGHT, type Block, type Measurer, type Op, type Page, type Run } from './types'
+import { PAGE_WIDTH, pageHeight, type Block, type Measurer, type Op, type Page, type Run } from './types'
 
 // Vertical setting: characters run down, columns run from right to left.
 // Every page is a grid of equal columns, as on ruled letter paper; everything
@@ -116,7 +116,7 @@ function verseIn(blocks: Block[]): number {
 export function layoutVertical(input: LayoutInput): Page[] {
   const { settings, blocks } = input
   const verse = verseIn(blocks)
-  if (settings.mode === 'cards') {
+  if (settings.mode !== 'long') {
     const at = (k: number, cover = settings.cover, extra = 0) => build({ ...input, settings: { ...settings, cover, fontScale: settings.fontScale * k } }, 0, extra, verse)
     let best = at(1)
     if (best.leaves === 1 && best.last <= 0.56) {
@@ -180,7 +180,7 @@ function build(input: LayoutInput, rows: number, extra = 0, poem = 0): Built {
   const { theme: T, settings, image } = input
   const V = T.vertical!
   const s = settings.fontScale
-  const cards = settings.mode === 'cards'
+  const cards = settings.mode !== 'long'
   const pad = cards ? T.cardPadding : T.padding
   const measure = verticalMeasure(input.measure)
   const em = T.body.size * s
@@ -190,7 +190,7 @@ function build(input: LayoutInput, rows: number, extra = 0, poem = 0): Built {
   const P = W / N
   const right = pad.x + W
   // the frame, and the text area inside it: a whole number of characters high
-  const avail = cards ? RATIO_HEIGHT[settings.ratio] - pad.top - pad.bottom : 0
+  const avail = cards ? pageHeight(settings) - pad.top - pad.bottom : 0
   const inset = em * 0.55
   const cells = cards ? Math.floor((avail - inset * 2) / em) : rows
   const H = cells * em
@@ -325,6 +325,46 @@ function build(input: LayoutInput, rows: number, extra = 0, poem = 0): Built {
   const scaled = (t: TextStyle): TextStyle => ({ ...t, size: t.size * s })
   const body = scaled(T.body)
 
+  /** A short credit stays in one column. Give a longer one two or three
+   *  balanced columns before making the characters much smaller. */
+  function credit(value: string, base: TextStyle, height: number, room = Infinity) {
+    const text = value.replace(/[\r\n]+/g, '　')
+    const span = (columns: number) => 1.35 * columns + 0.5
+    const at = (size: number, content = text) => {
+      const runs = map([{ text: content }])
+      const st = { ...base, size }
+      const font = fontOf(st, false)
+      const lines = breakBalanced(runs, { maxWidth: height, size, fontOf: font, measure, vertical: true })
+      const fits = lines.length <= 3 && size * span(lines.length) <= room && lines.every((l) => l.width <= height + 0.01)
+      return { lines, runs, st, font, fits }
+    }
+    let set = at(base.size)
+    if (!set.fits || set.lines.length > 1) {
+      const smaller = at(base.size * 0.82)
+      if (!set.fits || smaller.lines.length < set.lines.length) set = smaller
+    }
+    for (const k of [0.7, 0.6, 0.5, 0.4]) {
+      if (set.fits) break
+      set = at(base.size * k)
+    }
+    // If an entire paragraph was pasted as a signature, mark the cut.
+    if (!set.fits) {
+      const chars = Array.from(text)
+      let end = chars.length
+      while (!set.fits && end) {
+        end = Math.floor(end * Math.min(0.9, 3 / set.lines.length))
+        set = at(Math.min(set.st.size, room / span(3)), chars.slice(0, end).join('') + '…')
+      }
+    }
+    return {
+      n: set.lines.length,
+      reach: Math.max(...set.lines.map((l) => l.width)),
+      pitch: set.st.size * 1.35,
+      draw: (x: number, end: number, pitch: number) => set.lines.flatMap((l, i) =>
+        columnOps(l, set.runs, x - i * pitch, end - l.width, set.st, set.font, base.color, false)),
+    }
+  }
+
   // ── cover ──
   let blocks = input.blocks
   let cover: (() => Page) | null = null
@@ -332,13 +372,18 @@ function build(input: LayoutInput, rows: number, extra = 0, poem = 0): Built {
   const date = settings.showDate && input.date ? verticalDate(input.date) : ''
   if (cards && settings.cover && blocks[0]?.type === 'heading' && blocks[0].level === 1) {
     const title = blocks[0].runs
-    cover = () => coverPage(title)
     blocks = blocks.slice(1)
+    // With only a title, the cover is the whole work. Sign it here, without
+    // adding an empty sheet of ruled paper or a page just for the date.
+    if (!blocks.length) {
+      return { pages: [{ ...coverPage(title, true), total: 1 }], covered: true, empty: 0, leaves: 0, last: 1, cost: 0 }
+    }
+    cover = () => coverPage(title)
   }
 
   /** The cover of a stitched book: coloured paper, a title slip, thread on the right. */
-  function coverPage(runs0: Run[]): Page {
-    const PH = RATIO_HEIGHT[settings.ratio]
+  function coverPage(runs0: Run[], alone = false): Page {
+    const PH = pageHeight(settings)
     const runs = map(runs0)
     const tall = PH * 0.64
     let base = scaled(T.cover.title)
@@ -350,6 +395,12 @@ function build(input: LayoutInput, rows: number, extra = 0, poem = 0): Built {
       lines = r.lines
       const large = k > 0.71
       if (lines.length <= (k > 0.67 ? 2 : 3) && (!large || lines.length === 1 || Math.max(...lines.map((l) => l.width)) < tall * 0.8)) break
+    }
+    // Even an unusually long title must leave space between the slip and the binding.
+    const across = PAGE_WIDTH * 0.54 / (lines.length * 1.35 + 0.7)
+    if (base.size > across) {
+      base = { ...base, size: across }
+      lines = breakLines(runs, { maxWidth: tall, size: across, fontOf: fontOf(base, false), measure, vertical: true })
     }
     const font = fontOf(base, false)
     const adv = base.size * 1.35
@@ -363,13 +414,13 @@ function build(input: LayoutInput, rows: number, extra = 0, poem = 0): Built {
       { k: 'fn', x: slip.x, y: slip.y, h: slip.h, fn: (ctx) => pasted(ctx, slip.w, slip.h, V.slip, V.slipInk, edge, line) },
     ]
     lines.forEach((l, i) => ops.push(...columnOps(l, runs, slip.x + slip.w - base.size * 0.35 - adv * (i + 0.5), slip.y + base.size * 0.75, base, font, V.slipInk, false)))
-    if (signature) {
+    const signed = [alone && date, signature].filter(Boolean).join('　')
+    if (signed) {
       const small: TextStyle = { ...T.cover.sub, size: em * 0.92, color: V.thread }
-      const r = map([{ text: signature }])
-      const f = fontOf(small, false)
-      const l = breakLines(r, { maxWidth: PH * 0.6, size: small.size, fontOf: f, measure, vertical: true })[0]
-      // beside the slip, down to its foot: there it never meets the title
-      ops.push(...columnOps(l, r, slip.x + slip.w + small.size * 1.3, Math.max(slip.y, slip.y + slip.h - l.width), small, f, small.color, false))
+      // To the right of the slip, clear of the stitching.
+      const left = slip.x + slip.w
+      const by = credit(signed, small, PH * 0.74, PAGE_WIDTH - 144 - left)
+      ops.push(...by.draw(left + by.pitch * by.n, slip.y + Math.max(slip.h, by.reach), by.pitch))
     }
     return { index: 0, total: 0, width: PAGE_WIDTH, height: PH, ops, contentTop: 0, contentBottom: PH, cover: true, num: 0, numTotal: 0, starts: [{ at: input.blocks[0].at ?? '0', y: 0 }] }
   }
@@ -594,23 +645,20 @@ function build(input: LayoutInput, rows: number, extra = 0, poem = 0): Built {
     const small: TextStyle = { ...body, size: em * 0.86, color: T.footer.color }
     // a seal holds up to nine Chinese characters; other names are written out
     const seal = /^[\u3400-\u9fff]{1,9}$/.test(signature)
-    const r = map([{ text: seal ? date : [date, signature].filter(Boolean).join('　') }])
-    const box = seal ? em * [0, 1.5, 2.3, 1.95, 1.95, 2.6, 2.6, 2.7, 2.7, 2.7][signature.length] : 0
-    // in one column, whatever the size of the text
-    const long = r[0].text ? breakLines(r, { maxWidth: Infinity, size: small.size, fontOf: fontOf(small, false), measure, vertical: true })[0].width : 0
-    if (long > H - box - em * 2) small.size *= Math.max(0.6, ((H - box - em * 2) / long) * 0.99)
-    const f = fontOf(small, false)
-    const l = r[0].text ? breakLines(r, { maxWidth: H - box - em * 2, size: small.size, fontOf: f, measure, vertical: true })[0] : null
+    const signed = seal ? date : [date, signature].filter(Boolean).join('　')
+    const gap = Math.min(em, H * 0.12)
+    const box = seal ? Math.min(H / 3, em * [0, 1.5, 2.3, 1.95, 1.95, 2.6, 2.6, 2.7, 2.7, 2.7][signature.length]) : 0
+    const by = signed ? credit(signed, small, H - box - gap * 2) : null
     boxes.push({
-      n: 1,
+      n: by?.n ?? 1,
       gap: 1,
       keep: false,
       signature: true,
-      reach: (l?.width ?? 0) + box + em * 2,
+      reach: (by?.reach ?? 0) + box + gap * 2,
       draw: (x, top) => {
         const cx = x - P / 2
-        const end = top + H - em * 0.5
-        const ops: Op[] = l ? columnOps(l, r, cx, end - box - (seal ? em * 0.5 : 0) - l.width, small, f, small.color, false) : []
+        const end = top + H - gap * 0.5
+        const ops = by?.draw(cx, end - box - (seal ? gap * 0.5 : 0), P) ?? []
         // a large seal is wider than its column, but stays inside the frame
         const sx = Math.max(cx, right - W + sealWidth(signature.length, box) / 2 + em * 0.3)
         if (seal) ops.push({ k: 'fn', x: sx, y: end - box, h: box, fn: (ctx) => stamp(ctx, signature, box, fontString({ ...T.headings[1].font, weight: 900 }, 10), V.seal, T.swatch[0]) })
@@ -643,10 +691,10 @@ function build(input: LayoutInput, rows: number, extra = 0, poem = 0): Built {
       const b = c.sizes.get(i) ?? boxes[i]
       if (b.brk || (b.divider && (!cur.used || i === c.to - 1))) continue
       let gap = cur.used ? b.gap : 0
-      if (b.signature && cur.used + gap + 1 > N) {
+      if (b.signature && cur.used + gap + b.n > N) {
         // no room for a column to spare: the next column, or the foot of the last
         gap = 0
-        if (cur.used >= N) {
+        if (b.n === 1 && cur.used >= N) {
           const r = right - (N - 1) * P
           cur.ops.push((top) => b.draw(r, top + textTop))
           continue
@@ -680,7 +728,7 @@ function build(input: LayoutInput, rows: number, extra = 0, poem = 0): Built {
   const draw = () => {
     const pages: Page[] = cover ? [cover()] : []
     if (cards) {
-      const PH = RATIO_HEIGHT[settings.ratio]
+      const PH = pageHeight(settings)
       leaves.forEach((l, i) =>
         pages.push({
           index: 0, total: 0, width: PAGE_WIDTH, height: PH,
@@ -755,7 +803,8 @@ function planColumns(boxes: VBox[], N: number, H: number, cards: boolean): { lea
         let take = b.n + (used ? b.gap : 0)
         if (b.signature && used + take > N + flex) {
           const before = boxes[j - 1]
-          take = used < N ? b.n : before?.reach && before.reach + b.reach! <= H ? 0 : N
+          take = b.n
+          if (used + take > N + flex && b.n === 1 && before?.reach && before.reach + b.reach! <= H) take = 0
         }
         used += take
         if (b.fit) flex += b.n - b.least!

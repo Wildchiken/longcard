@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import { onLateFonts, stock } from '../engine/fonts'
 import { openImages, readAgain, retryFailedImages, unreadImages } from '../engine/images'
 import { complete, compose, lettersIn, type Composition } from '../engine/render'
-import { PAGE_WIDTH, RATIO_HEIGHT, type DocSettings } from '../engine/types'
+import { PAGE_WIDTH, pageHeight, type DocSettings } from '../engine/types'
 import { getImageBlob } from '../store/db'
 import { local } from '../store/local'
 import { useDocs } from '../store/docs'
@@ -60,7 +60,7 @@ export function useComposition(content: string, settings: DocSettings, docId: st
             seed: hashString(docId),
             resolveBlob: getImageBlob,
             // the first picture need not be complete, only as far as a screen shows it
-            upTo: first ? (settings.mode === 'cards' ? RATIO_HEIGHT[settings.ratio] * 3 : PAGE_WIDTH * 2.4) : Infinity,
+            upTo: first ? (settings.mode !== 'long' ? pageHeight(settings) * 3 : PAGE_WIDTH * 2.4) : Infinity,
             patience: first ? 8000 : 3000,
           })
           cost.current = performance.now() - start

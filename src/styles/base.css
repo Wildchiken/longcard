@@ -139,6 +139,8 @@ svg {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    /* A nominal duration makes every child transition inherited visibility
+       for a frame. The editor must accept focus during the user's tap. */
+    transition: none !important;
   }
 }

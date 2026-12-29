@@ -1,11 +1,14 @@
 {
   "name": "longcard",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "portable": "node scripts/portable.mjs",
+    "test:mobile": "node scripts/mobile-smoke.mjs",
+    "test:book": "node scripts/book-smoke.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc -b",

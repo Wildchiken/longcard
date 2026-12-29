@@ -3,7 +3,7 @@ import { fontString } from '../fonts'
 import { splitRuns } from '../structure'
 import { PAGE_WIDTH, type Block, type Op, type Run } from '../types'
 import { cnNumber } from '../vertical'
-import { HAN, U, scaled, textOf, type Box, type Kit } from './kit'
+import { HAN, U, scaled, shift, textOf, type Box, type Kit } from './kit'
 
 // Three pages for every day: a letter, a diary, a few words about a film or a
 // book. Each reads what people write anyway: "外婆：" at the top of a letter,
@@ -259,29 +259,8 @@ export function reviewHead(kit: Kit, blocks: Block[]): { box: Box; rest: Block[]
   const lines = rest.reduce((n, b) => n + ('runs' in b ? Math.ceil((Array.from(textOf(b.runs)).length * T.body.size * s) / W) : 6), 0)
   const alone = square && !!photo && lines > 2
 
-  const ops: Op[] = []
+  let ops: Op[] = []
   let y = 0
-  if (photo) {
-    const info = kit.input.image(photo.src)!
-    const whole = (PAGE_WIDTH * info.height) / info.width
-    const upright = info.height > info.width * 1.1
-    const most = PAGE_WIDTH * (upright || alone ? 1.05 : 0.68)
-    const h = Math.round(Math.min(whole, most, cards ? pageH * (alone ? 0.86 : rest.length ? 0.52 : 0.7) : Infinity))
-    ops.push(
-      { k: 'image', x: 0, y: -pad.top, w: PAGE_WIDTH, h, src: photo.src, ...(h < whole - 1 && { cut: { from: (whole - h) * 0.42, h: whole } }) },
-      {
-        k: 'fn', x: 0, y: -pad.top, h: h + 2,
-        fn: (ctx) => {
-          const g = ctx.createLinearGradient(0, h * 0.4, 0, h)
-          for (const [at, a] of [[0, 0], [0.35, 0.3], [0.7, 0.82], [1, 1]]) g.addColorStop(at, R.fade(a))
-          ctx.fillStyle = g
-          ctx.fillRect(0, h * 0.4, PAGE_WIDTH, h * 0.6 + 2)
-        },
-      },
-    )
-    y = h - pad.top - (runs || score?.value ? 44 * U : -20 * U)
-  }
-
   // the score as large as a headline where no picture opens the page
   const big = !photo && !!score?.value
   const size = (big ? (square ? 62 : 92) : 48) * U
@@ -324,12 +303,39 @@ export function reviewHead(kit: Kit, blocks: Block[]): { box: Box; rest: Block[]
     })
     y += r * 2 + 4 * U
   }
-  const by = [kit.name, kit.date].filter(Boolean).join('　')
-  for (const t of [by, photo?.caption].filter(Boolean) as string[]) {
-    const p = kit.place([{ text: t }], R.small, X, y + 5 * U, W)
+  // Keep the caption with its photo. The byline and date belong to the footer.
+  if (photo?.caption) {
+    const p = kit.place([{ text: photo.caption }], R.small, X, y + 5 * U, W)
     ops.push(...p.ops)
     y += 5 * U + p.h
   }
+  if (photo) {
+    const info = kit.input.image(photo.src)!
+    const whole = (PAGE_WIDTH * info.height) / info.width
+    const upright = info.height > info.width * 1.1
+    const most = PAGE_WIDTH * (upright || alone ? 1.05 : 0.68)
+    // Reserve the measured title and caption before cropping. On a shallow
+    // panorama the title only rises as far as the last quarter of the image.
+    const room = cards ? Math.max(32 * U, pageH - pad.bottom - y) : Infinity
+    const limit = runs || score?.value ? room + Math.min(44 * U, room / 3) : room - 20 * U
+    const h = Math.round(Math.min(whole, most, limit, cards ? pageH * (alone ? 0.86 : rest.length ? 0.52 : 0.7) : Infinity))
+    const top = h - pad.top - (runs || score?.value ? Math.min(44 * U, h / 4) : -20 * U)
+    ops = [
+      { k: 'image', x: 0, y: -pad.top, w: PAGE_WIDTH, h, src: photo.src, ...(h < whole - 1 && { cut: { from: (whole - h) * 0.42, h: whole } }) },
+      {
+        k: 'fn', x: 0, y: -pad.top, h: h + 2,
+        fn: (ctx) => {
+          const g = ctx.createLinearGradient(0, h * 0.4, 0, h)
+          for (const [at, a] of [[0, 0], [0.35, 0.3], [0.7, 0.82], [1, 1]]) g.addColorStop(at, R.fade(a))
+          ctx.fillStyle = g
+          ctx.fillRect(0, h * 0.4, PAGE_WIDTH, h * 0.6 + 2)
+        },
+      },
+      ...shift(ops, top),
+    ]
+    y += top
+  }
+
   // the next card begins with the text
   if (alone) y = Math.max(y, pageH - pad.top - pad.bottom)
   return { box: { h: Math.max(1, y), mt: 0, mb: (square ? 16 : 24) * U, keep: rest.length > 0 && !alone, quote: 0, ops, at: blocks[0]?.at }, rest }

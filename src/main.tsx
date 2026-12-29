@@ -6,6 +6,7 @@ import './styles/layout.css'
 import './styles/writing.css'
 import './styles/picture.css'
 import './styles/tools.css'
+import './styles/book.css'
 import { App } from './ui/App'
 import { Broken, ErrorBoundary } from './ui/ErrorBoundary'
 

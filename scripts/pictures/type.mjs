@@ -49,7 +49,7 @@ function marks(q) {
   const z = at('少。'); o.push(ring(z.a.x + fs * 0.62, z.a.y, fs * 0.95, fs * 0.66)); N(5, z.a.x + fs * 1.78, z.a.y + fs * 0.32)
   return `<svg width="${w + pad * 2}" height="${q.Hraw + pad}" viewBox="${-pad} 0 ${w + pad * 2} ${q.Hraw + pad}" style="position:absolute;left:0;top:0;overflow:visible"><defs><filter id="p" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="1.6"/></filter></defs><g filter="url(#p)" fill="none" stroke="#d2321f" stroke-width="${(fs * 0.088).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" opacity=".92">${o.map((d) => `<path d="${d}"/>`).join('')}</g><g filter="url(#p)" fill="#d2321f" font-family="Bradley Hand, Chalkboard SE, Comic Sans MS" font-weight="700" font-size="${fs * 0.95}">${num.join('')}</g></svg>`
 }
-const CAP = { zh: ['同一款字体，Safari 默认排的', 'Longcard 排的'], en: ['The same font, as Safari sets it', 'As Longcard sets it'] }
+const CAP = { zh: ['同一款字体，普通换行', 'Longcard 排的'], en: ['Same font, basic line wrapping', 'Longcard typesetting'] }
 for (const [k, W, fs, dpr, dir] of [['', 838, 23, 2, 'row'], ['-phone', 324, 18.5, 3, 'column']]) {
   const q = await set(fs, dpr), px = Math.round(fs * 0.95), box = q.w + q.pad * 2
   if (!k) console.log(q.lines)

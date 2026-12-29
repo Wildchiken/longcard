@@ -1,11 +1,13 @@
 import { create } from 'zustand'
+import { flushSync } from 'react-dom'
+import { continueWriting, goTo } from '../editor/place'
 
 // Writing, looking at the picture, and a sheet on top of either are steps in
 // the browser's own history. So the Back button and the swipe from the edge of
 // a phone go one step back instead of out of the app, and a reload stays where
 // it was.
 
-export type SheetName = 'docs' | 'tune' | 'save'
+export type SheetName = 'docs' | 'tune' | 'save' | 'styles' | 'reader' | 'pages'
 
 interface Step {
   /** the picture, not the text (where only one of them is on screen) */
@@ -48,4 +50,16 @@ export const closeSheet = () => backBy(useStep.getState().sheet ? 1 : 0)
 export const write = () => {
   const { look, sheet } = useStep.getState()
   backBy((look ? 1 : 0) + (sheet ? 1 : 0))
+}
+
+/** Focus inside the tap, while the browser still allows the soft keyboard. */
+export function editParagraph(block: string | null, beside = false) {
+  const focus = () => (block === null ? continueWriting() : goTo(block))
+  if (beside) return focus()
+  const root = document.documentElement
+  root.dataset.jump = ''
+  write()
+  flushSync(() => useStep.setState({ look: false, sheet: null }))
+  focus()
+  requestAnimationFrame(() => delete root.dataset.jump)
 }

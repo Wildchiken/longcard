@@ -1,3 +1,4 @@
+import { volumes } from '../book/geometry'
 import type { Theme } from '../themes/types'
 import { coverPage, coverPhoto } from './page/cover'
 import { flow } from './page/flow'
@@ -23,6 +24,15 @@ export type { LayoutInput } from './page/kit'
  *   cover      the title, as the first card
  */
 export function layout(input: LayoutInput): Page[] {
+  const pages = arrange(input)
+  if (input.settings.mode !== 'book') return pages
+  // The book's left-hand pages are even. Unlike a card set, a cover still
+  // occupies a position in the numbering, as do the final blank faces.
+  const numTotal = volumes(pages.length) * 8
+  return pages.map((p, index) => ({ ...p, num: index + 1, numTotal }))
+}
+
+function arrange(input: LayoutInput): Page[] {
   const { theme: T, settings } = input
   const blocks = input.blocks.map((b) => (b.type === 'heading' && b.level === 1 ? { ...b, runs: plainRuns(b.runs) } : b))
   input = { ...input, blocks }
@@ -40,7 +50,7 @@ export function layout(input: LayoutInput): Page[] {
   if (T.quoteCard && !isArticle(blocks)) return quote({ ...input, blocks: quoted(blocks) })
   if (T.quoteCard) input = { ...input, theme: T.quoteCard.article }
   if (T.faded && blocks.some((b) => 'runs' in b && b.type !== 'heading' && b.runs.some((r) => r.mark))) input = { ...input, theme: stepBack(T, T.faded) }
-  const pages = settings.mode === 'cards' ? cards(input) : compose(input).pages
+  const pages = settings.mode === 'book' ? booklet(input) : settings.mode === 'cards' ? cards(input) : compose(input).pages
   if (T.quoteCard) return pages.map((p) => ({ ...p, article: true }))
   return T.vertical ? pages.map((p) => framed(makeKit(input), p)) : pages
 }
@@ -76,7 +86,7 @@ function quoted(blocks: Block[]): Block[] {
 function quote(input: LayoutInput) {
   const scale = quoteScale(input.theme, input.blocks, input.measure)
   let best = compose(input, { scale })
-  if (input.settings.mode === 'cards')
+  if (input.settings.mode !== 'long')
     for (let z = scale * 0.92; best.pages.length > 1 && z >= Math.min(scale, 0.66); z *= 0.92) {
       const next = compose(input, { scale: z })
       if (next.pages.length < best.pages.length) best = next
@@ -94,6 +104,33 @@ interface Way {
   scale?: number
   cover?: boolean
   said?: Said
+  balance?: boolean
+}
+
+/** Only a short, unbroken article can be distributed freely across a sheet. */
+export function bookCanBalance({ theme: t, blocks }: Pick<LayoutInput, 'theme' | 'blocks'>) {
+  return (
+    blocks.length >= 3 &&
+    !blocks.some((b) => b.type === 'pagebreak') &&
+    !(t.section || t.form || t.collage || t.talk || t.quoteCard || t.vertical || (hasOwnHead(t) && t.modern?.kind !== 'essay'))
+  )
+}
+
+/** A book has eight physical places even when the text fits on fewer.
+ * Try a roomier setting for ordinary prose only. Sectioned designs,
+ * manual breaks and multi-volume texts keep their own rhythm. */
+function booklet(input: LayoutInput) {
+  const normal = cards(input)
+  if (!input.settings.bookBalance || normal.length >= 8 || !bookCanBalance(input)) return normal
+  // Do not trade a photo, a title or a line of text for another blank page.
+  const factor = Math.min(1.48, Math.sqrt(7 / Math.max(1, normal.length - Number(normal[0]?.cover))))
+  for (const scale of new Set([factor, Math.min(1.18, factor), 1])) {
+    const next = compose(input, { balance: true, said: 'none', scale })
+    if (next.fills.some((fill) => fill > 1.001)) continue
+    const pages = next.pages
+    if (pages.length > normal.length && pages.length <= 8) return pages
+  }
+  return normal
 }
 
 /** Try the ways a set of cards can be made, and take the one that comes out most even. */
@@ -127,9 +164,11 @@ function cards(input: LayoutInput) {
       if (next.said !== best.said) consider(next, { said }, price, 0.05)
     }
 
-  // an invitation, a recipe, a word, a day: one card if it can be
-  const { invite, recipe, entry, trip, modern } = input.theme
-  const least = invite ? 0.64 : recipe || entry || trip || (modern && modern.kind !== 'essay' && modern.kind !== 'film') ? 0.8 : 1
+  // Keep a short checklist together when it only just runs over the page.
+  // An invitation or a day plan can afford a larger change in scale.
+  const { invite, recipe, entry, trip, modern, form } = input.theme
+  const checklist = form && !title && plain.fills.length === 2 && settings.ratio !== '1:1'
+  const least = invite ? 0.64 : checklist ? 0.88 : recipe || entry || trip || (modern && modern.kind !== 'essay' && modern.kind !== 'film') ? 0.8 : 1
   if (least < 1 && plain.fills.length > 1 && !blocks.some((b) => b.type === 'pagebreak'))
     for (let scale = 0.94; scale >= least; scale -= 0.04) {
       const next = compose(input, { scale })
@@ -141,7 +180,10 @@ function cards(input: LayoutInput) {
   const low = Math.min(...best.fills)
   const top = Math.max(...best.fills)
   const count = best.fills.length
-  const scales = [...(count > 1 && low < 0.8 ? [0.98, 0.96, 0.94] : []), ...(top < 0.92 ? [1.03, 1.06, 1.1] : []), ...(best.size < 0.75 * count ? [1.15, 1.2] : []), ...(count > 1 && low < 0.6 ? [0.92, 0.9] : [])]
+  // Even a full card can have a poor turn. Give a stranded list item
+  // or sentence ending the same chance to reflow as a sparse last card.
+  const reflow = count > 1 && (low < 0.8 || (best.stranded && count <= 8))
+  const scales = [...(reflow ? [0.98, 0.96, 0.94] : []), ...(top < 0.92 ? [1.03, 1.06, 1.1] : []), ...(best.size < 0.75 * count ? [1.15, 1.2] : []), ...(count > 1 && low < 0.6 ? [0.92, 0.9] : [])]
   for (const scale of scales) {
     const next = compose(input, { said, scale })
     const t = Math.abs(1 - scale)
@@ -198,7 +240,7 @@ function spoken(blocks: Block[], said: Said, fits: (sub: Run[]) => boolean): { s
 }
 
 /** Set the text one way. The pages are drawn when they are asked for. */
-function compose(input: LayoutInput, { scale = 1, said = 'first', cover: wanted = input.settings.cover }: Way = {}): Paged & { said: number } {
+function compose(input: LayoutInput, { scale = 1, said = 'first', cover: wanted = input.settings.cover, balance = false }: Way = {}): Paged & { said: number } {
   const { theme: T, settings } = input
   const kit = makeKit({ ...input, theme: closer(T, scale), settings: { ...settings, fontScale: settings.fontScale * scale } })
   let { blocks } = input
@@ -233,7 +275,7 @@ function compose(input: LayoutInput, { scale = 1, said = 'first', cover: wanted 
     const there = input.blocks.filter((b) => !blocks.includes(b)).flatMap((b, i) => (b.at ? [{ at: b.at, y: i ? kit.pageH * 0.5 : 0 }] : []))
     cover = () => ({ ...coverPage(front, title.runs, words, photo), starts: there })
   }
-  const set = paginate(kit, flow(kit, blocks, !!cover), !!cover)
+  const set = paginate(kit, flow(kit, blocks, !!cover), !!cover, balance)
   let pages: Page[] | null = null
   return {
     ...set,

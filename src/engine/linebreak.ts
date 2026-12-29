@@ -294,6 +294,36 @@ const LOOSE = 0.14
 /** What a line more costs, next to lines that are spread or squeezed. */
 const LINE = 2
 
+// A number with a unit reads as one word. A soft cost instead of a hard
+// join keeps narrow columns usable, including notes and table cells.
+const UNIT_COST = 4
+const UNIT_PAIR = /^(?:公里|千米|厘米|毫米|公斤|千克|毫升|分钟|分鐘|小时|小時|个月|個月|万元|美元|欧元)$/
+const UNIT_WORD = /^(?:kg|mg|ml|km|cm|mm|m|g|l|kb|mb|gb|tb|px|pt|°[cf]|min(?:ute)?s?|hours?|hrs?|days?|weeks?|months?|years?)\b/i
+const QUANTITY = /^[+−-]?\d+(?:[.,]\d+)*$/
+
+function readingPairs(atoms: Atom[]) {
+  const penalties = new Float64Array(atoms.length + 1)
+  for (let i = 0; i + 1 < atoms.length; i++) {
+    const a = atoms[i]
+    if (a.kind === 'space') continue
+    let j = i + 1
+    while (atoms[j]?.kind === 'space') j++
+    const b = atoms[j]
+    if (!b) break
+    if (NUMERAL.includes(a.text) || QUANTITY.test(a.text)) {
+      const pair = b.text + (atoms[j + 1]?.text ?? '')
+      const unit = UNIT_PAIR.test(pair) ? 2 : COUNTER.includes(b.text) || UNIT_WORD.test(b.text) ? 1 : 0
+      if (unit) {
+        for (let k = 0; k < unit; k++) penalties[j + k] = UNIT_COST
+        // 十一年, 二十二分钟
+        for (let k = i; k && NUMERAL.includes(atoms[k].text) && NUMERAL.includes(atoms[k - 1].text); k--) penalties[k] = UNIT_COST
+      }
+    } else if (a.kind === 'word' && b.kind === 'word' && ARTICLES.test(a.text)) penalties[j] = 1.2
+    else if (b.kind === 'cjk' && /^[不没别未勿莫沒別]$/.test(a.text)) penalties[j] = 1.5
+  }
+  return penalties
+}
+
 /** Break a paragraph into lines. */
 export function breakLines(runs: Run[], opt: BreakOptions): Line[] {
   const atoms = atomize(runs, opt)
@@ -335,6 +365,7 @@ function setLines(raw: Atom[], opt: BreakOptions, first: number): Line[] {
   const atoms = openUp(raw, opt, opt.maxWidth - Math.max(...[0, 1, 2, 3].map((k) => indent(first + k))))
   const n = atoms.length
   if (!n) return [place([], true, opt.maxWidth, indent(first), opt)]
+  const pairs = opt.code || opt.vertical ? null : readingPairs(atoms)
   const wide = sums(atoms, (a) => a.gap + a.w)
   const give = sums(atoms, (a) => (justify ? a.give : 0))
   const gaps = sums(atoms, (a) => (a.tight ? 0 : 1))
@@ -357,13 +388,25 @@ function setLines(raw: Atom[], opt: BreakOptions, first: number): Line[] {
   const cost = (a: number, b: number, max: number) => {
     const rest = left(a, b, max)
     const some = give(starts[a] + 1, ends[b])
-    let c = LINE + (atoms[starts[b]]?.hard ? 30 : 0)
+    let c = LINE + (atoms[starts[b]]?.hard ? 30 : 0) + (pairs?.[starts[b]] ?? 0)
     if (rest < -0.01) c += some > 0 && some + rest > -0.02 ? 0.2 + (rest / some) ** 2 : 100
-    if (b === last) return c + (a && letters(starts[a], n) <= 1 ? 3 : 0)
+    if (b === last) {
+      if (a && letters(starts[a], n) <= 1) return c + 3
+      // A short last word can often bring its neighbour with it at no
+      // cost in lines. Leave code, addresses and words split by hand alone.
+      const tail = atoms[starts[a]]
+      const lone = pairs && a && starts[a] === n - 1 && tail.kind === 'word' && !tail.tight && rest > max * 0.67
+      return c + (lone ? 1.75 : 0)
+    }
     if (rest < 0) return c
-    if (!justify) return c + 30 * (rest / max) ** 2
+    const ragged = 30 * (rest / max) ** 2
+    if (!justify) return c + ragged
     const per = rest / size / Math.max(1, gaps(starts[a] + 1, ends[b]))
-    return c + (per <= LOOSE ? (per / 0.1) ** 2 : 6 + (3 * rest) / size)
+    if (per <= LOOSE) return c + (per / 0.1) ** 2
+    // Do not stretch a line to avoid splitting a measurement. A small
+    // amount of blank space at the right is preferable in that case.
+    if (pairs?.[starts[b + 1]] === UNIT_COST && !pairs[starts[b]]) return c + ragged
+    return c + 6 + (3 * rest) / size
   }
 
   let open: Way[] = [{ stop: 0, cost: 0 }]
@@ -378,7 +421,7 @@ function setLines(raw: Atom[], opt: BreakOptions, first: number): Line[] {
       far = Math.max(far, a + 1)
       while (far < last && left(a, far + 1, max) + give(starts[a] + 1, ends[far + 1]) > -0.01) far++
       for (let b = far; b > a; b--) {
-        if (b < far && left(a, b, max) > max * 0.25) break
+        if (b < far && left(a, b, max) > max * 0.25 && !pairs?.[starts[b + 1]]) break
         const way = { stop: b, cost: from.cost + cost(a, b, max), from }
         // of two ways as good as each other, the one whose early lines are fuller
         if (b === last) {
@@ -427,7 +470,7 @@ const DOING =
 const WHO = '我你您他她它谁'
 const NUMERAL = '〇零一二两三四五六七八九十百千万亿几半兩萬億幾'
 /** "一顿", "8 件": a number stays with what it counts by, and with these the thing itself follows … */
-const OF_THINGS = '个只条张本件顿位种些片家座部篇句段封杯碗口块双把份间辆台支朵棵首套盒瓶桌场人個條張種'
+const OF_THINGS = '个只条张本件顿位种些片家座部篇句段封杯碗口块双把份间辆台支朵棵首套盒瓶盘碟袋桌场人個條張種盤'
 /** … while these can do without. */
 const COUNTER = OF_THINGS + '次天年月日点分秒号楼层米斤元步遍回节课页版代届类倍岁周季站招趟阵样度处公平小'
 /** "月薪 8000", "凌晨三点", "高一": the number says how much, or when */
@@ -780,12 +823,19 @@ const ONE_MORE = 0.3
  * phrase from being split. Breaks fall between phrases, and lines are about equally long.
  */
 export function breakBalanced(runs: Run[], opt: BreakOptions): Line[] {
+  return balanceTitle(runs, opt).lines
+}
+
+/** A display face can trade a little size for a better break. Report cuts
+ * through a word even when the text already fits the requested line count. */
+export function balanceTitle(runs: Run[], opt: BreakOptions) {
   const lines = breakLines(runs, opt)
   const n = lines.length
-  if (n < 2 || n > TITLE_LINES || lines.some((l, i) => l.last && i < n - 1)) return lines
+  const plain = { lines, bad: false }
+  if (n < 2 || n > TITLE_LINES || lines.some((l, i) => l.last && i < n - 1)) return plain
   const ways = titleWays(runs, opt, n + 2).filter((w) => w !== null)
   const loss = (w: (typeof ways)[number]) => w.hurt + w.lines.length * ONE_MORE
-  return ways.length ? ways.reduce((a, b) => (loss(b) < loss(a) ? b : a)).lines : lines
+  return ways.length ? ways.reduce((a, b) => (loss(b) < loss(a) ? b : a)) : plain
 }
 
 /** Lines of code: what they are indented by stays, and a line that goes on is set in a little further. */

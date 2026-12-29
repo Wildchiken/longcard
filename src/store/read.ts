@@ -1,3 +1,4 @@
+import { papers } from '../book/geometry'
 import { docTitle } from '../engine/parse'
 import { DEFAULT_SETTINGS, RATIO_HEIGHT, type DocSettings } from '../engine/types'
 import { moveOn } from '../style/legacy'
@@ -31,13 +32,19 @@ const RETIRED: Record<string, [string, number?]> = {
 
 const find = <T>(list: Record<string, T>, key: unknown) => (typeof key === 'string' && Object.hasOwn(list, key) ? list[key] : undefined)
 
-const CHOICES: { [k: string]: readonly string[] } = { mode: ['long', 'cards'], ratio: Object.keys(RATIO_HEIGHT) }
+const CHOICES: { [k: string]: readonly string[] } = {
+  mode: ['long', 'cards', 'book'],
+  ratio: Object.keys(RATIO_HEIGHT),
+  bookPaper: Object.keys(papers),
+  bookGuides: ['full', 'ticks', 'none'],
+}
 
 /** The settings in `raw` that can be used as they are; the style is not among them. */
 export function goodSettings(raw: unknown): Partial<DocSettings> {
   const s = Object(raw) as Record<string, unknown>
   const good = Object.entries(DEFAULT_SETTINGS).flatMap(([k, usual]) => {
     const v = s[k]
+    if (k === 'bookMargin' && ![0, 3, 5].includes(v as number)) return []
     return k !== 'style' && typeof v === typeof usual && (!CHOICES[k] || CHOICES[k].includes(v as string)) ? [[k, v]] : []
   })
   return Object.fromEntries(good)

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { DocSettings } from '../engine/types'
 import type { Doc } from './db'
-import { useDocs } from './docs'
+import { readEditor, useDocs } from './docs'
 
 // One undo for everything: words, card breaks, style, colours, sizes. The
 // browser's own only knows what was typed, and once the text has been changed
@@ -61,6 +61,9 @@ useDocs.subscribe(({ doc }, { doc: was }) => {
 export const newStep = () => void (growing = null)
 
 export function step(way: 'undo' | 'redo') {
+  // The most recent input may still be waiting for the editor's 30 ms timer.
+  // Take it before deciding which action an undo or redo should apply to.
+  readEditor()
   const { doc, setContent, setSettings } = useDocs.getState()
   const to = doc && of(doc.id)[way].pop()
   if (!to) return

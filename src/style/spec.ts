@@ -34,7 +34,7 @@ export const DETAIL_OPTIONS = {
    *  brackets, text beside a rail, sections as numbered bands, vertical columns,
    *  speech bubbles, a checklist, photographs on a board, a line under a large
    *  quote mark, a line in the light of a window, a page with a sentence
-   *  underlined, an excerpt with one's own words below, a letter, a diary, a review, a year in numbers, an invitation, a recipe, a word, the plan of a day, one large sentence, an essay beside its margin,
+   *  underlined, an excerpt with one's own words below, a letter, a diary, a review, a year in numbers, an invitation, a recipe, a word, the plan of a day, one large sentence, an essay with a large title,
    *  a photograph that runs off the page, a list of names, a photograph as a cover, or a few things on tiles */
   layout: ['article', 'cover', 'quote', 'rail', 'steps', 'vertical', 'talk', 'list', 'collage', 'excerpt', 'window', 'marked', 'note', 'letter', 'diary', 'review', 'year', 'invite', 'recipe', 'entry', 'trip', 'line', 'essay', 'caption', 'roll', 'film', 'tiles'],
   titleAlign: ['left', 'center'],

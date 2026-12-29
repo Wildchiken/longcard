@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import type { Composition } from '../engine/render'
 import type { DocSettings, Ratio } from '../engine/types'
 import { useLang, useT } from '../i18n'
@@ -7,6 +7,7 @@ import { useDocs } from '../store/docs'
 import { SIZE_STEPS, SPACE_STEPS, sized, spaced } from '../style/presets'
 import { sameSpec, type StyleSpec } from '../style/spec'
 import { Icon } from './icons'
+import { BookOptions } from './BookOptions'
 import { Choices, Row, useLinger } from './parts'
 import { Save, useSaveLabel } from './Save'
 import { useScreen } from './screen'
@@ -82,7 +83,7 @@ function TextSteps() {
 }
 
 const RATIOS: Ratio[] = ['3:4', '4:5', '1:1', '9:16']
-const shape = (id: string, name: string) => ({
+const shape = (id: Ratio, name: string) => ({
   id,
   name,
   face: (
@@ -93,22 +94,13 @@ const shape = (id: string, name: string) => ({
   ),
 })
 
-/** A long image, or cards of one shape or another: one question, not two. */
-function Shapes({ long }: { long: boolean }) {
+function Shapes() {
   const t = useT()
   const [s, set] = useSettings()
-  return (
-    <Choices
-      className="seg shapes"
-      label={t('tabShape')}
-      value={s.mode === 'long' ? 'long' : s.ratio}
-      options={[...(long ? [shape('long', t('longShort'))] : []), ...RATIOS.map((r) => shape(r, r))]}
-      onPick={(id) => set(id === 'long' ? { mode: 'long' } : { mode: 'cards', ratio: id as Ratio })}
-    />
-  )
+  return <Choices className="seg shapes" label={t('ratio')} value={s.ratio} options={RATIOS.map((r) => shape(r, r))} onPick={(ratio) => set({ ratio })} />
 }
 
-/** Long image or cards, for the head of the phone's preview. */
+/** Keep the user's last card ratio while switching output formats. */
 export function ModeSwitch() {
   const t = useT()
   const [s, set] = useSettings()
@@ -117,18 +109,25 @@ export function ModeSwitch() {
       className="seg mode"
       label={t('tabShape')}
       value={s.mode}
-      options={(['long', 'cards'] as const).map((id) => ({ id, name: t(id === 'long' ? 'longShort' : 'cards') }))}
-      onPick={(mode: DocSettings['mode']) => set({ mode })}
+      options={(['long', 'cards', 'book'] as const).map((id) => ({ id, name: t(id === 'long' ? 'longShort' : id) }))}
+      onPick={(mode: DocSettings['mode']) => {
+        if (mode === s.mode) return
+        setBreaking(false)
+        setTab(mode === 'book' ? null : 'style')
+        set({ mode })
+      }}
     />
   )
 }
 
-function SaveButton({ comp }: { comp: Composition | null }) {
+function SaveButton({ comp, compact }: { comp: Composition | null; compact?: boolean }) {
   const label = useSaveLabel(comp)
+  const current = useDocs((s) => !!comp && s.doc?.settings === comp.settings && s.doc.content === comp.content)
+  const t = useT()
   return (
-    <button className="btn primary save" onClick={() => openSheet('save')} disabled={!comp} aria-keyshortcuts="Meta+E Control+E">
+    <button className="btn primary save" aria-label={compact ? label : undefined} onClick={() => openSheet('save')} disabled={!current} aria-keyshortcuts="Meta+E Control+E">
       <Icon.save />
-      {label}
+      {compact ? t('saveShort') : label}
     </button>
   )
 }
@@ -140,22 +139,23 @@ export function ToolColumn({ comp, back, hidden }: { comp: Composition | null; b
   const screen = useScreen()
   const sheet = useStep((s) => s.sheet)
   const { value: page, leaving } = useLinger(sheet === 'tune' || (sheet === 'save' && comp) ? sheet : null, 160)
-  const cards = useDocs((s) => s.doc!.settings.mode === 'cards')
+  const mode = useDocs((s) => s.doc!.settings.mode)
   const breaking = useView((s) => s.breaking)
   return (
     <aside className="tools" aria-label={t('tools')} inert={hidden}>
       <div className="tools-main" inert={!!page && !leaving}>
-        {back}
+        <div className="tools-modes">{back}<ModeSwitch /></div>
         <div className="tools-body">
-          <StyleBoard go={!!comp} rows={screen !== 'flat'} />
+          <StyleBoard go={!hidden && !!comp} rows={screen !== 'flat'} />
           <Palettes />
           <TextSteps />
-          <Shapes long />
+          {mode === 'cards' && <Shapes />}
+          {mode === 'book' && <BookOptions manuscript={comp} />}
           <div className="tools-pair">
             <button className="btn sm" onClick={() => openSheet('tune')}>
               <Icon.sliders /> {t('tune')}
             </button>
-            {cards && (
+            {mode !== 'long' && (
               <button className="btn sm" aria-pressed={breaking} disabled={!comp} onClick={() => setBreaking(!breaking)}>
                 <Icon.pagebreak /> {t('setBreaks')}
               </button>
@@ -188,12 +188,27 @@ export interface ShellProps {
 /** A page of the tools column, in the place of the first one. */
 function ToolPage({ name, title, onClose, children, foot, side, leaving }: ShellProps) {
   const t = useT()
+  const panel = useRef<HTMLElement>(null)
+  // Progress changes while a file is being prepared. Focus the back button
+  // once when opening, so those updates never take focus from another field.
+  useLayoutEffect(() => {
+    const el = panel.current
+    if (leaving || !el) return
+    const from = document.activeElement as HTMLElement | null
+    el.querySelector<HTMLElement>('.tools-back')?.focus({ preventScroll: true })
+    return () => {
+      if (el.contains(document.activeElement) && from && from !== document.body) from.focus({ preventScroll: true })
+    }
+  }, [name, leaving])
   return (
     <section
       className={`tools-page is-${name}` + (leaving ? ' leaving' : '')}
       aria-label={title}
-      ref={(el) => {
-        if (!leaving) el?.querySelector<HTMLElement>('.tools-back')?.focus({ preventScroll: true })
+      ref={panel}
+      onKeyDown={(e) => {
+        if (leaving || e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing) return
+        e.stopPropagation()
+        onClose()
       }}
     >
       <header className="tools-head">
@@ -217,18 +232,23 @@ const TABS: { id: Tab; icon: () => ReactNode }[] = [
   { id: 'shape', icon: Icon.tFrame },
 ]
 
-/** The same on a phone held upright: a card of tabs, and Save under it. */
+/** Keep the save action in reach while a tool is expanded. */
 export function ToolCard({ comp }: { comp: Composition | null }) {
   const t = useT()
   const open = useView((s) => s.tab)
-  const cards = useDocs((s) => s.doc!.settings.mode === 'cards')
+  const looking = useStep((s) => s.look)
+  const mode = useDocs((s) => s.doc!.settings.mode)
+  const cards = mode !== 'long'
   const tab = open === 'shape' && !cards ? null : open
-  const name = { style: t('tabStyle'), color: t('tabColor'), text: t('tabText'), shape: t('tabShape') }
+  const name = { style: t('tabStyle'), color: t('tabColor'), text: t('tabText'), shape: t(mode === 'book' ? 'bookPaper' : 'tabShape') }
   return (
     <>
       <div className="kit" data-open={tab ?? undefined}>
         <div className="kit-pane" hidden={tab !== 'style'}>
-          <StyleBoard go={!!comp} rows={false} />
+          <button className="all-styles" aria-haspopup="dialog" aria-label={t('allStyles')} onClick={() => openSheet('styles')}>
+            <Icon.grid /><span>{t('allStylesShort')}</span>
+          </button>
+          <StyleBoard go={looking && !!comp && tab === 'style'} rows={false} />
         </div>
         {tab === 'color' && (
           <div className="kit-pane">
@@ -242,9 +262,10 @@ export function ToolCard({ comp }: { comp: Composition | null }) {
         )}
         {tab === 'shape' && (
           <div className="kit-pane">
-            <Shapes long={false} />
+            {mode === 'book' ? <BookOptions compact manuscript={comp} /> : <Shapes />}
           </div>
         )}
+        <div className="kit-actions">
         <nav className="tabs" aria-label={t('tools')}>
           {TABS.filter((x) => x.id !== 'shape' || cards).map((x) => (
             <button key={x.id} aria-expanded={tab === x.id} onClick={() => setTab(tab === x.id ? null : x.id)}>
@@ -257,8 +278,9 @@ export function ToolCard({ comp }: { comp: Composition | null }) {
             <span>{t('tune')}</span>
           </button>
         </nav>
+        <SaveButton comp={comp} compact />
+        </div>
       </div>
-      <SaveButton comp={comp} />
     </>
   )
 }

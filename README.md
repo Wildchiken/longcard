@@ -1,15 +1,9 @@
-# 把文字排成一张长图，或者一组卡片
-
-打开网页就能用，手机电脑都行，不用注册。　[English](README.en.md)
-
-<a href="https://wildchiken.github.io/longcard/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/open-zh-dark.svg"><img src="docs/readme/open-zh.svg" height="46" alt="打开 Longcard"></picture></a>
-
-<picture>
+<h1><a href="https://wildchiken.github.io/longcard/"><picture>
   <source media="(max-width: 600px)" srcset="docs/readme/hero-phone-zh.webp">
-  <img src="docs/readme/hero-zh.webp" width="838" alt="同一篇文章：左边是贴进去的文字，右边是排好的海报长图、长文长图，和三张竖排卡片">
-</picture>
+  <img src="docs/readme/hero-zh.webp" width="838" alt="Longcard，把文字排成长图、卡片和八页小书">
+</picture></a></h1>
 
-## 贴进去，挑样式，保存
+<a href="https://wildchiken.github.io/longcard/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/open-zh-dark.svg"><img src="docs/readme/open-zh.svg" height="40" align="middle" alt="打开 Longcard"></picture></a>　[English](README.en.md)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/readme/demo-still-phone-zh.webp">
@@ -18,18 +12,46 @@
   <img src="docs/readme/demo-zh.webp" width="838" alt="录屏：点“粘贴文字”，依次换成长文、海报、书页，再改成卡片，点保存">
 </picture>
 
-## 二十五种样式
+手机点「预览」，左右滑动翻页。点卡片放大，再点段落回到原文。
+
+## 一张纸，剪一刀，折成八页
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/readme/book-phone-zh.webp">
+  <img src="docs/readme/book-zh.webp" width="838" alt="手机上的小书模式，翻阅《楼下那家面馆》、核对拼版页序、跟着当前文稿的折叠演示把两端向中间推">
+</picture>
+
+<details>
+<summary><b>打印和折书</b></summary>
+
+选「小书」，在「拼版」里核对页序，点「怎么折」看演示。每张纸印八页，长文自动分册。
+
+1. 选 A4、A3 或 Letter。手机点「保存」，电脑点「导出小书」，选「印刷版 PDF」。
+2. 横向、单面、实际大小（100%）打印，关闭页眉页脚。上排倒着印，折好就正了。
+3. 压出折痕，**只剪横向中线的中间两格**。沿长边对折，把两端往中间推，撑开切口，再合上书。
+
+在屏幕上读，选「阅读版 PDF」。要整张图片，选「拼版 PNG」（300 dpi）。
+
+</details>
+
+<details>
+<summary><b>打开《折页》工程</b></summary>
+
+下载[《一纸成书》样稿](docs/readme/一纸成书.foldpaper)，在「文稿 → 打开文件」里选它。Longcard 会把文字、图片和折叠图导入新文稿，跳过空白页，重新排版。原文件保持不变。
+
+</details>
+
+## 25 种样式
+
+用你的文字和照片预览，红色小方块标出推荐款。
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/readme/styles-phone-zh.webp">
   <img src="docs/readme/styles-zh.webp" width="838" alt="二十五张卡片，分成五排。一句话：一句、书摘、窗光、划线、感想；一篇文章：长文、书页、信、日记、竖排；照片：封面、图说、拼贴、短评、行程；一条一条的：要点、歌单、清单、步骤、菜谱；有事要说：海报、请柬、小结、对话、词条">
 </picture>
 
-贴进文字，会标出合适的那种。字体、字号、间距、颜色都能改，改好可以存成自己的样式。
-
 <details>
-<summary><b>有些样式认得特别的写法</b></summary>
-<br>
+<summary><b>菜谱、行程、摘录怎么写</b></summary>
 
 | 样式 | 这样写 | 会变成 |
 | --- | --- | --- |
@@ -50,50 +72,52 @@
 
 </details>
 
-## 中文排得整齐
+<details>
+<summary><b>中文排版对照</b></summary>
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/readme/type-phone-zh.webp">
-  <img src="docs/readme/type-zh.webp" width="838" alt="同一段文字、同一款字体排两次：左边是 Safari 默认的样子，五处毛病用红笔圈了出来；右边是 Longcard 排的">
+  <img src="docs/readme/type-zh.webp" width="838" alt="同一段文字和同一款字体，比较普通换行和 Longcard 排版。红笔标出了五处差别。">
 </picture>
 
-①&nbsp;词不拆开　②&nbsp;标点不留大空　③&nbsp;右边对齐　④&nbsp;中英文之间留缝　⑤&nbsp;末行不剩一个字
-
-## 文稿在你自己手里
-
-文字和图片只存在你的浏览器里，不上传。清除浏览器数据会一起删掉，记得用文稿菜单里的“备份全部”。打开过一次，没有网也能用。
-
-<details>
-<summary><b>还能做什么</b></summary>
-
-- **写**：粘贴网页、Word、聊天记录，格式都留着。`## ` 是小标题，`> ` 是引用，`- ` 是列表，单独一行 `+++` 另起一张卡片。
-- **分页**：卡片自动分好，也可以点“调整分页”自己定。
-- **保存**：长图，或 3:4、4:5、1:1、9:16 的卡片；PNG、JPEG、PDF、WebP（Safari 没有 WebP），最宽 3240 像素。
-- **署名**：名字、日期、页码、水印，各自开关。
-- **文稿**：边写边存，能搜索，删掉的留 30 天。
-- **自己的字体**：TTF、OTF、WOFF。
-- **界面**：中文和英文，浅色和深色，可以放到手机主屏。
+① 词组换行　② 标点挤压　③ 右侧对齐　④ 中西文间距　⑤ 末行孤字
 
 </details>
+
+<details>
+<summary><b>分页、保存和字体</b></summary>
+
+- 可打开 TXT 和 Markdown。单独一行 `+++` 另起一张卡片或一页小书。
+- 卡片有 3∶4、4∶5、1∶1、9∶16 四种画幅。手机可存整组或当前一张。
+- 长图和卡片可存为 PNG、JPEG、PDF，部分浏览器还支持 WebP。图片最宽 3240 像素。
+- 署名、页码和水印可以分别设置。保存时可以关掉「显示日期」。
+- 支持导入 TTF、OTF、WOFF、WOFF2 字体。调好的样式可以存下来复用。
+
+</details>
+
+## 文稿保存在本机
+
+不用注册。换设备或清除浏览器数据前，先点「文稿 → 备份全部」。新浏览器里选「从备份恢复」。
+
+网页版遇到新字形或外链图片时可能需要联网。[下载离线包](https://github.com/Wildchiken/longcard/releases/download/v2.1.0/Longcard-offline.zip)，解压后打开 `Longcard.html`，自带字体，第一次用也能离线排版。
 
 <details>
 <summary><b>在本地运行</b></summary>
 
 需要 Node 22.12 以上。
 
-```bash
-npm install
+```sh
+npm ci
 npm run dev
 ```
 
-`npm test` 跑测试，`npm run build` 打包，`npm run pictures` 重画这一页的图（要装 Chrome 和 WebP 工具）。推到 `main`，网页自动更新。
-
-图是 `src/engine/` 直接画在 Canvas 上的，不是网页截图，预览和保存用同一份代码。样式在 `src/style/`，界面在 `src/ui/`，编辑区在 `src/editor/`，存储在 `src/store/`。
+- `npm test` 运行单元测试，`npm run build` 构建网页。部署到 GitHub Pages 用 `BASE_PATH=/longcard/ npm run build`。
+- `npm run portable` 生成单文件版 `Longcard.html`。
+- 安装 Playwright 的 Chromium 和 WebKit 后，用 `npm run test:mobile` 检查单文件版，用 `npm run test:book` 检查网页构建。设 `BOOK_PORTABLE=1` 可检查单文件版小书。
+- `npm run pictures` 重新生成说明配图，需要 Chrome 和 WebP 工具。
 
 </details>
 
 ---
 
-排得不对的地方，开个 [Issue](https://github.com/Wildchiken/longcard/issues/new)，附上文字和图。
-
-代码 MIT 许可，[字体](public/fonts-license.txt)都是 SIL Open Font License。
+[反馈排版问题](https://github.com/Wildchiken/longcard/issues/new) · [MIT](LICENSE) · [字体许可](public/fonts-license.txt)

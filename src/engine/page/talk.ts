@@ -3,7 +3,7 @@ import { fontString } from '../fonts'
 import { breakBalanced, breakLines, codeLines, titleInLines, titleWays, type Line } from '../linebreak'
 import { splitRuns } from '../structure'
 import type { Block, Op, Run, Say } from '../types'
-import { U, baselineIn, readingTime, scaled, shift, textOf, type Box, type Kit, type Styler } from './kit'
+import { U, baselineIn, byline, readingTime, scaled, shift, textOf, type Box, type Kit, type Styler } from './kit'
 import { SIGNS } from './marks'
 import { table } from './table'
 
@@ -344,18 +344,16 @@ export function talkOpener(kit: Kit, title: Run[]): Box {
 /** The first card: the title itself, said by two people. */
 export function talkCover(kit: Kit, title: Run[], sub: Run[] | null, top: number, bottom: number): Op[] {
   const { T, X, W } = kit
-  const by = [kit.name, kit.date].filter(Boolean).join('　')
-  const foot = [...(sub ? [kit.place(sub, T.cover.sub, X, 0, W * 0.92)] : []), ...(by ? [kit.place([{ text: by }], T.cover.small, X, 0, W)] : [])]
-  const footH = foot.reduce((a, f) => a + f.h + 8 * U, 0)
+  const small = T.cover.small
+  const h = small.size * small.lineHeight
+  const credit = byline(kit, small, X, baselineIn(bottom - h, h, small.size), W)
+  const text = sub ? kit.place(sub, T.cover.sub, X, 0, W * 0.92) : null
+  const footH = (text ? text.h + 8 * U : 0) + (credit.length ? h + 8 * U : 0)
   const room = bottom - top - footH - 20 * U
   const said = saidBy(kit, title, room, T.cover.title.size)
   const ops = said.draw(top + Math.max(0, (room - said.h) * 0.4))
-  let y = bottom - footH + 8 * U
-  for (const f of foot) {
-    ops.push(...shift(f.ops, y))
-    y += f.h + 8 * U
-  }
-  return ops
+  if (text) ops.push(...shift(text.ops, bottom - footH + 8 * U))
+  return [...ops, ...credit]
 }
 
 /** Where `cut`, which lost its spaces in typesetting, ends in the title. */

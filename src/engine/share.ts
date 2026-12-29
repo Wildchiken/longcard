@@ -33,6 +33,9 @@ export function dataUrl(file: Blob) {
   })
 }
 
+/** An iPhone home-screen app can share, but cannot save a download. */
+export const fromHomeScreen = () => (navigator as { standalone?: boolean }).standalone === true
+
 export function downloadFile(file: File) {
   const url = URL.createObjectURL(file)
   const a = document.createElement('a')
