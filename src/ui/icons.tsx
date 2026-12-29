@@ -10,6 +10,33 @@ const p = {
 }
 
 export const Icon = {
+  grid: () => (
+    <svg {...p}>
+      <rect x="3" y="3" width="7" height="7" rx="1.3" /><rect x="14" y="3" width="7" height="7" rx="1.3" />
+      <rect x="3" y="14" width="7" height="7" rx="1.3" /><rect x="14" y="14" width="7" height="7" rx="1.3" />
+    </svg>
+  ),
+  expand: () => <svg {...p}><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5" /></svg>,
+  book: () => (
+    <svg {...p}>
+      <path d="M3 5a10 10 0 0 1 9 1 10 10 0 0 1 9-1v14a10 10 0 0 0-9 1 10 10 0 0 0-9-1zM12 6v14" />
+    </svg>
+  ),
+  sheet: () => (
+    <svg {...p}>
+      <rect x="2" y="5" width="20" height="14" rx="1.5" />
+      <path d="M7 5v14M12 5v14M17 5v14M2 12h20" strokeWidth="1.35" />
+    </svg>
+  ),
+  fold: () => (
+    <svg {...p}>
+      <path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15" />
+    </svg>
+  ),
+  play: () => <svg {...p}><path d="m7 4 12 8-12 8Z" fill="currentColor" /></svg>,
+  pause: () => <svg {...p}><path d="M8 5v14M16 5v14" strokeWidth="3" /></svg>,
+  replay: () => <svg {...p}><path d="M4 4v6h6M4.5 9a8 8 0 1 1 0 6" /></svg>,
+  printer: () => <svg {...p}><path d="M6 8V3h12v5M6 16H3V8h18v8h-3M6 13h12v8H6zM17 10.5h1" /></svg>,
   back: () => (
     <svg {...p}>
       <path d="m15 5-7 7 7 7" />

@@ -2,6 +2,8 @@
 // Everything is laid out in a fixed coordinate space that is 1080 units wide;
 // rendering scales that space to whatever pixel size is needed.
 
+import { printable, type Paper, type Guides } from '../book/geometry'
+
 export const PAGE_WIDTH = 1080
 
 export interface Run {
@@ -46,7 +48,7 @@ export type Block = { at?: string } & (
   | { type: 'pagebreak'; quote: number }
 )
 
-export type Mode = 'long' | 'cards'
+export type Mode = 'long' | 'cards' | 'book'
 export type Ratio = '3:4' | '1:1' | '9:16' | '4:5'
 
 export const RATIO_HEIGHT: Record<Ratio, number> = {
@@ -67,6 +69,10 @@ export interface DocSettings {
   tuned?: Record<string, StyleSpec>
   mode: Mode
   ratio: Ratio
+  bookPaper: Paper
+  bookMargin: number
+  bookGuides: Guides
+  bookBalance: boolean
   fontScale: number
   signature: string
   showSignature: boolean
@@ -83,6 +89,10 @@ export const DEFAULT_SETTINGS: DocSettings = {
   style: PRESETS[0].spec,
   mode: 'long',
   ratio: '3:4',
+  bookPaper: 'A4',
+  bookMargin: 3,
+  bookGuides: 'full',
+  bookBalance: true,
   fontScale: 1,
   signature: '',
   showSignature: true,
@@ -90,6 +100,12 @@ export const DEFAULT_SETTINGS: DocSettings = {
   cover: true,
   watermark: '',
   showDate: true,
+}
+
+export function pageHeight(settings: DocSettings) {
+  if (settings.mode !== 'book') return RATIO_HEIGHT[settings.ratio]
+  const area = printable(settings.bookPaper, settings.bookMargin)
+  return Math.round(PAGE_WIDTH / area.aspect)
 }
 
 /** One drawing instruction, positioned in page units. */

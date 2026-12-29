@@ -163,8 +163,27 @@ function pump() {
   for (const p of waiting) if (p.rank === rank && coming < (rank ? 12 : 90)) void bring(p)
 }
 
+// A standalone file has no server. The portable build stores each face in
+// an inert script, opened only when the document needs one of its letters.
+// Discard that script after parsing to avoid retaining two copies.
+const embedded = new Map<string, Record<string, string>>()
+function embeddedFont(url: string) {
+  const [dir, name] = url.slice(BASE.length).split('/')
+  let parts = embedded.get(dir)
+  if (!parts) {
+    const source = document.getElementById('lc-font-' + dir)
+    if (!source) throw new Error('Missing embedded font ' + dir)
+    parts = JSON.parse(source.textContent!) as Record<string, string>
+    embedded.set(dir, parts)
+    source.remove()
+  }
+  const bytes = Uint8Array.from(atob(parts[name]), (c) => c.charCodeAt(0))
+  return new Response(bytes, { headers: { 'Content-Type': 'font/woff2' } })
+}
+
 /** One lost connection should not leave a few characters of a line in another font. */
 async function get(url: string, priority: RequestPriority) {
+  if (import.meta.env.MODE === 'portable') return embeddedFont(url)
   for (let last = false; ; last = true) {
     const res = await fetch(url, { priority }).catch(() => null)
     if (res?.ok) return res
@@ -288,7 +307,7 @@ const stocked = new Set<Face>()
  */
 export async function stock(letters: Letters) {
   const net = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection
-  if (import.meta.env.DEV || typeof caches === 'undefined' || !navigator.serviceWorker?.controller) return
+  if (import.meta.env.MODE === 'portable' || import.meta.env.DEV || typeof caches === 'undefined' || !navigator.serviceWorker?.controller) return
   if (net?.saveData || (net?.effectiveType && net.effectiveType !== '4g')) return
   const count = new Map<Face, number>()
   for (const [font, set] of letters) {
@@ -320,7 +339,7 @@ export async function stock(letters: Letters) {
  * the very first visit the fonts are here before it is, so keep those ourselves.
  */
 function keep(url: string, res: Response) {
-  if (import.meta.env.DEV || typeof caches === 'undefined' || navigator.serviceWorker?.controller) return
+  if (import.meta.env.MODE === 'portable' || import.meta.env.DEV || typeof caches === 'undefined' || navigator.serviceWorker?.controller) return
   const copy = res.clone()
   void caches
     .open(CACHE)

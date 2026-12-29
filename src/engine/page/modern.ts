@@ -1,9 +1,10 @@
 import type { TextStyle } from '../../themes/types'
 import { fontString } from '../fonts'
+import { tokens } from '../linebreak'
 import { splitRuns } from '../structure'
 import { PAGE_WIDTH, type Block, type ImageInfo, type Op, type Run } from '../types'
 import { linesOf, type Made } from './handy'
-import { HAN, U, baselineIn, scaled, shift, textOf, type Box, type Kit } from './kit'
+import { HAN, U, baselineIn, byline, scaled, shift, tallCard, textOf, type Box, type Kit } from './kit'
 import { isSpeaker } from './quotecard'
 
 // Six pages of our own time: one strict left edge, large words against small
@@ -13,7 +14,6 @@ import { isSpeaker } from './quotecard'
 type Words = Extract<Block, { type: 'paragraph' }>
 type Item = Extract<Block, { type: 'listItem' }>
 type Photo = Extract<Block, { type: 'image' }>
-type Place = { x: number; w: number }
 
 const isTitle = (b: Block | undefined): b is Extract<Block, { type: 'heading' }> => b?.type === 'heading' && b.level === 1 && !b.quote
 const isPlain = (b: Block | undefined): b is Words => b?.type === 'paragraph' && !b.quote && !b.say
@@ -46,31 +46,44 @@ function large(kit: Kit, runs: Run[], style: TextStyle, x: number, y: number, w:
 }
 
 /** The size at which the longest word still has room on a line. */
-function whole(kit: Kit, runs: Run[], style: TextStyle, w: number) {
+function whole(kit: Kit, runs: Run[], style: TextStyle, w: number, least = 16 * U) {
   const font = fontString(style.font, 100)
-  const widest = Math.max(0, ...(textOf(runs).match(/[^\s\u2e80-\u9fff\uff00-\uffef]+/g) ?? []).map((x) => kit.measure.width(x, font)))
-  return widest ? Math.min(style.size, (w * 98) / widest) : style.size
+  // Follow the line breaker's hints for hyphens and URLs. An address or
+  // long identifier must not shrink an entire heading below the body type.
+  const widest = tokens(textOf(runs)).reduce((wide, t) => t.length > 1 ? Math.max(wide, kit.measure.width(t, font)) : wide, 0)
+  return widest ? Math.min(style.size, Math.max(least, (w * 98) / widest)) : style.size
+}
+
+/** Try the next few sizes only when the best break cuts a word or leaves
+ * a stray letter. Keep the original size if none of them fixes it. */
+function keepPhrases<T extends { bad: boolean; narrowMiddle?: boolean; lines: number; h: number }>(first: T, size: number, least: number, set: (size: number) => T) {
+  if (first.bad || first.narrowMiddle) {
+    const floor = Math.max(least, size * (first.narrowMiddle ? 0.66 : 0.73))
+    for (let z = size; z > floor; ) {
+      z = Math.max(floor, z * 0.95)
+      const next = set(z)
+      if (!next.bad && !next.narrowMiddle && next.lines <= first.lines && next.h <= first.h) return { ...next, size: z }
+    }
+  }
+  return { ...first, size }
 }
 
 /** The largest size, from `most` down to `least`, that takes no more than `lines` and stays within `h`. */
 function fitted(kit: Kit, runs: Run[], style: TextStyle, x: number, w: number, o: { least: number; lines: number; h?: number }) {
-  let size = whole(kit, runs, style, w)
-  let p = large(kit, runs, { ...style, size }, x, 0, w)
+  const set = (size: number) => large(kit, runs, { ...style, size }, x, 0, w)
+  let size = whole(kit, runs, style, w, o.least)
+  let p = set(size)
   while ((p.lines > o.lines || p.h > (o.h ?? Infinity)) && size > o.least) {
     size = Math.max(o.least, size * 0.95)
-    p = large(kit, runs, { ...style, size }, x, 0, w)
+    p = set(size)
   }
-  return { ...p, size }
+  return keepPhrases(p, size, o.least, set)
 }
 
 /** Who at the left, when at the right, on one line. */
 function topRow(kit: Kit, y: number, color: string): Op[] {
   const st = smallOf(kit, color)
-  const { name, date } = kit
-  return [
-    ...(name ? kit.place([{ text: name }], st, EDGE, y, PAGE_WIDTH * 0.55).ops : []),
-    ...(date ? kit.place([{ text: date }], { ...st, align: 'right' }, PAGE_WIDTH * 0.5, y, PAGE_WIDTH * 0.5 - EDGE).ops : []),
-  ]
+  return byline(kit, st, EDGE, baselineIn(y, st.size * st.lineHeight, st.size), PAGE_WIDTH - EDGE * 2)
 }
 
 /** A photograph that fills a frame, cut at its edges as evenly as can be. */
@@ -81,9 +94,14 @@ function filled(src: string, info: ImageInfo, x: number, y: number, w: number, h
 }
 
 /** The photograph near the beginning of a text, if it is large enough to open it. */
-function opening(kit: Kit, blocks: Block[]) {
-  const b = blocks.slice(0, 3).find((x): x is Photo => x.type === 'image' && !x.quote && (kit.input.image(x.src)?.width ?? 0) >= 500)
-  return b ? { b, info: kit.input.image(b.src)! } : null
+function opening(kit: Kit, blocks: Block[]): { b: Photo; info: ImageInfo } | null {
+  for (const b of blocks.slice(0, 3)) {
+    if (b.type === 'pagebreak') break
+    if (b.type !== 'image' || b.quote) continue
+    const info = kit.input.image(b.src)
+    if (info && info.width >= 500) return { b, info }
+  }
+  return null
 }
 
 // ── one line ──
@@ -98,7 +116,13 @@ export function isLine(blocks: Block[]) {
 function halves(blocks: Words[]): [Run[], Run[]] {
   const runs = blocks.flatMap((b, i) => (i ? [{ text: '\n' }, ...b.runs] : b.runs))
   const text = textOf(runs)
-  const at = [/\n+/, /[。！？!?]["”’」』）)]*(?=\S)|[.!?]["”’)]*\s+/, /[，；：,;:]\s*(?=\S)/].map((r) => r.exec(text)).find((m) => m && m.index >= 2 && m.index < text.length - 2)
+  // Digits and links contain commas and colons that are not pauses.
+  const pauses = [
+    /\n+/,
+    /[。！？]["”’」』）)]*(?=\S)|[!?]["”’」』）)]*(?=\p{Script=Han})|[.!?]["”’)]*\s+/u,
+    /(?:[，；：;]|[,:](?![\d/]))\s*(?=\S)/,
+  ]
+  const at = pauses.map((r) => r.exec(text)).find((m) => m && m.index >= 2 && m.index < text.length - 2)
   if (!at) return [runs, []]
   const end = at.index + at[0].length
   const [a, z] = splitRuns(runs, end, 0)
@@ -117,108 +141,107 @@ export function oneLine(kit: Kit, blocks: Block[]): Box[] {
   const base = { ...T.headings[1], lineHeight: 1.2 }
   const from = who ? kit.place(who.runs.map((r, i) => (i ? r : { ...r, text: r.text.replace(/^\s*[—–-]{1,2}\s*/, '') })), { ...smallOf(kit, M.soft), size: 15 * U * Math.min(1.3, s) }, X, 0, W) : null
   const room = sheet - 130 * U - (from ? from.h + 18 * U : 0)
-  let size = whole(kit, [...dark, { text: ' ' }, ...soft], { ...base, size: Math.min(84 * U, base.size * s) }, W)
-  const set = () => {
+  let size = whole(kit, [...dark, { text: ' ' }, ...soft], { ...base, size: Math.min(84 * U, base.size * s) }, W, 20 * U)
+  const set = (size: number) => {
     const a = large(kit, dark, { ...base, size, color: T.ink }, X - size * 0.03, 0, W)
-    const b = soft.length ? large(kit, soft, { ...base, size, color: M.soft }, X - size * 0.03, a.h, W) : { ops: [], h: 0, lines: 0 }
-    return { ops: [...a.ops, ...b.ops], h: a.h + b.h, lines: a.lines + b.lines }
+    const b = soft.length ? large(kit, soft, { ...base, size, color: M.soft }, X - size * 0.03, a.h, W) : { ops: [], h: 0, lines: 0, bad: false }
+    return { ops: [...a.ops, ...b.ops], h: a.h + b.h, lines: a.lines + b.lines, bad: a.bad || b.bad }
   }
-  let p = set()
-  while ((p.h > room || p.lines > (size > 31 * U ? 5 : 9)) && size > 20 * U) {
-    size *= 0.95
-    p = set()
+  let draft = set(size)
+  while ((draft.h > room || draft.lines > (size > 31 * U ? 5 : 9)) && size > 20 * U) {
+    size = Math.max(size * 0.95, 20 * U)
+    draft = set(size)
   }
-  const end = sheet - pad.top - EDGE
-  const low = end - (from ? from.h + 14 * U : 0) + size * 0.12
+  const p = keepPhrases(draft, size, 20 * U, set)
+  if (p.h > room) {
+    // A verse with many explicit breaks cannot be a single display line.
+    const st = { ...T.body, size: 20 * U, lineHeight: 1.5 }
+    return blocks.flatMap((b) => {
+      if (!('runs' in b)) return []
+      const set = kit.textBoxes(b.runs, st, { x: X, w: W, st: kit.styler(st, { rich: true }), mt: 0, mb: 12 * U, quote: 0 })
+      if (set.length) set[0].at = b.at
+      return set
+    })
+  }
+  // Let a very short sentence clear the bottom of a tall screen.
+  const inset = tallCard(kit) && sheet > PAGE_WIDTH * 1.5 ? Math.max(0, room - p.h) * 0.08 : 0
+  const end = sheet - pad.top - EDGE - inset
+  const low = end - (from ? from.h + 14 * U : 0) + p.size * 0.12
   return [{ h: sheet - pad.top - pad.bottom - 1, mt: 0, mb: 0, keep: false, quote: 0, at: blocks[0].at, ops: [...topRow(kit, EDGE - pad.top, T.ink), ...shift(p.ops, low - p.h), ...(from ? shift(from.ops, end - from.h) : [])] }]
 }
 
 // ── an essay ──
 
-/** Beside the text, in the left column: who and when. */
-function aside(kit: Kit, w: number, y = 0): Box {
-  const { T, X } = kit
-  const st = smallOf(kit, T.ink)
-  const ops: Op[] = []
-  let h = y
-  for (const [text, color] of [[kit.name, T.ink], [kit.date, T.modern!.soft]]) {
-    if (!text) continue
-    const wide = kit.measure.width(text, fontString(st.font, st.size))
-    const p = kit.place([{ text }], { ...st, color, size: text === kit.date ? st.size * Math.min(1, w / wide) : st.size }, X, h, w + 2 * U)
-    ops.push(...p.ops)
-    h += p.h
-  }
-  return { h: 0, mt: 0, mb: 0, keep: true, quote: 0, ops, reach: h }
-}
-
-export function essay(kit: Kit, blocks: Block[]): Made & { at: Place } {
+// Keep the title and prose on one left edge. Leave name and date unread
+// here so the shared footer can place them once, on the final page.
+export function essay(kit: Kit, blocks: Block[]): Made {
   const { T, X, W, s } = kit
   const own: Made['own'] = new Map()
   const boxes: Box[] = []
   const title = isTitle(blocks[0]) ? blocks[0] : null
   const rest = title ? blocks.slice(1) : blocks
-  const size = rest.reduce((n, b) => n + ('runs' in b ? long(textOf(b.runs)) : 40), 0)
-  // a long text needs the room more than the page does
-  const inset = (size > 700 ? 72 : 96) * U
   if (title) {
     const square = kit.cards && kit.settings.ratio === '1:1'
     const style = { ...T.headings[1], size: T.headings[1].size * Math.min(1.25, s) * (square ? 0.8 : 1), lineHeight: 1.12 }
     const n = long(textOf(title.runs))
     const p = fitted(kit, title.runs, style, X - 2 * U, W, { least: 30 * U, lines: n <= 10 ? 2 : 3 })
-    boxes.push({ h: p.h, mt: 0, mb: T.headings[1].after * s, keep: true, quote: 0, ops: p.ops, at: title.at })
+    // A large gap set for a large title should shrink with it on a portrait card.
+    const gap = T.headings[1].after * (tallCard(kit) ? p.size / T.headings[1].size : s)
+    boxes.push(...headingBoxes(kit, title, style, p, gap, rest.length > 0))
   }
-  if (rest.length) boxes.push(aside(kit, inset - 12 * U, T.body.size * s * (T.body.lineHeight - 1.55) * 0.5))
-  else if (kit.name || kit.date) boxes.push({ ...aside(kit, W), reach: undefined, h: 40 * U })
-  return { boxes, rest, own, at: { x: X + inset, w: W - inset } }
+  return { boxes, rest, own }
+}
+
+/** An imported multi-line heading can be taller than the card. Let the
+ * planner break it at a line, just as it would a long paragraph. */
+function headingBoxes(kit: Kit, title: Extract<Block, { type: 'heading' }>, style: TextStyle, head: ReturnType<typeof fitted>, mb: number, keep: boolean): Box[] {
+  const { X, W, pad, pageH } = kit
+  if (!kit.cards || head.h <= (pageH - pad.top - pad.bottom) * 0.5) return [{ h: head.h, mt: 0, mb, keep, quote: 0, ops: head.ops, at: title.at }]
+  const compact = { ...style, size: head.size, lineHeight: 1.24 }
+  const lines = kit.textBoxes(title.runs, compact, { x: X, w: W, st: kit.styler(compact, { rich: false }), mt: 0, mb, quote: 0 })
+  if (lines.length) lines[0].at = title.at
+  return lines
 }
 
 // ── a photograph and a few words ──
 
-export function captioned(kit: Kit, blocks: Block[]): Made & { at: Place } {
-  const { T, X, s, pad, cards, pageH } = kit
-  const M = T.modern!
+export function captioned(kit: Kit, blocks: Block[]): Made {
+  const { T, X, W, s, pad, cards, pageH } = kit
   const own: Made['own'] = new Map()
-  const col = 88 * U
-  const at = { x: col, w: PAGE_WIDTH - col - EDGE }
   const title = isTitle(blocks[0]) ? blocks[0] : null
   let rest = title ? blocks.slice(1) : blocks
   const shot = opening(kit, rest)
   const boxes: Box[] = []
-  const left = smallOf(kit, T.ink)
-  const { name, date } = kit
-  const dated = (y: number) => (date ? kit.place([{ text: date }], { ...left, color: M.soft, size: Math.min(left.size, (left.size * (col - EDGE - 12 * U)) / kit.measure.width(date, fontString(left.font, left.size))) }, X, y, col) .ops : [])
-  const style = { ...T.headings[1], size: T.headings[1].size * Math.min(1.2, s), lineHeight: 1.16 }
-  const head = title ? fitted(kit, title.runs, style, at.x - 1 * U, at.w, { least: 22 * U, lines: 2 }) : null
+  const size = shot ? Math.min(36 * U, T.headings[1].size) : T.headings[1].size
+  const style = { ...T.headings[1], size: size * Math.min(1.2, s), lineHeight: 1.16 }
+  const head = title ? fitted(kit, title.runs, style, X - U, W, { least: 22 * U, lines: 2 }) : null
   if (shot) {
     rest = rest.filter((b) => b !== shot.b)
-    const w = PAGE_WIDTH - col
+    const left = T.modern!.kind === 'film' ? 0 : X
+    const w = PAGE_WIDTH - left
     const whole = (w * shot.info.height) / shot.info.width
     const words = rest.reduce((n, b) => n + ('runs' in b ? long(textOf(b.runs)) : 60), 0)
     const sheet = sheetOf(kit)
     const want = sheet * (cards ? Math.max(0.4, (sheet < PAGE_WIDTH * 1.2 && words ? 0.5 : 0.68) - (head ? head.h / sheet - 0.08 : -0.1) - Math.max(0, words - 34) * 0.0024) : 0.66)
     // cut a little to suit the page, never by much
     const h = Math.round(Math.min(Math.max(want, whole * 0.72), whole * 1.42, cards ? pageH * 0.74 : Infinity))
-    const ops: Op[] = [filled(shot.b.src, shot.info, col, -pad.top, w, h), ...(name ? kit.place([{ text: name }], left, X, EDGE - pad.top, col - EDGE - 8 * U).ops : [])]
-    let y = h - pad.top + 18 * U
+    // Only the picture gives up space. The caption and title get their
+    // measured heights and can continue onto a new page if necessary.
+    const frame = (height: number): Box => ({
+      h: height, mt: 0, mb: (shot.b.caption ? 10 : 18) * U, keep: !!(shot.b.caption || head), quote: 0,
+      ops: [filled(shot.b.src, shot.info, left, -pad.top, w, height + pad.top)],
+      at: shot.b.at, fit: frame, least: 0.6,
+    })
+    boxes.push(frame(Math.max(1, h - pad.top)))
     if (shot.b.caption) {
-      const p = kit.place([{ text: shot.b.caption }], { ...left, color: M.soft }, at.x, y - 8 * U, at.w)
-      ops.push(...p.ops)
-      y += p.h
+      const note = smallOf(kit, T.modern!.soft)
+      boxes.push(...kit.textBoxes([{ text: shot.b.caption }], note, {
+        x: X, w: W, st: kit.styler(note, { rich: false }), mt: 0, mb: 8 * U, quote: 0,
+      }))
     }
-    if (head) {
-      ops.push(...shift(head.ops, y), ...dated(y + (head.size * 1.16 - left.size * left.lineHeight) * 0.5 + 2 * U))
-      y += head.h
-    } else ops.push(...dated(y + 2 * U))
-    boxes.push({ h: Math.max(1, y), mt: 0, mb: (head ? 8 : 0) * U * s, keep: rest.length > 0, quote: 0, ops, at: title?.at ?? shot.b.at })
-  } else {
-    // without one, the words keep to the same column
-    const ops: Op[] = name ? kit.place([{ text: name }], left, X, 5 * U, col - EDGE - 8 * U).ops : []
-    const h = name ? left.size * left.lineHeight * Math.ceil(kit.measure.width(name, fontString(left.font, left.size)) / (col - EDGE - 8 * U)) + 5 * U : 5 * U
-    ops.push(...dated(h))
-    if (head) boxes.push({ h: 0, mt: 0, mb: 0, keep: true, quote: 0, ops, reach: h + 20 * U }, { h: head.h, mt: 0, mb: 14 * U * s, keep: rest.length > 0, quote: 0, ops: head.ops, at: title!.at })
-    else boxes.push({ h: 0, mt: 0, mb: 0, keep: true, quote: 0, ops, reach: h + 20 * U })
   }
-  return { boxes, rest, own, at }
+  if (head && title) boxes.push(...headingBoxes(kit, title, style, head, (shot ? 8 : 14) * U * s, rest.length > 0))
+  return { boxes, rest, own }
 }
 
 // ── songs, books, films ──
@@ -260,25 +283,30 @@ export function roll(kit: Kit, blocks: Block[]): Made {
   const small = smallOf(kit, M.soft)
   const boxes: Box[] = []
   // at the top, in small print: what this is, and how many
-  const t = title ? kit.place(title.runs, { ...small, color: T.ink, size: small.size * 1.16 }, X, 0, W * 0.8) : null
-  const count = kit.place([{ text: String(rows.length) }], { ...small, size: small.size * 1.16, align: 'right' }, X, 0, W)
-  const who = [kit.name, kit.date].filter(Boolean).join('　')
+  const label = small.size * (tallCard(kit) && rows.length <= 8 ? 1.48 : 1.16)
+  const t = title ? kit.place(title.runs, { ...small, color: T.ink, size: label }, X, 0, W * 0.8) : null
+  const count = kit.place([{ text: String(rows.length) }], { ...small, size: label, align: 'right' }, X, 0, W)
+  const who = kit.name
   const w = who ? kit.place([{ text: who }], small, X, t?.h ?? 0, W * 0.8) : null
   boxes.push({ h: Math.max(count.h, (t?.h ?? 0) + (w?.h ?? 0)), mt: 0, mb: 26 * U, keep: true, quote: 0, ops: [...(t?.ops ?? []), ...count.ops, ...(w?.ops ?? [])], at: title?.at })
 
   const by = { ...T.body, size: 13 * U * Math.min(1.25, s), lineHeight: 1.4, color: M.soft }
   const byFont = fontString(by.font, by.size)
-  const beside = (x: string) => (x ? Math.min(W * 0.42, measure.width(x, byFont)) + 14 * U : 0)
+  const creditWidth = (x: string) => Math.min(W * 0.42, Math.ceil(measure.width(x, byFont)) + 1)
+  const beside = (x: string) => (x ? creditWidth(x) + 14 * U : 0)
   const name = { ...T.headings[1], lineHeight: 1.34 }
   const widest = Math.max(...rows.map((r) => measure.width(r.name, fontString(name.font, 100)) / 100 / (W - beside(r.by))))
   // all of one size: the longest name still has a line to itself, unless it is a sentence
   const most = T.headings[1].size * s * Math.min(1, Math.max(0.62, (((kit.cards ? kit.pageH : PAGE_WIDTH * 1.6) - 150 * U) / rows.length) / (T.headings[1].size * s * 1.34)))
   const size = Math.max(Math.min(most, 21 * U * Math.min(1, s)), Math.min(most, 1 / widest))
+  const tracks: Box[] = []
+  let simple = true
   let first = true
   let seen = 0
   for (const b of rest) {
     const lines = rowsIn(b)
     if (!lines.length) {
+      simple = false
       if (b.type === 'heading') {
         const st = { ...small, size: small.size * 1.08 }
         const set = kit.textBoxes(b.runs, st, { x: X, w: W, st: kit.styler(st, { rich: false }), mt: seen ? 24 * U * s : 0, mb: 5 * U * s, keepAll: true, quote: 0 })
@@ -294,19 +322,40 @@ export function roll(kit: Kit, blocks: Block[]): Made {
       }
       continue
     }
-    own.set(b, lines.map(() => {
+    const entries = lines.map(() => {
       const row = rows[seen++]
       const p = large(kit, [{ text: row.name }], { ...name, size }, X - size * 0.03, 0, W - beside(row.by) + size * 0.04, false)
       const ops = [...p.ops]
+      let h = p.h
       if (row.by) {
-        const q = kit.place([{ text: row.by }], { ...by, align: 'right' }, X + W * 0.56, 0, W * 0.44)
-        // on the line of the name
-        ops.push(...shift(q.ops, baselineIn(0, size * 1.34, size) - baselineIn(0, by.size * 1.4, by.size)))
+        const width = creditWidth(row.by)
+        const dy = baselineIn(0, size * name.lineHeight, size) - baselineIn(0, by.size * by.lineHeight, by.size)
+        const q = kit.place([{ text: row.by }], { ...by, align: 'right' }, X + W - width, dy, width)
+        ops.push(...q.ops)
+        h = Math.max(h, dy + q.h)
       }
-      const box: Box = { h: p.h, mt: 0, mb: 0, keep: false, quote: 0, ops, foot: first || undefined }
+      const box: Box = { h, mt: 0, mb: 0, keep: false, quote: 0, ops, foot: first || undefined }
+      tracks.push(box)
       first = false
       return box
-    }))
+    })
+    if (b.type === 'listItem') {
+      for (const note of linesOf(b.runs).slice(1)) {
+        const st = { ...by, lineHeight: 1.6 }
+        simple = false
+        entries[0].keep = true
+        entries.push(...kit.textBoxes(note, st, { x: X, w: W, st: kit.styler(st, { rich: false }), mt: 0, mb: 8 * U, quote: 0 }))
+      }
+    }
+    own.set(b, entries)
+  }
+  // Give a short, uninterrupted playlist some rhythm, keeping the last
+  // title at the foot. The ordinary gaps and page cuts win on a full sheet.
+  if (tallCard(kit) && simple && tracks.length >= 2) {
+    const available = kit.pageH - kit.pad.top - kit.pad.bottom - boxes[0].h - boxes[0].mb
+    const spare = tracks.reduce((left, row) => left - row.h, available)
+    const gap = Math.min(38 * U, (spare * 0.62) / (tracks.length - 1))
+    if (gap > 0) for (const row of tracks.slice(1)) row.mt = gap
   }
   return { boxes, rest, own }
 }
@@ -325,6 +374,9 @@ export function film(kit: Kit, blocks: Block[]): Made {
   let n = 0
   let used = 0
   while (isPlain(rest[used]) && (n += long(textOf((rest[used] as Words).runs))) <= 64) used++
+  // Without a photo, a long article needn't start with an almost blank
+  // title card. Keep the poster treatment for a standalone title or line.
+  if (!shot && !used && rest.length && rest[0].type !== 'pagebreak') return captioned(kit, blocks)
   const words = rest.slice(0, used) as Words[]
   rest = rest.slice(used)
   const ratio = shot ? shot.info.height / shot.info.width : 4 / 3
@@ -338,28 +390,36 @@ export function film(kit: Kit, blocks: Block[]): Made {
   // on one line if that costs little of its size
   const line = title ? at(1) : null
   const head = line && (line.lines > 1 || line.size < style.size * 0.6) ? at(len <= 10 ? 2 : 3) : line
+  const note = shot?.b.caption ? kit.place([{ text: shot.b.caption }], smallOf(kit, ink), X, 0, W, { balance: true }) : null
   const end = sheet - pad.top - EDGE - (cards && rest.length ? 8 * U : 0)
   const textAt = end - (text?.h ?? 0)
-  const headAt = textAt - (text ? 10 * U : -6 * U) - (head?.h ?? 0)
+  const noteAt = textAt - (note && text ? 8 * U : 0) - (note?.h ?? 0)
+  const headAt = noteAt - (head && (note || text) ? 10 * U : head ? -6 * U : 0) - (head?.h ?? 0)
+  const inkTop = headAt + pad.top
+  // Leave the upper part of the picture open. For substantial captions
+  // let the ordinary page planner set the words below the photograph.
+  if ((note && note.lines > 2) || inkTop < sheet * 0.36) return captioned(kit, blocks)
+  const credit = topRow(kit, EDGE - pad.top, ink)
   const ops: Op[] = []
   if (shot) {
-    const from = Math.max(sheet * 0.3, headAt + pad.top - 70 * U)
+    const creditEnd = Math.max(0, ...credit.map((op) => op.y + pad.top + T.modern!.small.size * 0.5))
     ops.push(filled(shot.b.src, shot.info, 0, -pad.top, PAGE_WIDTH, sheet), {
       k: 'fn', x: 0, y: -pad.top, h: sheet,
       fn: (ctx) => {
-        const shade = (y0: number, y1: number, a: number, b: number) => {
+        const shade = (y0: number, edge: number, y1: number, a: number, b: number) => {
           const g = ctx.createLinearGradient(0, y0, 0, y1)
           g.addColorStop(0, `rgba(4,10,18,${a})`)
+          g.addColorStop((edge - y0) / (y1 - y0), 'rgba(4,10,18,0.6)')
           g.addColorStop(1, `rgba(4,10,18,${b})`)
           ctx.fillStyle = g
           ctx.fillRect(0, y0, PAGE_WIDTH, y1 - y0)
         }
-        shade(0, sheet * 0.24, 0.46, 0)
-        shade(from, sheet, 0, 0.74)
+        if (credit.length) shade(0, creditEnd, creditEnd + sheet * 0.12, 0.68, 0)
+        if (head || note || text) shade(inkTop - sheet * 0.2, inkTop, sheet, 0, 0.76)
       },
     })
   }
-  ops.push(...topRow(kit, EDGE - pad.top, ink), ...(head ? shift(head.ops, headAt) : []), ...(text ? shift(text.ops, textAt) : []))
+  ops.push(...credit, ...(head ? shift(head.ops, headAt) : []), ...(note ? shift(note.ops, noteAt) : []), ...(text ? shift(text.ops, textAt) : []))
   const over = !cards && rest.length > 0
   return { boxes: [{ h: sheet - pad.top - (over ? 0 : pad.bottom + 1), mt: 0, mb: over ? 30 * U : 0, keep: false, quote: 0, ops, bare: true, at: title?.at ?? shot?.b.at, full: cards }], rest, own }
 }
@@ -458,13 +518,16 @@ export function tiles(kit: Kit, blocks: Block[]): Made {
   const room = pageH - pad.top - pad.bottom - top - 1
   const one = cards && !found.rest.length && sum('least') <= room
   const heights = made.map((m) => (!cards ? m.want : one ? (sum('want') <= room ? m.want + Math.min((room - sum('want')) / made.length, m.want * 0.9) : m.least + ((room - sum('least')) * m.least) / (sum('least') - GAP * (made.length - 1))) : Math.min(m.want, Math.max(m.least, (pageH - pad.top - pad.bottom) * 0.4))))
+  // Grow all the indices together. The fullest cell sets the limit.
+  const spare = Math.min(...made.map((m, i) => heights[i] - m.least))
+  const numeral = tallCard(kit) && one ? Math.min(46 * U, num.size + Math.max(0, spare) * 0.25) : num.size
   made.forEach((m, r) => {
     const h = heights[r]
     const ops: Op[] = []
     m.set.forEach((x, k) => {
       const at = X + k * (half + GAP)
       ops.push({ k: 'rect', x: at, y: 0, w: m.w, h, color: m.inks.fill, r: 4 * U })
-      ops.push(...kit.place([{ text: String(x.n) }], { ...num, color: m.inks.soft }, at + px, 11 * U, m.w).ops)
+      ops.push(...kit.place([{ text: String(x.n) }], { ...num, size: numeral, color: m.inks.soft }, at + px, 11 * U, m.w - px * 2).ops)
       let y = h - 13 * U - x.size
       const put = (list: Op[], dy: number) => ops.push(...list.map((o) => ({ ...o, x: o.x + at + px, y: o.y + dy })))
       put(x.h.ops, y)

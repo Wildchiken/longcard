@@ -3,7 +3,7 @@ import { fontString } from '../fonts'
 import { breakLines, codeLines } from '../linebreak'
 import { drawOps } from '../paint'
 import { wordsOf } from '../parse'
-import { PAGE_WIDTH, RATIO_HEIGHT, type Block, type Op, type Run } from '../types'
+import { PAGE_WIDTH, pageHeight, type Block, type Op, type Run } from '../types'
 import { poster } from './cover'
 import { collage } from './collage'
 import { CELL, cell, formGroup, formHead, formItem, formQuote, itemAt } from './form'
@@ -40,7 +40,6 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
   const paraGap = T.body.paraGap * s
   const SEC = T.section
   const rail = SEC?.kind === 'rail'
-  const margin = T.modern?.kind === 'essay'
   const full: Place = { x: X, w: W }
   const beside: Place = SEC ? { x: X + SEC.inset + SEC.gap, w: W - SEC.inset - SEC.gap } : full
   let col = rail ? beside : T.form ? { x: X + CELL, w: W - CELL * 2 } : full
@@ -120,7 +119,7 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
     }
     if (opens) titled = true
     if (T.hero && opens && !boxes.length) {
-      const room = kit.cards ? RATIO_HEIGHT[kit.settings.ratio] * 0.34 : undefined
+      const room = kit.cards ? pageHeight(kit.settings) * 0.34 : undefined
       const p = poster(kit, b.runs, null, undefined, room)
       const set: Box = { h: p.h - kit.pad.top, mt: 0, mb: paraGap + 20 * U, keep: true, quote: 0, ops: shift(p.ops, -kit.pad.top) }
       // a photograph that opens a long poster joins the ink, out to both edges
@@ -142,12 +141,10 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
     }
     if (T.brackets && opens && !boxes.length) {
       const title = scaled(T.headings[1], s)
-      const { at: _, ...end } = closingBracket(kit, '')
-      boxes.push(
-        openingBracket(kit),
-        ...kit.textBoxes(b.runs, title, { ...full, st: kit.styler(title, { rich: false }), mt: 0, mb: 0, keepAll: true, balance: true, quote: 0 }),
-        { ...end, mb: 32 * U },
-      )
+      const end = closingBracket(kit, '')
+      boxes.push(openingBracket(kit), ...kit.textBoxes(b.runs, title, { ...full, st: kit.styler(title, { rich: false }), mt: 0, mb: 0, keepAll: true, balance: true, quote: 0 }))
+      if (end.h) boxes.push(end)
+      boxes[boxes.length - 1].mb = 32 * U
       return
     }
     const place = b.level === 1 && !inQuote && !T.form && !T.collage ? full : at
@@ -455,13 +452,12 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
   if (T.modern?.kind === 'line') return blocks.length ? oneLine(kit, blocks) : []
   if (T.modern) {
     const { kind } = T.modern
-    const wide = kind === 'essay' ? essay(kit, blocks) : kind === 'caption' ? captioned(kit, blocks) : null
-    const made = wide ?? (kind === 'roll' ? roll : kind === 'film' ? film : tiles)(kit, blocks)
+    const make = { essay, caption: captioned, roll, film, tiles }[kind]
+    const made = make(kit, blocks)
     boxes.push(...made.boxes)
     blocks = made.rest
     own = made.own
     titled = true
-    if (wide) col = wide.at
   }
   if (T.invite) {
     const head = invitation(kit, blocks)
@@ -498,16 +494,12 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
     const on = alongside?.blocks.has(b) ? alongside.at : col
     const at = { x: on.x + indent, w: on.w - indent }
     // on a grid, tables and photographs run across the rail too
-    const wide = (rail || margin) && !b.quote ? full : at
+    const wide = rail && !b.quote ? full : at
     // photographs that do not fill the measure hang from the left edge of the text, in a book from its middle
     const hang = T.colophon || T.form || T.quoteCard ? undefined : at.x
     if (i === closing) boxes.push(rail ? railClosing(kit) : { h: 0, mt: 0, mb: 0, keep: true, quote: 0, ops: [], clear: true })
     else if (own.has(b)) boxes.push(...own.get(b)!)
-    else if (b.type === 'heading') {
-      // back to the left edge of the page
-      heading(b, margin ? wide : at)
-      if (margin && wide !== at && boxes[from]) boxes[from].span = true
-    }
+    else if (b.type === 'heading') heading(b, at)
     else if (b.type === 'paragraph') paragraph(b, at)
     else if (b.type === 'listItem') listItem(b, at, i)
     else if (b.type === 'code') code(b, at)
@@ -550,10 +542,11 @@ export function flow(kit: Kit, blocks: Block[], covered = false): Box[] {
   // beside the name of a dish the text begins level with it
   if (T.recipe && boxes[1]) boxes[1].mt = 0
   if (T.quoteCard) {
-    if (boxes.length) boxes[boxes.length - 1].keep = true
     const mark = shut ? null : closingMark(kit)
+    const end = closingBracket(kit, source)
+    if (boxes.length && (mark || end.h)) boxes[boxes.length - 1].keep = true
     if (mark) boxes.push(mark)
-    boxes.push(closingBracket(kit, source))
+    if (end.h) boxes.push(end)
   }
   if (letter) {
     if (boxes.length && letter.sign.length) boxes[boxes.length - 1].keep = true

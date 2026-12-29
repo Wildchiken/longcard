@@ -1,7 +1,7 @@
 import { PAGE_WIDTH, type Op, type Page } from '../types'
 import { formFoot } from './form'
-import { U, shift, type Box, type Kit } from './kit'
-import { plan, settle, stackOf, tornAt } from './plan'
+import { U, shift, tallCard, type Box, type Kit } from './kit'
+import { bookPlan, plan, settle, stackOf, tornAt } from './plan'
 
 interface Placed {
   box: Box
@@ -40,13 +40,15 @@ export interface Paged {
   pages: Page[]
   /** how full every card is, from 0 to 1 */
   fills: number[]
+  /** A list item or the last few words of a sentence are on the next card. */
+  stranded: boolean
   /** the price of the cuts, and the height of everything, in cards */
   cost: number
   size: number
 }
 
 /** A stack of boxes → one long page, or as many cards as it takes. */
-export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): Paged {
+export function paginate(kit: Kit, boxes: Box[], hasCover: boolean, balance = false): Paged {
   const { T, cards, pad, X, W, pageH } = kit
   const top = pad.top
   const foot = cards ? pageH - pad.bottom : Infinity
@@ -56,7 +58,8 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): Paged {
   const bareTitle = !!T.review && boxes.length === 1 && !boxes[0].ops.some((o) => o.k === 'image')
   // a manual gives every step a card of its own, unless there are too many
   const steps = cards && bands >= 2 && bands <= 9
-  const cut = cards ? plan(kit, boxes, room, steps) : { cards: [{ from: 0, to: boxes.length, shrink: 0 }], cost: 0, size: 0 }
+  const balanced = balance ? bookPlan(kit, boxes, room, 8 - Number(hasCover)) : null
+  const cut = balanced ?? (cards ? plan(kit, boxes, room, steps) : { cards: [{ from: 0, to: boxes.length, shrink: 0 }], cost: 0, size: 0 })
   // a cover that already holds every word needs no blank card after it
   if (!cut.cards.length && !hasCover) cut.cards.push({ from: 0, to: 0, shrink: 0 })
 
@@ -124,6 +127,7 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): Paged {
     for (const k of ['ground', 'floor', 'under', 'ops'] as const) p[k] = shift(p[k], dy)
     p.marks = p.marks.map((m) => ({ ...m, pos: m.pos + dy }))
     p.starts = p.starts.map((m) => ({ ...m, y: m.y + dy }))
+    for (const placed of p.set) placed.y += dy
     p.bottom += dy
   }
   if (!cards && T.minAspect && height < PAGE_WIDTH * T.minAspect) {
@@ -134,8 +138,21 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): Paged {
     height = full
   }
   // a quote sits in the middle of its card, a board hangs a little higher, and so does a talk of a few words
-  const drop = !cards ? 0 : T.quoteCard ? 0.5 : T.collage ? 0.42 : T.talk && sheets.length === 1 ? 0.4 : bareTitle ? 0.34 : 0
+  const drop = !cards ? 0 : balanced ? 0.38 : T.quoteCard ? 0.5 : T.collage ? 0.42 : T.talk && sheets.length === 1 ? 0.4 : bareTitle ? 0.34 : 0
   if (drop) for (const p of sheets) lower(p, Math.max(0, (foot - p.bottom) * drop))
+  // In tall cards set an isolated short passage slightly above the middle.
+  // Fade out this offset as the text grows. Never displace a photograph,
+  // a fixed footer, or the opening of a longer article.
+  if (!drop && tallCard(kit)) {
+    const single = !hasCover && sheets.length === 1 && (T.faded || T.entry || T.year || T.review || T.trip || T.modern?.kind === 'essay' || T.modern?.kind === 'caption')
+    for (const p of sheets) {
+      if (!single && !(steps && p.set[0]?.box.band)) continue
+      if (p.ops.some((op) => op.k === 'image') || p.set.some(({ box }) => box.foot || box.base || box.full)) continue
+      const spare = Math.max(0, foot - p.bottom)
+      const weight = Math.min(1, Math.max(0, (spare / room - 0.2) / 0.35))
+      if (weight) lower(p, spare * 0.38 * weight)
+    }
+  }
   for (const p of sheets)
     for (const { box } of p.set) if (box.base) p.ops.push(...shift(box.base.ops, Math.min(height, Math.max(box.base.least, PAGE_WIDTH * 1.7))))
   // a printed form goes on to its foot
@@ -169,6 +186,7 @@ export function paginate(kit: Kit, boxes: Box[], hasCover: boolean): Paged {
 
   return {
     fills,
+    stranded: cut.cards.some((c) => c.stranded),
     cost: cut.cost,
     size: cut.size,
     pages: sheets.map((p, i) => ({

@@ -1,10 +1,12 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 import { VitePWA } from 'vite-plugin-pwa'
-import { fonts } from './scripts/fonts'
+import { fonts } from './scripts/fonts.ts'
 
 export default defineConfig({
   base: process.env.BASE_PATH || '/',
+  // The generated offline HTML includes all fonts. It is not a dev entry.
+  optimizeDeps: { entries: ['index.html'] },
   plugins: [
     fonts(),
     react(),
@@ -15,7 +17,7 @@ export default defineConfig({
       manifest: {
         name: 'Longcard',
         short_name: 'Longcard',
-        description: '把文字排成长图和卡片 · Turn writing into long images and cards',
+        description: '把文字排成长图、卡片和小书 · Turn writing into long images, cards and folded booklets',
         lang: 'zh-CN',
         theme_color: '#1B1A17',
         background_color: '#F3F3F1',

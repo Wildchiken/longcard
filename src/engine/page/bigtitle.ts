@@ -1,7 +1,7 @@
 import type { TextStyle } from '../../themes/types'
-import { titleWays, type Line } from '../linebreak'
+import { breakLines, titleWays, type Line } from '../linebreak'
 import type { Op, Run } from '../types'
-import { HAN, textOf, type Kit } from './kit'
+import { HAN, U, textOf, type Kit } from './kit'
 
 /**
  * Set a title as large as the space allows, every line filled to the measure,
@@ -9,11 +9,15 @@ import { HAN, textOf, type Kit } from './kit'
  */
 export function posterTitle(kit: Kit, title: Run[], style: TextStyle, box: { w: number; h: number; max: number }) {
   const st = kit.styler({ ...style, size: 100 }, { rich: false })
-  const leading = HAN.test(textOf(title)) ? 1.14 : 1.02
+  const text = textOf(title)
+  const leading = HAN.test(text) ? 1.14 : 1.02
+  const opt = { size: 100, fontOf: st.font, measure: kit.measure }
   // a few characters are read at one glance, wherever they break: let them fill the sheet
-  const care = (textOf(title).match(/\p{L}/gu)?.length ?? 0) <= 5 ? 0.7 : 1.5
+  const care = (text.match(/\p{L}/gu)?.length ?? 0) <= 5 ? 0.7 : 1.5
   let best: { lines: { line: Line; size: number }[]; score: number } | null = null
-  for (const way of titleWays(title, { maxWidth: Infinity, size: 100, fontOf: st.font, measure: kit.measure }, 6, true)) {
+  // A pasted paragraph does not need every possible pair of breaks tried.
+  const ways = text.length > 120 || text.includes('\n') ? [] : titleWays(title, { ...opt, maxWidth: Infinity }, 6, true)
+  for (const way of ways) {
     if (!way) continue
     const fit = way.lines.map((l) => (box.w / l.width) * 100)
     const most = Math.min(box.max, Math.min(...fit) * 1.8)
@@ -26,7 +30,16 @@ export function posterTitle(kit: Kit, title: Run[], style: TextStyle, box: { w: 
     const score = ink * reach * Math.exp(-care * way.cost) * (way.bad ? 0.3 : 1)
     if (!best || score > best.score * 1.04) best = { score, lines: way.lines.map((line, i) => ({ line, size: sizes[i] })) }
   }
-  const { lines } = best!
+  // A URL or a long identifier can force very small type on every line.
+  // In that case let it wrap, preserving its punctuation and full text.
+  const readable = Math.min(box.max, 22 * U)
+  let lines = best?.lines ?? []
+  if (!lines.length || lines.some((l) => l.size < readable)) {
+    const set = breakLines(title, { ...opt, maxWidth: (100 * box.w) / readable })
+    const widest = set.reduce((w, l) => Math.max(w, l.width), 1)
+    const size = Math.min(box.max, (100 * box.w) / widest, box.h / (set.length * leading))
+    if (lines.every((l) => size >= l.size)) lines = set.map((line) => ({ line, size }))
+  }
   const draw = (x: number, y: number, color: string): Op[] => {
     const ops: Op[] = []
     for (const { line, size } of lines) {

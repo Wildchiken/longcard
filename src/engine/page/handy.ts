@@ -111,11 +111,12 @@ export function recipe(kit: Kit, blocks: Block[]): Made {
   }
 
   // at the foot of the band: for how many, how long, and whose it is
-  const lines = [...facts.map((text) => ({ text, style: R.facts })), ...[kit.name, kit.date].filter(Boolean).map((text) => ({ text, style: R.small }))]
+  const lines = facts.map((text) => ({ text, style: R.facts }))
+  if (kit.name) lines.push({ text: kit.name, style: R.small })
   let h = 0
   const foot: Op[] = []
   for (const { text, style } of lines) {
-    if (style === R.small && facts.length && lines.find((l) => l.style === R.small)!.text === text) h += 7 * U
+    if (style === R.small && facts.length) h += 7 * U
     const p = kit.place([{ text }], style, 20 * U, h, BAND - 32 * U)
     foot.push(...p.ops)
     h += p.h
@@ -130,11 +131,19 @@ export function recipe(kit: Kit, blocks: Block[]): Made {
   const row = (line: Run[], last: boolean): Box => {
     const { name: what, amount } = amountIn(textOf(line)) ?? { name: textOf(line).trim(), amount: '' }
     const w = amount ? measure.width(amount, strong) : 0
-    const adv = body.size * 1.45
-    const p = kit.place([{ text: what }], { ...body, lineHeight: 1.45, justify: false }, col.x, 6 * U * s, Math.max(col.w * 0.4, col.w - w - 10 * U))
-    const height = p.h + 12.5 * U * s
-    const ops: Op[] = [...p.ops, { k: 'rect', x: col.x, y: height - 1 * U, w: col.w, h: 0.8 * U, color: R.line }]
-    if (amount) ops.push({ k: 'text', x: col.x + col.w - w, y: baselineIn(6 * U * s, adv, body.size), text: amount, font: strong, color: T.bold.color ?? body.color })
+    const style = { ...body, lineHeight: 1.45, justify: false }
+    const room = col.w - w - (amount ? 10 * U : 0)
+    // On a narrow page, give a long quantity its own line under the ingredient.
+    const stacked = room < col.w * 0.4 && measure.width(what, fontString(body.font, body.size)) > room
+    const p = kit.place([{ text: what }], style, col.x, 6 * U * s, stacked ? col.w : room)
+    const ops = [...p.ops]
+    let height = p.h + 12.5 * U * s
+    if (amount) {
+      const q = kit.place([{ text: amount }], { ...style, font: T.bold.font, color: T.bold.color ?? body.color, align: 'right' }, col.x, 6 * U * s + (stacked ? p.h : 0), col.w)
+      ops.push(...q.ops)
+      if (stacked) height += q.h
+    }
+    ops.push({ k: 'rect', x: col.x, y: height - 1 * U, w: col.w, h: 0.8 * U, color: R.line })
     return { h: height, mt: 0, mb: last ? 18 * U * s : 0, keep: false, quote: 0, ops }
   }
 
@@ -226,7 +235,8 @@ export function entry(kit: Kit, blocks: Block[]): Made {
     if (said.sound) {
       const p = kit.place([{ text: said.sound }], { ...style, lineHeight: 1.5 }, X, y, W)
       ops.push(...p.ops)
-      x += measure.width(said.sound, fontString(style.font, style.size)) + 14 * U
+      y += Math.max(0, p.h - adv)
+      x += p.lines > 1 ? W : measure.width(said.sound, fontString(style.font, style.size)) + 14 * U
     }
     const tag = scaled(E.tag, Math.min(1.2, s))
     const font = fontString(tag.font, tag.size)
@@ -314,26 +324,33 @@ export function trip(kit: Kit, blocks: Block[]): Made & { beside: Set<Block>; at
     const upright = info.height > info.width * 1.1
     const h = Math.round(Math.min(whole, PAGE_WIDTH * (upright ? 0.72 : 0.46), cards ? pageH * (rest.length ? (square ? 0.28 : 0.33) : 0.7) : Infinity))
     const ops: Op[] = [{ k: 'image', x: 0, y: -pad.top, w: PAGE_WIDTH, h, src: photo.src, ...(h < whole - 1 && { cut: { from: (whole - h) * 0.42, h: whole } }) }]
+    let y = h - pad.top
     if (title && style) {
       let head = kit.place(title.runs, { ...style, color: '#FFFFFF' }, X, 0, W, { balance: true })
       for (let k = 0.92; k > 0.5 && (head.lines > 2 || head.h > h * 0.66); k -= 0.08) head = kit.place(title.runs, { ...style, size: style.size * k, color: '#FFFFFF' }, X, 0, W, { balance: true })
-      const top = h - pad.top - head.h - 12 * U
-      const from = Math.max(0, h - head.h - 70 * U)
-      ops.push(
-        {
-          k: 'fn', x: 0, y: -pad.top, h,
-          fn: (ctx) => {
-            const g = ctx.createLinearGradient(0, from, 0, h)
-            g.addColorStop(0, 'rgba(8,24,32,0)')
-            g.addColorStop(1, 'rgba(8,24,32,0.56)')
-            ctx.fillStyle = g
-            ctx.fillRect(0, from, PAGE_WIDTH, h - from)
+      if (head.h + 24 * U > h) {
+        // Panoramas can be too shallow even for a single line of white text.
+        const below = kit.place(title.runs, style, X, y + 12 * U, W, { balance: true })
+        ops.push(...below.ops)
+        y += 12 * U + below.h
+      } else {
+        const top = h - pad.top - head.h - 12 * U
+        const from = Math.max(0, h - head.h - 70 * U)
+        ops.push(
+          {
+            k: 'fn', x: 0, y: -pad.top, h,
+            fn: (ctx) => {
+              const g = ctx.createLinearGradient(0, from, 0, h)
+              g.addColorStop(0, 'rgba(8,24,32,0)')
+              g.addColorStop(1, 'rgba(8,24,32,0.56)')
+              ctx.fillStyle = g
+              ctx.fillRect(0, from, PAGE_WIDTH, h - from)
+            },
           },
-        },
-        ...head.ops.map((o) => ({ ...o, y: o.y + top })),
-      )
+          ...head.ops.map((o) => ({ ...o, y: o.y + top })),
+        )
+      }
     }
-    let y = h - pad.top
     if (photo.caption) {
       const p = kit.place([{ text: photo.caption }], J.note, X, y + 8 * U, W)
       ops.push(...p.ops)
@@ -417,14 +434,12 @@ export function trip(kit: Kit, blocks: Block[]): Made & { beside: Set<Block>; at
         beside.add(out[k])
         continue
       }
-      const head = kit.place(f.head, name, at.x, 0, at.w, { balance: true })
-      const ops: Op[] = [...head.ops]
-      let y = head.h
-      for (const n of f.notes) {
-        const p = kit.place(n, note, at.x, y + 1 * U, at.w, { rich: true })
-        ops.push(...p.ops)
-        y += 1 * U + p.h
-      }
+      // A long route description can cross a card edge. Only the first line
+      // carries the time and the marker, and short stops still stay together.
+      const set = kit.textBoxes(f.head, name, { ...at, st: kit.styler(name, { rich: false }), mt: 0, mb: 0, balance: true, quote: 0 })
+      for (const n of f.notes) set.push(...kit.textBoxes(n, note, { ...at, st: kit.styler(note, { rich: true }), mt: U, mb: 0, quote: 0 }))
+      if (!set.length) continue
+      const ops = set[0].ops
       const digits = /\d[:：]\d/.test(f.stop.time)
       const time = (text: string, size: number, base: number, color: string) => {
         const face = digits ? T.figures : name.font
@@ -437,9 +452,12 @@ export function trip(kit: Kit, blocks: Block[]): Made & { beside: Set<Block>; at
       if (f.stop.until) time('–' + f.stop.until, name.size * 0.76, baselineIn(line * 0.86, line, name.size * 0.76), J.color)
       const r = 5.6 * U
       ops.push({ k: 'rect', x: X + RAIL - r, y: ring - r, w: r * 2, h: r * 2, r, color: J.color }, { k: 'rect', x: X + RAIL - r + 2.6 * U, y: ring - r + 2.6 * U, w: r * 2 - 5.2 * U, h: r * 2 - 5.2 * U, r: r - 2.6 * U, color: J.paper })
-      const h = Math.max(y, f.stop.until ? line * 1.8 : 0)
-      if (k === to) tail = h
-      own.set(out[k], [{ h, mt: 0, mb: (square ? 14 : 22) * U * s, keep: false, quote: 0, ops }])
+      const h = set.reduce((total, box) => total + box.mt + box.h, 0)
+      if (f.stop.until) set[set.length - 1].h += Math.max(0, line * 1.8 - h)
+      for (let j = 0; j < set.length - 1; j++) if (j === 0 || h <= pageH / 2) set[j].keep = true
+      set[set.length - 1].mb = (square ? 14 : 22) * U * s
+      if (k === to) tail = set[0].h
+      own.set(out[k], set)
     }
     const count = to - i
     const paint: NonNullable<Box['panel']>['paint'] = (ctx, h, above, below) => {
@@ -448,7 +466,13 @@ export function trip(kit: Kit, blocks: Block[]): Made & { beside: Set<Block>; at
       ctx.fillStyle = J.color
       if (count) ctx.fillRect(RAIL - 0.8 * U, y0, 1.6 * U, Math.max(0, y1 - y0))
     }
-    for (let k = i; k <= to; k++) for (const box of own.get(out[k]) ?? []) box.panel = { id, inside: k > i, x: X, w: W, bleed: 0, paint }
+    // The line ends at the last marker, even when its note goes on overleaf.
+    for (let k = i; k <= to; k++) {
+      for (const [j, box] of (own.get(out[k]) ?? []).entries()) {
+        if (k === to && j > 0) break
+        box.panel = { id, inside: k > i || j > 0, x: X, w: W, bleed: 0, paint }
+      }
+    }
     // what stands between two stops is on the same line
     for (let k = i; k <= to; k++) if (beside.has(out[k])) lineOf.set(out[k], { id, inside: true, x: X, w: W, bleed: 0, paint })
     i = to

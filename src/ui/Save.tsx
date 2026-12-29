@@ -1,40 +1,53 @@
-import { useState, type ComponentType } from 'react'
+import { useMemo, useState, type ComponentType } from 'react'
 import type { Composition } from '../engine/render'
-import { canShareFiles, canWriteWebp, downloadFile, mustHold, shareFiles, type ExportFormat } from '../engine/share'
+import { canShareFiles, canWriteWebp, downloadFile, fromHomeScreen, mustHold, shareFiles, type ExportFormat } from '../engine/share'
 import { PAGE_WIDTH } from '../engine/types'
 import { useT } from '../i18n'
 import { useDocs } from '../store/docs'
 import { local } from '../store/local'
 import { useToast } from './hooks'
 import { Icon } from './icons'
-import { Choices, Row, Switch } from './parts'
+import { Choices, Row } from './parts'
+import { Signature, Watermark } from './Byline'
 import { PageCanvas } from './Preview'
 import { hasMouse, useScreen } from './screen'
 import { closeSheet } from './steps'
 import type { ShellProps } from './Tools'
+import { BookSave } from './BookSave'
 import { useExport } from './useExport'
+import { useView } from './view'
 
 const FORMATS: ExportFormat[] = ['png', 'jpeg', 'webp', 'pdf']
 const SCALES = [1, 2, 3]
 
 export function useSaveLabel(comp: Composition | null) {
   const t = useT()
+  const mode = useDocs(s => s.doc!.settings.mode)
+  if (mode === 'book') return t('bookSave')
   return comp?.settings.mode === 'cards' ? t('saveCards', { n: comp.pages.length }) : t('saveLong')
 }
-
-/** On an iPhone's home screen a download opens a page with no way to keep the file: only sharing works. */
-const fromHomeScreen = () => (navigator as { standalone?: boolean }).standalone === true
 
 const megabytes = (files: File[]) => (files.reduce((a, f) => a + f.size, 0) / 1024 / 1024).toFixed(1)
 
 /** The last step: a name on it, the kind of file, and out it goes. */
-export function Save({ comp, shell: Shell, leaving }: { comp: Composition; shell: ComponentType<ShellProps>; leaving: boolean }) {
+export type SaveProps = { comp: Composition; shell: ComponentType<ShellProps>; leaving: boolean }
+export function Save(props: SaveProps) {
+  return props.comp.settings.mode === 'book' ? <BookSave {...props} /> : <PictureSave {...props} />
+}
+const cardTitle = (title: string, index: number) => (title || 'longcard') + '-' + String(index + 1).padStart(2, '0')
+
+function PictureSave({ comp: source, shell: Shell, leaving }: SaveProps) {
   const t = useT()
-  const title = useDocs((s) => s.doc!.title)
-  const { signature, showSignature, watermark } = useDocs((s) => s.doc!.settings)
-  const set = useDocs((s) => s.setSettings)
+  const name = useDocs((s) => s.doc!.title)
   const toast = useToast((s) => s.show)
   const small = useScreen() === 'phone'
+  const cards = source.settings.mode === 'cards'
+  const range = small && cards && source.pages.length > 1
+  const at = Math.min(useView(s => s.cardIndex), source.pages.length - 1)
+  const [scope, setScope] = useState<'all' | 'one'>('all')
+  const one = range && scope === 'one'
+  const comp = useMemo(() => one ? { ...source, pages: [source.pages[at]] } : source, [source, one, at])
+  const title = one ? cardTitle(name, at) : name
   const [webp] = useState(canWriteWebp)
   const [format, setFormat] = useState<ExportFormat>(() => {
     const was = local.get('lc.format') as ExportFormat | null
@@ -44,8 +57,8 @@ export function Save({ comp, shell: Shell, leaving }: { comp: Composition; shell
   const out = useExport(comp, title, format, scale)
   const [done, setDone] = useState(false)
 
-  const cards = comp.settings.mode === 'cards'
   const page = comp.pages[0]
+  const thumb = Math.min(74, Math.floor(105 * page.width / page.height))
   const { files, state } = out
   // known before the files are ready, so that no button moves under a waiting thumb
   const n = files?.length ?? out.parts ?? (format === 'pdf' ? 1 : comp.pages.length)
@@ -167,27 +180,29 @@ export function Save({ comp, shell: Shell, leaving }: { comp: Composition; shell
           ))}
         </div>
       )}
+      {range && (
+        <Choices
+          className="seg save-range"
+          label={t('saveRange')}
+          value={scope}
+          onPick={setScope}
+          options={[
+            { id: 'all', name: t('saveAllCards', { n: source.pages.length }) },
+            { id: 'one', name: t('saveOnlyCard', { n: at + 1 }) },
+          ]}
+        />
+      )}
       <div className="save-top">
         {small && (
           <div className="save-look">
             {/* a second card shows behind the first */}
-            {cards && comp.pages[1] && <PageCanvas comp={comp} page={comp.pages[1]} width={74} eager />}
-            <PageCanvas comp={comp} page={page} y1={Math.min(page.height, page.width * 1.34)} width={cards ? 74 : 86} eager />
+            {cards && comp.pages[1] && <PageCanvas comp={comp} page={comp.pages[1]} width={thumb} eager />}
+            <PageCanvas comp={comp} page={page} y1={cards ? page.height : Math.min(page.height, page.width * 1.34)} width={cards ? thumb : 86} eager />
           </div>
         )}
-        <div className="save-sign">
-          <div className="row">
-            <label className="row-label" htmlFor="sig">
-              {t('signature')}
-            </label>
-            <Switch label={t('showSignature')} on={showSignature} set={(v) => set({ showSignature: v })} />
-          </div>
-          <input className="input" id="sig" value={signature} placeholder={t('signaturePh')} disabled={!showSignature} enterKeyHint="done" autoComplete="off" onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} onChange={(e) => set({ signature: e.target.value })} />
-        </div>
+        <Signature />
       </div>
-      <Row label={t('watermark')}>
-        <input className="input" aria-label={t('watermark')} value={watermark} placeholder={t('watermarkPh')} enterKeyHint="done" autoComplete="off" onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} onChange={(e) => set({ watermark: e.target.value })} />
-      </Row>
+      <Watermark />
       {!mustHold() && (
         <>
           <Row label={t('format')}>
@@ -228,7 +243,7 @@ export function CardTools({ comp, index }: { comp: Composition; index: number })
     const { exportComposition, planExport } = await import('../engine/export')
     const card = { ...comp, pages: [comp.pages[index]] }
     const plan = planExport(card, 'png', Number(local.get('lc.scale')) || 2)
-    const { files } = await exportComposition(card, { format: 'png', plan, title: `${title || 'longcard'}-${String(index + 1).padStart(2, '0')}` })
+    const { files } = await exportComposition(card, { format: 'png', plan, title: cardTitle(title, index) })
     return files[0]
   }
   const oops = () => toast(t('failed'))

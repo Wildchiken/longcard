@@ -403,7 +403,7 @@ function build(S: StyleSpec, id: string): Theme {
   const background: Theme['background'] = (ctx, w, h, info) => {
     ctx.fillStyle = C.bg
     ctx.fillRect(0, 0, w, h)
-    const pad = info.mode === 'cards' ? cardPadding : padding
+    const pad = info.mode !== 'long' ? cardPadding : padding
     if (running) binding(ctx, w, h, pad.x, info)
     else if (D.masthead !== 'none' && !info.page.cover) masthead(ctx, w, pad.x, info)
     if (isMarked) gutter(ctx, h)
@@ -508,7 +508,7 @@ function build(S: StyleSpec, id: string): Theme {
   /** A page of a bound book: the fold on the inner side, the edges of the other
    *  pages on the outer one, title and folio in the outer top corner. */
   function binding(ctx: CanvasRenderingContext2D, w: number, h: number, x: number, info: Parameters<Theme['background']>[3]) {
-    const cards = info.mode === 'cards'
+    const cards = info.mode !== 'long'
     // odd pages are on the right, with the fold to their left
     const right = !cards || info.page.cover || info.page.num % 2 === 1
     const fold = 40 * U
@@ -547,7 +547,7 @@ function build(S: StyleSpec, id: string): Theme {
     if (isCover && info.mode === 'long' && info.title) return
     const bh = 30 * U
     const y = band ? 0 : 16 * U
-    const cards = info.mode === 'cards'
+    const cards = info.mode !== 'long'
     const bandFont = fontString({ ...bf, weight: 700 }, 10.5 * U)
     const who = info.showSignature ? info.signature : ''
     const number = band && cards && info.pageNumbers && info.page.numTotal > 1 ? `${info.page.num} / ${info.page.numTotal}` : ''

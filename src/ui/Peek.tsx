@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { compose, type Composition } from '../engine/render'
 import { DEFAULT_SETTINGS, type Block, type Page } from '../engine/types'
 import { translate, type Lang } from '../i18n'
+import { useDocs } from '../store/docs'
 import type { DETAIL_OPTIONS, StyleSpec } from '../style/spec'
 import { PageCanvas } from './Preview'
 
@@ -98,20 +99,22 @@ let line: Promise<unknown> = Promise.resolve()
 
 export function Peek({ kind, spec, styleId, words }: { kind: Kind; spec: StyleSpec; styleId: string; words: Words }) {
   const [comp, setComp] = useState<Composition | null>(null)
+  const createdAt = useDocs((s) => s.doc!.createdAt)
+  const showDate = useDocs((s) => s.doc!.settings.showDate)
   const shot = { ...SHOTS[kind]!, ...ELSEWHERE[spec.detail.layout]?.[kind] }
   const text = shot.text(words)
   useEffect(() => {
     let live = true
-    const settings = { ...DEFAULT_SETTINGS, styleId, style: spec, mode: shot.cards ? ('cards' as const) : ('long' as const), ratio: '1:1' as const, cover: kind === 'cover', signature: 'Longcard', showSignature: true }
+    const settings = { ...DEFAULT_SETTINGS, styleId, showDate, style: spec, mode: shot.cards ? ('cards' as const) : ('long' as const), ratio: '1:1' as const, cover: kind === 'cover', signature: 'Longcard', showSignature: true }
     line = line
       .then(async () => {
         if (!live) return
-        const c = await compose(text, settings, { date: Date.now(), seed: 1, resolveBlob: async () => undefined, upTo: 1600, rank: 2, patience: 30000 })
+        const c = await compose(text, settings, { date: createdAt, seed: 1, resolveBlob: async () => undefined, upTo: 1600, rank: 2, patience: 30000 })
         if (live) setComp(c)
       })
       .catch(() => {})
     return () => void (live = false)
-  }, [kind, spec, styleId, text]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [kind, spec, styleId, text, createdAt, showDate]) // eslint-disable-line react-hooks/exhaustive-deps
   const page = comp?.pages[0]
   const crop = page && cropOf(page, shot)
   return (

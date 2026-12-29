@@ -214,6 +214,45 @@ it('has the last words from the editor before it opens another text, and before 
   expect((await tab())().doc!.content).toBe('一二三')
 })
 
+it('undo immediately after typing in a booklet takes the text, not the previous mode switch', async () => {
+  const s = await tab()
+  const { onHandOver } = await import('../docs')
+  const { step } = await import('../history')
+  await s().create('一')
+  s().setSettings({ mode: 'book' })
+  let pending = '一二'
+  onHandOver(() => {
+    if (pending) s().setContent(pending)
+    pending = ''
+  })
+  step('undo')
+  expect([s().doc!.content, s().doc!.settings.mode]).toEqual(['一', 'book'])
+  step('redo')
+  expect([s().doc!.content, s().doc!.settings.mode]).toEqual(['一二', 'book'])
+  step('undo')
+  pending = '一三'
+  step('redo')
+  expect([s().doc!.content, s().doc!.settings.mode]).toEqual(['一三', 'book'])
+})
+
+it('treats the last keystroke and a paper change as separate steps', async () => {
+  const s = await tab()
+  const { onHandOver } = await import('../docs')
+  const { step } = await import('../history')
+  await s().create('一', { settings: { mode: 'book', bookPaper: 'A4' } })
+  let pending = '一二'
+  onHandOver(() => {
+    if (pending) s().setContent(pending)
+    pending = ''
+  })
+  s().setSettings({ bookPaper: 'A3' })
+  expect([s().doc!.content, s().doc!.settings.bookPaper]).toEqual(['一二', 'A3'])
+  step('undo')
+  expect([s().doc!.content, s().doc!.settings.bookPaper]).toEqual(['一二', 'A4'])
+  step('undo')
+  expect(s().doc!.content).toBe('一')
+})
+
 describe('when saving fails', () => {
   it('keeps every text that is not stored, whichever is open, and tries again by itself', async () => {
     const s = await tab()

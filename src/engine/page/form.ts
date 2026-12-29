@@ -4,7 +4,7 @@ import { fontString } from '../fonts'
 import { splitRuns } from '../structure'
 import type { Block, Op, Run } from '../types'
 import { posterTitle } from './bigtitle'
-import { HAN, U, baselineIn, isSection, scaled, shift, stripSectionNumber, textOf, type Box, type Kit } from './kit'
+import { HAN, U, baselineIn, fitLabel, isSection, scaled, shift, stripSectionNumber, tallCard, textOf, type Box, type Kit } from './kit'
 
 // A checklist, set like a printed form: one frame, a line under every item, a
 // box to tick in front of it, and the groups as solid bars.
@@ -245,7 +245,10 @@ export function formItem(kit: Kit, b: Item): Box[] {
   ]
   // one item, one cell: cut only when it is very long
   if (set.length <= 8) set.forEach((box, i) => (box.keep = i < set.length - 1))
-  return cell(kit, set, (sub ? 7 * U : PAD) * s, !sub)
+  // When a list almost fits, take a little more from cell padding than
+  // from the labels, keeping the checkboxes and their text legible.
+  const padding = tallCard(kit) && s < 1 ? Math.max(0.68, 3 * s - 2) : s
+  return cell(kit, set, (sub ? 7 * U : PAD) * padding, !sub)
 }
 
 /** The first card: the title filling the form, and how much there is in each group. */
@@ -265,7 +268,8 @@ export function formCover(kit: Kit, title: Run[], sub: Run[] | null, top: number
   const each = all > 0 && named.length >= 2 && named.length <= 4 && named.reduce((a, g) => a + g.n, 0) === all
   const cells = each ? named : all ? [{ name: '', n: all }] : []
   // who and when are fields of the form: beside a single count, or in a row of their own
-  const fields = [kit.name, kit.date].filter(Boolean)
+  const { name: author, date } = kit
+  const fields = [author, date].filter(Boolean)
   const beside = cells.length === 1 ? fields : []
   const row = fields.length && !beside.length ? 40 * U : 0
   const foot = cells.length ? 88 * U : 0
@@ -275,10 +279,12 @@ export function formCover(kit: Kit, title: Run[], sub: Run[] | null, top: number
   if (foot) ops.push({ k: 'rect', x: X, y, w: W, h: EDGE, color: F.line })
   if (row) ops.push({ k: 'rect', x: X, y: y + foot, w: W, h: foot ? LINE : EDGE, color: F.line })
   const cw = W / Math.max(1, cells.length + beside.length)
-  const field = (text: string, x: number, w: number, base: number) => {
+  const field = (text: string, x: number, w: number, base: number, right = false) => {
     const style: TextStyle = { font: { ...F.font, weight: 700 }, size: 14 * U, lineHeight: 1.4, color: F.line }
     const wide = kit.measure.width(text, fontString(style.font, style.size))
-    return kit.place([{ text }], { ...style, size: style.size * Math.max(0.6, Math.min(1, (w * 0.99) / wide)) }, x, base, w * 1.02).ops
+    const size = style.size * Math.max(0.6, Math.min(1, (w * 0.99) / wide))
+    const label = fitLabel(kit, text, fontString(style.font, size), w)
+    return kit.place([{ text: label }], { ...style, size, align: right ? 'right' : 'left' }, x, base, w).ops
   }
   beside.forEach((text, i) => {
     const x = X + (i + 1) * cw
@@ -288,7 +294,7 @@ export function formCover(kit: Kit, title: Run[], sub: Run[] | null, top: number
     fields.forEach((text, i) => {
       const x = X + (i * W) / fields.length
       if (i) ops.push({ k: 'rect', x, y: y + foot, w: LINE, h: row, color: F.line })
-      ops.push(...field(text, x + 15 * U, W / fields.length - 24 * U, y + foot + 11 * U))
+      ops.push(...field(text, x + 15 * U, W / fields.length - 30 * U, y + foot + 11 * U, !!date && i === fields.length - 1))
     })
   cells.forEach((g, i) => {
     const x = X + i * cw
@@ -304,7 +310,8 @@ export function formCover(kit: Kit, title: Run[], sub: Run[] | null, top: number
   const inner = W - 30 * U
   const text = sub ? kit.place(sub, T.cover.sub, X + 15 * U, 0, inner, { rich: true }) : null
   const head = posterTitle(kit, title, T.cover.title, { w: inner, h: Math.min(y - top - 36 * U - (text ? text.h + 14 * U : 0), kit.pageH * 0.56), max: T.cover.title.size })
-  ops.push(...head.draw(X + 15 * U, top + 14 * U, T.cover.title.color))
-  if (text) ops.push(...shift(text.ops, y - text.h - 14 * U))
+  const loose = tallCard(kit) && !cells.length ? Math.max(0, y - top - 52 * U - head.h - (text?.h ?? 0)) : 0
+  ops.push(...head.draw(X + 15 * U, top + 14 * U + loose * 0.38, T.cover.title.color))
+  if (text) ops.push(...shift(text.ops, y - text.h - 14 * U - loose * 0.57))
   return ops
 }

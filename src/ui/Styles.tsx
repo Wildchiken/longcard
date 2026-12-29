@@ -1,21 +1,20 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { compose, SAYING, type Composition } from '../engine/render'
-import type { Suggestion } from '../engine/suggest'
-import { DEFAULT_SETTINGS, PAGE_WIDTH } from '../engine/types'
+import { PAGE_WIDTH, pageHeight } from '../engine/types'
 import { useLang, useT } from '../i18n'
-import { baseOf, isTuned, pickStyle, styleFor } from '../store/choose'
-import { getImageBlob } from '../store/db'
+import { baseOf, changeStyle, isTuned, pickStyle, recommendedStyles, stepsOf } from '../store/choose'
+import { getImageBlob, type Doc } from '../store/db'
 import { useDocs } from '../store/docs'
 import { sampleFor } from '../store/sample'
 import { useStyles } from '../store/styles'
 import { OFFERED, PRESETS, presetById } from '../style/presets'
 import type { StyleSpec } from '../style/spec'
 import { byArrows } from './parts'
-import { useToast } from './hooks'
+import { hashString, useToast } from './hooks'
+import { closeSheet } from './steps'
 import { PageCanvas } from './Preview'
 
-/** The opening of a text, so that every style shows its words. Photographs
- *  only where the style is about them. */
+/** Keep the opening paragraphs and the first photos of a long draft. */
 export function snippet(content: string, photos = 0) {
   let out = ''
   for (const l of content.split('\n')) {
@@ -26,68 +25,80 @@ export function snippet(content: string, photos = 0) {
   return out.trim() ? out : ''
 }
 
-export const openingFor = (spec: StyleSpec, content: string) => snippet(content, spec.detail.layout === 'collage' ? 3 : 0)
-
 /** The top of a page, small. */
-export function Thumb({ id, spec, content, go, width = 84 }: { id: string; spec: StyleSpec; content: string; go: boolean; width?: number }) {
+export function Thumb({ id, spec, content, go, doc, width = 84 }: { id: string; spec: StyleSpec; content: string; go: boolean; doc: Doc; width?: number }) {
+  const { id: docId, createdAt, settings } = doc
   const [comp, setComp] = useState<Composition | null>(null)
-  const made = useRef('')
+  const [near, setNear] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const { mode, ratio, cover, fontScale, showDate, signature, showSignature, pageNumbers, bookMargin, bookPaper, bookBalance, notTitle } = settings
+  const { size, space } = stepsOf(settings.style, baseOf(settings))
+  const cards = mode !== 'long'
+  const extent = cards ? pageHeight(settings) : PAGE_WIDTH * 1.3
+
+  // Only compose the visible choices and the next few. In particular a
+  // hidden toolbar should never compete with the page being exported.
   useEffect(() => {
-    // the big picture gets its fonts first
-    if (!go) return
+    const ob = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), { rootMargin: '180px' })
+    ob.observe(ref.current!)
+    return () => ob.disconnect()
+  }, [])
+  useEffect(() => {
+    if (!go || !near) return
     let live = true
-    // a colour being tried out, a slider on its way: wait until it stops
-    const t = setTimeout(
-      () => {
-        made.current = content
-        void compose(
-          content,
-          { ...DEFAULT_SETTINGS, styleId: id, style: spec, mode: 'long', showSignature: false, watermark: '' },
-          { date: Date.now(), seed: 1, resolveBlob: getImageBlob, upTo: PAGE_WIDTH * 1.3, rank: 2, patience: 30000 },
-        ).then((c) => live && setComp(c))
-      },
-      made.current === content ? 300 : 0,
-    )
+    const delay = setTimeout(() => {
+      const style = settings.styleId === id ? spec : changeStyle(settings, id, spec).style
+      void compose(content, { ...settings, styleId: id, style }, {
+        date: createdAt, seed: hashString(docId), resolveBlob: getImageBlob, upTo: extent, rank: 2, patience: 30000,
+      }).then((c) => live && setComp(c)).catch(() => live && setComp(null))
+    }, 50)
     return () => {
       live = false
-      clearTimeout(t)
+      clearTimeout(delay)
     }
-  }, [id, spec, content, go])
+    // Switching to an adjacent style must not recompose every thumbnail.
+  }, [go, near, id, spec, settings.tuned?.[id], size?.id, space?.id, content, createdAt, docId, mode, ratio, cover, fontScale, showDate, signature, showSignature, pageNumbers, bookMargin, bookPaper, bookBalance, notTitle, extent])
   const page = comp?.pages[0]
   return (
-    <div className="thumb" style={{ background: spec.colors.bg }}>
-      {page && <PageCanvas comp={comp} page={page} y0={0} y1={Math.min(page.height, page.width * 1.3)} width={width} eager />}
+    <div ref={ref} className={'thumb' + (cards ? ' is-page' : '')} style={{ background: spec.colors.bg, aspectRatio: cards ? String(PAGE_WIDTH / extent) : undefined }}>
+      {page && <PageCanvas comp={comp} page={page} y0={0} y1={Math.min(page.height, extent)} width={width} eager />}
     </div>
   )
 }
 
 /** Every style as a small page of the person's own text: one tap to change. */
-export function StyleBoard({ go, rows }: { go: boolean; rows: boolean }) {
+const groups = [
+  ['styleReading', ['essay', 'book', 'letter', 'diary', 'vertical']],
+  ['styleWords', ['line', 'excerpt', 'window', 'marked', 'note']],
+  ['stylePhoto', ['film', 'caption', 'collage', 'review', 'trip']],
+  ['styleLists', ['tiles', 'roll', 'list', 'steps', 'recipe']],
+  ['styleLife', ['cover', 'invite', 'year', 'talk', 'entry']],
+] as const
+
+export function StyleBoard({ go, rows, catalog = false }: { go: boolean; rows: boolean; catalog?: boolean }) {
   const t = useT()
   const lang = useLang((s) => s.lang)
   const doc = useDocs((s) => s.doc)!
-  const { styleId: current, style, tuned = {} } = doc.settings
+  const { styleId: current, style, tuned = {}, mode } = doc.settings
   const templates = useStyles((s) => s.templates)
-  const [seen, setSeen] = useState({ id: doc.id, words: snippet(doc.content), photos: snippet(doc.content, 3) })
-  const [hint, setHint] = useState<Suggestion | null>(null)
-
-  // follow the writing slowly, another text at once
+  const [seen, setSeen] = useState({ id: doc.id, content: doc.content })
   useEffect(() => {
-    const look = () => {
-      setSeen((was) => {
-        const now = { id: doc.id, words: snippet(doc.content), photos: snippet(doc.content, 3) }
-        return now.id === was.id && now.words === was.words && now.photos === was.photos ? was : now
-      })
-      setHint(styleFor(doc.content, current))
-    }
-    if (seen.id !== doc.id) return look()
-    const t = setTimeout(look, 800)
-    return () => clearTimeout(t)
-  }, [doc.id, doc.content, current]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (!go || (seen.id === doc.id && seen.content === doc.content)) return
+    const now = { id: doc.id, content: doc.content }
+    if (seen.id !== doc.id || !rows) return setSeen(now)
+    const timer = setTimeout(() => setSeen(now), 600)
+    return () => clearTimeout(timer)
+  }, [go, seen.id, seen.content, doc.id, doc.content, rows])
+  const picks = useMemo(() => recommendedStyles(seen.content, mode), [seen.content, mode])
+  const words = useMemo(() => {
+    const text = seen.content.trim() || sampleFor(lang)
+    return text.length <= 1400 ? text : snippet(text, 3)
+  }, [seen.content, lang])
 
   // the chosen style may be past the edge, also when the row was folded away
   const row = useRef<HTMLDivElement>(null)
   useEffect(() => {
+    if (catalog) return
     const el = row.current!
     const show = () => {
       const on = el.querySelector<HTMLElement>('[aria-checked="true"]')
@@ -109,13 +120,13 @@ export function StyleBoard({ go, rows }: { go: boolean; rows: boolean }) {
     })
     watch.observe(el)
     return () => watch.disconnect()
-  }, [current])
+  }, [current, catalog, picks])
 
-  const wordsFor = (spec: StyleSpec) => (spec.detail.layout === 'collage' ? seen.photos : seen.words) || snippet(sampleFor(lang))
   const known = PRESETS.some((p) => p.id === current) || templates.some((x) => 'tpl:' + x.id === current)
   const toast = useToast((s) => s.show)
   const choose = (id: string, fresh: StyleSpec) => {
     pickStyle(id, fresh)
+    if (catalog) closeSheet()
     // it lives from one marked sentence
     if (fresh.detail.layout === 'marked' && doc.content.trim() && !/==[^=\s]/.test(doc.content)) toast(t('markFirst'))
   }
@@ -124,19 +135,34 @@ export function StyleBoard({ go, rows }: { go: boolean; rows: boolean }) {
     const spec = on ? style : (tuned[id] ?? fresh)
     const changed = on ? isTuned(style, baseOf(doc.settings)) : !!tuned[id]
     return (
-      <button key={id} className={'style-card' + (small ? ' is-row' : '')} role="radio" aria-checked={on} tabIndex={on || (!known && first) ? 0 : -1} onClick={() => choose(id, fresh)}>
-        {small ? <i className="dot" style={{ '--a': spec.colors.bg, '--b': spec.colors.accent } as CSSProperties} /> : <Thumb id={id} spec={spec} content={wordsFor(spec)} go={go} />}
+      <button key={id} className={'style-card' + (small ? ' is-row' : '')} role="radio" aria-checked={on} aria-description={picks.includes(id) ? t('stylePicks') : undefined} tabIndex={on || (!known && first) ? 0 : -1} onClick={() => choose(id, fresh)}>
+        {small ? <i className="dot" style={{ '--a': spec.colors.bg, '--b': spec.colors.accent } as CSSProperties} /> : <Thumb doc={doc} id={id} spec={on ? style : fresh} content={words} go={go} width={catalog ? 120 : 84} />}
         <span>{name}</span>
         {changed && <i className="tuned" role="img" aria-label={t('modified')} title={t('modified')} />}
-        {hint === id && !on && <em className="fits">{t('fits')}</em>}
+        {picks.includes(id) && <i className="fits" aria-hidden="true" title={t('stylePicks')} />}
       </button>
     )
   }
 
+  // Recommendations are a stable prefix, never reordered by a tap.
+  const offered = presetById(current)?.retired ? PRESETS.filter((p) => !p.retired || p.id === current) : OFFERED
+  const ids = offered.map((p) => p.id)
+  const top = picks.filter((id) => ids.includes(id))
+  const normal = [...top, ...ids.filter((id) => !top.includes(id))]
+  const builtIn = (id: string, first = false) => {
+    const p = presetById(id)
+    return p && card(p.id, p[lang], p.spec, first, false)
+  }
   return (
-    <div className="board" ref={row} role="radiogroup" aria-label={t('tabStyle')} onKeyDown={byArrows}>
-      {(presetById(current)?.retired ? PRESETS.filter((p) => !p.retired || p.id === current) : OFFERED).map((p, i) => card(p.id, p[lang], p.spec, !i, false))}
-      {rows && templates.length > 0 && <h3 className="board-head">{t('mine')}</h3>}
+    <div className={'board' + (catalog ? ' catalog' : '')} ref={row} role="radiogroup" aria-label={t('tabStyle')} onKeyDown={byArrows}>
+      {catalog ? groups.map(([key, group], i) => (
+        <section key={key}>
+          <h3>{t(key)}</h3>
+          <div>{group.map((id, j) => builtIn(id, !i && !j))}</div>
+        </section>
+      )) : normal.map((id, i) => builtIn(id, !i))}
+      {catalog && ids.filter((id) => !groups.some(([, g]) => g.some((entry) => id === entry))).map((id) => builtIn(id))}
+      {(rows || catalog) && templates.length > 0 && <h3 className="board-head">{t('mine')}</h3>}
       {templates.map((x) => card('tpl:' + x.id, x.spec.name, x.spec, false, rows))}
     </div>
   )

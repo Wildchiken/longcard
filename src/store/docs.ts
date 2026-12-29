@@ -19,14 +19,15 @@ const DAY = 86_400_000
 /** Deleted texts stay in the bin this long. */
 export const BIN_DAYS = 30
 
-let readEditor = () => {}
+let pullEditor = () => {}
+export const readEditor = () => pullEditor()
 /**
  * The editor reads itself only a moment after a key. It is asked for the last
  * words here before the page closes, or another text takes their place.
  */
-export const onHandOver = (f: () => void) => void (readEditor = f)
+export const onHandOver = (f: () => void) => void (pullEditor = f)
 
-type Carry = Pick<DocSettings, 'mode' | 'ratio' | 'signature' | 'showSignature' | 'pageNumbers' | 'cover' | 'showDate' | 'watermark'>
+type Carry = Pick<DocSettings, 'mode' | 'ratio' | 'bookPaper' | 'bookMargin' | 'bookGuides' | 'bookBalance' | 'signature' | 'showSignature' | 'pageNumbers' | 'cover' | 'showDate' | 'watermark'>
 
 function savedDefaults(): Partial<Carry> {
   try {
@@ -38,8 +39,8 @@ function savedDefaults(): Partial<Carry> {
 
 function rememberDefaults(s: DocSettings) {
   // new documents keep your signature, watermark and output choices
-  const { mode, ratio, signature, showSignature, pageNumbers, cover, showDate, watermark } = s
-  local.set(DEFAULTS_KEY, JSON.stringify({ mode, ratio, signature, showSignature, pageNumbers, cover, showDate, watermark }))
+  const { mode, ratio, bookPaper, bookMargin, bookGuides, bookBalance, signature, showSignature, pageNumbers, cover, showDate, watermark } = s
+  local.set(DEFAULTS_KEY, JSON.stringify({ mode, ratio, bookPaper, bookMargin, bookGuides, bookBalance, signature, showSignature, pageNumbers, cover, showDate, watermark }))
 }
 
 function makeDoc(content: string): Doc {
@@ -53,6 +54,8 @@ function makeDoc(content: string): Doc {
     updatedAt: now,
   }
 }
+
+type Initial = { title?: string; settings?: Partial<DocSettings> }
 
 interface State {
   ready: boolean
@@ -70,7 +73,7 @@ interface State {
   bothKept: number
   init: () => Promise<void>
   open: (id: string) => Promise<void>
-  create: (content?: string) => Promise<void>
+  create: (content?: string, initial?: Initial) => Promise<void>
   duplicate: (id: string) => Promise<void>
   /** Move to the bin. Resolves to false when there was nothing in it to keep. */
   remove: (id: string) => Promise<boolean>
@@ -126,8 +129,11 @@ export const useDocs = create<State>((_, get) => ({
     await get().flush()
   },
 
-  async create(content = '') {
+  async create(content = '', initial) {
     const d = makeDoc(content)
+    // Imported documents have their own settings. Keep the author's defaults.
+    if (initial?.settings) d.settings = { ...d.settings, ...initial.settings }
+    if (initial?.title) d.title = initial.title
     change(d)
     await get().open(d.id)
   },
@@ -180,6 +186,7 @@ export const useDocs = create<State>((_, get) => ({
   },
 
   setSettings(patch) {
+    readEditor()
     const doc = get().doc
     if (!doc) return
     const settings = { ...doc.settings, ...patch }

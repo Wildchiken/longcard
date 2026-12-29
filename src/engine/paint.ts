@@ -159,7 +159,7 @@ export function shorten(ctx: CanvasRenderingContext2D, text: string, font: strin
 
 function paintFooter(ctx: CanvasRenderingContext2D, theme: Theme, info: PageInfo) {
   const { page } = info
-  const cards = info.mode === 'cards'
+  const cards = info.mode !== 'long'
   const f = theme.footer
   if (page.cover || (f.hidden && cards)) return
   const pad = cards ? theme.cardPadding : theme.padding
@@ -172,13 +172,17 @@ function paintFooter(ctx: CanvasRenderingContext2D, theme: Theme, info: PageInfo
   const last = f.headed ? undefined : page.unsaid
   const date = last?.date ? info.date : ''
   const running = !cards || f.headed || f.once ? '' : (f.running && info.title) || who
-  // the date has the right-hand corner, unless a number is there
-  const names = [running || (last?.name ? who : ''), number || f.running ? date : ''].filter(Boolean).join('　')
-  const left = names && shorten(ctx, names, fontString(f.font, f.size), (x1 - x0) * 0.7)
-  const right = number || date
-  if (!left && !right) return
+  // Keep dates at the closing edge even when there is a folio.
+  const split = f.layout === 'split' && !f.running
+  const together = split && number && date
+  const right = together ? date + '　' + number : number || date
+  const names = [running || (last?.name ? who : ''), !together && (number || f.running) ? date : ''].filter(Boolean).join('　')
+  if (!names && !right) return
   ctx.save()
   ctx.font = fontString(f.font, f.size)
+  const width = x1 - x0
+  const room = split && names ? width - (right ? ctx.measureText(right).width + f.size : 0) : width * 0.7
+  const left = names && shorten(ctx, names, ctx.font, room)
   ctx.fillStyle = f.color
   ctx.textBaseline = 'alphabetic'
   if (f.running && cards) {

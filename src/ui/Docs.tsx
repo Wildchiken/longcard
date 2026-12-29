@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { canShareFiles, downloadFile, shareFiles } from '../engine/share'
+import { canShareFiles, downloadFile, fromHomeScreen, shareFiles } from '../engine/share'
 import { useLang, useT } from '../i18n'
 import type { Doc } from '../store/db'
 import { useDocs } from '../store/docs'
@@ -9,10 +9,11 @@ import { charCount } from './count'
 import { useScheme, useToast, type Scheme } from './hooks'
 import { Icon } from './icons'
 import { relTime } from './labels'
+import { acceptedTexts, useOpenManuscripts } from './openManuscripts'
 import { Choices, Row } from './parts'
 import { blame } from './SaveNotice'
 import { hasMouse } from './screen'
-import { openingFor, Thumb } from './Styles'
+import { snippet, Thumb } from './Styles'
 
 const REPO = 'https://github.com/Wildchiken/longcard'
 
@@ -27,7 +28,7 @@ function DocThumb({ doc }: { doc: Doc }) {
   }, [])
   return (
     <div className="doc-thumb" ref={ref}>
-      <Thumb id={doc.settings.styleId} spec={doc.settings.style} content={openingFor(doc.settings.style, doc.content)} go={seen && !!doc.content.trim()} width={44} />
+      <Thumb doc={doc} id={doc.settings.styleId} spec={doc.settings.style} content={snippet(doc.content, 3)} go={seen && !!doc.content.trim()} width={44} />
     </div>
   )
 }
@@ -56,6 +57,9 @@ export function DocList({ close }: { close: () => void }) {
   /** touch: the row whose two actions are showing */
   const [more, setMore] = useState('')
   const list = useRef<HTMLUListElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const openTexts = useOpenManuscripts()
+  const [reading, setReading] = useState(false)
   const mouse = hasMouse()
 
   if (!doc) return null
@@ -168,13 +172,23 @@ export function DocList({ close }: { close: () => void }) {
           )}
         </div>
       )}
+      {!q && <>
+        <button type="button" className="btn docs-open-file" onClick={() => input.current?.click()} disabled={reading}>
+          <Icon.upload /> {t('openFile')} <small>.txt · .md · .foldpaper</small>
+        </button>
+        <input ref={input} type="file" hidden accept={acceptedTexts} multiple onChange={async e => {
+          const files = Array.from(e.target.files ?? [])
+          e.target.value = ''
+          if (!files.length) return
+          setReading(true)
+          try { if (await openTexts(files)) close() } finally { setReading(false) }
+        }} />
+      </>}
       <Backup />
     </div>
   )
 }
 
-/** An app on the home screen of an iPhone has a store of its own, and cannot download. */
-const fromHomeScreen = () => (navigator as { standalone?: boolean }).standalone === true
 /** Safari on an iPhone forgets sites after a week. */
 const forgets = () => /iPhone|iPad/.test(navigator.userAgent) && !fromHomeScreen()
 
@@ -256,8 +270,11 @@ export function AppSettings() {
   const t = useT()
   const { lang, setLang } = useLang()
   const { scheme, set } = useScheme()
-  const [offline, setOffline] = useState(false)
-  useEffect(() => void navigator.serviceWorker?.getRegistration().then((r) => setOffline(!!r?.active)), [])
+  const [offline, setOffline] = useState(import.meta.env.MODE === 'portable')
+  useEffect(() => {
+    if (import.meta.env.MODE === 'portable' || location.protocol === 'file:') return
+    void navigator.serviceWorker?.getRegistration().then((r) => setOffline(!!r?.active)).catch(() => setOffline(false))
+  }, [])
   return (
     <div className="app-settings">
       <Row label={t('language')}>

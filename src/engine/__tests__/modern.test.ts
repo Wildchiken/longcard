@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { styleFor } from '../../store/choose'
+import { scribe } from '../letters'
+import { fakeMeasurer } from '../measure'
+import { paintPage } from '../paint'
 import { parseMarkdown } from '../parse'
 import { isRoll, namedIn, thingsOf } from '../page/modern'
-import { written } from './written'
+import { DATE, NAME, written } from './written'
 
 const RATIOS = ['3:4', '4:5', '1:1', '9:16'] as const
 const LINE = '雪落在水里，没有声音。'
@@ -33,16 +36,62 @@ it('one line: what is said second is paler, and it stands at the foot', () => {
   expect(at('没').y).toBeGreaterThan(page.height * 0.75)
 })
 
-it('an essay: the text beside its margin, headings back at the edge', () => {
-  const at = (c: string) => textOf(written(ESSAY, 'essay').pages[0]).find((o) => o.text.includes(c))!
-  expect(at('门').x).toBeGreaterThan(at('秋').x)
+describe.each(['essay', 'line', 'caption', 'roll', 'tiles'])('prose in %s', (id) => {
+  it.each(['long', 'cards', 'book'] as const)('uses the full measure with and without a date in %s', (mode) => {
+    for (const ratio of RATIOS) {
+      const options = { mode, ratio }
+      const essay = ESSAY.replace('山里的邮局', '山间清晨')
+      const withDate = written(essay, id, options)
+      const hidden = written(essay, id, { ...options, showDate: false, showSignature: false })
+      const left = mode === 'long' ? withDate.theme.padding.x : withDate.theme.cardPadding.x
+      const positions = (pages: typeof withDate.pages) => pages.flatMap((p) => textOf(p).map(({ text, x, y }) => ({ text, x, y })))
+      const lines = positions(withDate.pages)
+      for (const first of ['邮', '秋', '我']) {
+        expect(lines.find((o) => o.text.startsWith(first))?.x, first).toBeCloseTo(left)
+      }
+      expect(positions(hidden.pages)).toEqual(lines)
+      expect(hidden.words.join('')).not.toContain(DATE)
+      expect(hidden.words.join('')).not.toContain(NAME)
+      expect(withDate.words.join('').split(DATE)).toHaveLength(2)
+      expect(withDate.words.at(-1)).toContain(NAME)
+    }
+  })
+
+  it('keeps the date off the opening card and the body aligned on later cards', () => {
+    const { pages, words, theme } = written(ESSAY + '\n\n+++\n\n雪落在水里。', id, { mode: 'cards', ratio: '9:16' })
+    expect(pages.length).toBeGreaterThan(1)
+    expect(words.slice(0, -1).join('')).not.toContain(DATE)
+    expect(words.at(-1)).toContain(DATE)
+    expect(textOf(pages.at(-1)!).find((o) => o.text.startsWith('雪'))?.x).toBe(theme.cardPadding.x)
+  })
+})
+
+it.each(['long', 'cards', 'book'] as const)('sets the date in the closing right corner in %s', (mode) => {
+  const { pages, theme } = written(ESSAY + '\n\n+++\n\n还有一件事。', 'essay', { mode, ratio: '9:16' })
+  const page = pages.at(-1)!
+  const padding = mode === 'long' ? theme.padding : theme.cardPadding
+  const ctx = scribe(() => {}, fakeMeasurer().width)
+  const lines: { text: string; x: number; y: number; align: CanvasTextAlign }[] = []
+  ctx.fillText = (text, x, y) => lines.push({ text, x, y, align: ctx.textAlign })
+  paintPage(ctx, page, theme, {
+    scale: 1,
+    info: { mode, seed: 1, title: '山里的邮局', signature: NAME, showSignature: true, pageNumbers: true, date: DATE, watermark: '' },
+  })
+  const date = lines.filter((l) => l.text.includes(DATE))
+  expect(date).toHaveLength(1)
+  expect(date[0]).toMatchObject({ align: 'right', x: page.width - padding.x })
+  expect(date[0].y).toBeGreaterThan(page.height - padding.bottom)
+  expect(lines.find((l) => l.text.includes(NAME))?.x).toBe(padding.x)
+  if (mode !== 'long') expect(date[0].text.endsWith(String(page.num))).toBe(true)
 })
 
 it('a photograph runs off the page, and is never pulled out of shape', () => {
   for (const [id, md] of [['caption', SHOT], ['film', COVER]])
     for (const ratio of RATIOS) {
-      const shot = written(md, id, { mode: 'cards', ratio }).pages[0].ops.find((o) => o.k === 'image')!
+      const { pages, theme } = written(md, id, { mode: 'cards', ratio })
+      const shot = pages[0].ops.find((o) => o.k === 'image')!
       if (shot.k !== 'image') throw new Error('no picture')
+      if (id === 'caption') expect(shot.x).toBe(theme.cardPadding.x)
       expect(shot.y).toBe(0)
       expect(shot.x + shot.w).toBe(1080)
       expect(shot.cut!.w! / shot.cut!.h).toBeCloseTo(800 / 600, 2)

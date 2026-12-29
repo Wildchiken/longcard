@@ -7,7 +7,7 @@ import { formCover } from './form'
 import { bracketCover } from './quotecard'
 import { talkCover } from './talk'
 import { coverAcross } from '../vertical'
-import { U, isSection, scaled, shift, stripSectionNumber, textOf, type Kit } from './kit'
+import { U, baselineIn, byline, isSection, scaled, shift, stripSectionNumber, tallCard, textOf, type Kit } from './kit'
 
 // The first card. Each kind of page opens its own way: a book has a title
 // page, a poster fills the sheet, a manual lists its steps.
@@ -42,6 +42,13 @@ export function coverPhoto(kit: Kit, blocks: Block[]): Photo | null {
   const info = kit.input.image(p.src)
   // too small to be looked at that large
   if (!info || info.width < 500) return null
+  // A long caption needs a normal, breakable text area. Keep it together
+  // with its picture in the article instead of squeezing the title away.
+  if (p.caption) {
+    const st = grid ? T.cover.small : T.hero!.kicker
+    const cap = kit.place([{ text: p.caption }], st, kit.X, 0, kit.W)
+    if (cap.h > kit.pageH * 0.12) return null
+  }
   const whole = (grid ? kit.W : PAGE_WIDTH) * ratioOf(kit, p)
   return kit.pageH * (grid ? SHARE.grid : SHARE.poster) >= whole * ENOUGH ? p : null
 }
@@ -49,7 +56,7 @@ export function coverPhoto(kit: Kit, blocks: Block[]): Photo | null {
 /** The poster: a sheet of colour with the title filling it. Without a fixed
  *  height it is as tall as its words need. */
 export function poster(kit: Kit, title: Run[], sub: Run[] | null, height?: number, room = 360 * U, photo: Photo | null = null): { ops: Op[]; h: number } {
-  const { X, W, T, s, measure } = kit
+  const { X, W, T, s } = kit
   const H = T.hero!
   if (photo && height) {
     // the title on the ink above, the photograph out to the edges below
@@ -61,7 +68,6 @@ export function poster(kit: Kit, title: Run[], sub: Run[] | null, height?: numbe
     if (cap) ops.splice(1, 0, { k: 'rect', x: 0, y: head.h - 1, w: PAGE_WIDTH, h: cap.h + 2, color: H.color }, ...shift(cap.ops, ink - cap.h - 9 * U))
     return { ops, h: height }
   }
-  const kf = fontString(H.kicker.font, H.kicker.size)
   const foot = sub ? kit.place(sub, scaled(H.meta, s), X, 0, W * 0.86) : { ops: [] as Op[], h: 0 }
   const top = H.inset + H.kicker.size + 26 * U
   const gap = (foot.h ? 40 : 14) * U
@@ -74,9 +80,10 @@ export function poster(kit: Kit, title: Run[], sub: Run[] | null, height?: numbe
   const h = height ?? top + head.h + gap + foot.h + H.inset
   const ops: Op[] = [{ k: 'rect', x: 0, y: 0, w: PAGE_WIDTH, h, color: H.color }]
   const ky = H.inset + H.kicker.size * 0.8
-  if (kit.name) ops.push({ k: 'text', x: X, y: ky, text: kit.name, font: kf, color: H.kicker.color })
-  if (kit.date) ops.push({ k: 'text', x: X + W - measure.width(kit.date, kf), y: ky, text: kit.date, font: kf, color: H.kicker.color })
-  ops.push(...head.draw(X, top, H.title), ...shift(foot.ops, h - H.inset - foot.h))
+  ops.push(...byline(kit, H.kicker, X, ky, W))
+  // Keep a short subtitle close to its headline on an unillustrated poster.
+  const loose = height === kit.pageH && tallCard(kit) ? Math.max(0, h - top - head.h - gap - foot.h - H.inset) : 0
+  ops.push(...head.draw(X, top + loose * 0.36, H.title), ...shift(foot.ops, h - H.inset - foot.h - loose * 0.54))
   return { ops, h }
 }
 
@@ -104,14 +111,21 @@ function titlePage(kit: Kit, title: Run[]): Op[] {
   const n = Array.from(text).length
   const most = T.cover.title.size * (n <= 4 ? 1.75 : n <= 8 ? 1.26 : 1.1) * Math.min(1.15, s)
   const size = Math.max(T.cover.title.size * 0.72, Math.min(most, ((tw * 0.99) / widest) * 100))
-  const head = kit.place(title, { ...T.cover.title, font, size, lineHeight: 1.36, align: 'center' }, x, 0, tw, { balance: true })
   const by: TextStyle = { ...T.cover.sub, font: T.quote.font ?? T.cover.sub.font, size: 17 * U, align: 'center', color: T.body.color }
-  const y = Math.max(inset + 40 * U, H * 0.36 - head.h / 2)
+  const credit = kit.name ? kit.place([{ text: kit.name }], by, x, 0, tw) : null
+  const maxH = h - (kit.date ? 100 : 74) * U - (credit ? credit.h + 20 * U : 0)
+  const set = (size: number) => kit.place(title, { ...T.cover.title, font, size, lineHeight: 1.36, align: 'center' }, x, 0, tw, { balance: true })
+  let head = set(size)
+  for (let z = size; head.h > maxH && z > 8 * U; ) {
+    z *= 0.92
+    head = set(z)
+  }
+  const y = inset + 40 * U + Math.max(0, Math.min(maxH - head.h, H * 0.36 - head.h / 2 - inset - 40 * U))
   return [
     ...box(0, 2.4 * U),
     ...box(5 * U, 0.7 * U),
     ...shift(head.ops, y),
-    ...(kit.name ? kit.place([{ text: kit.name }], by, x, y + head.h + 20 * U, tw).ops : []),
+    ...(credit ? shift(credit.ops, y + head.h + 20 * U) : []),
     ...(kit.date ? kit.place([{ text: kit.date }], { ...by, font: T.cover.small.font, size: 12.5 * U }, x, inset + h - 42 * U, tw).ops : []),
   ]
 }
@@ -178,15 +192,16 @@ function contentsCover(kit: Kit, title: Run[], sub: Run[] | null, top: number, b
     ops.push(...kit.place([{ text: t }], item, x, y + (row - item.size) / 2, W).ops)
   })
   const text = sub ? kit.place(sub, ss, X, 0, W, { rich: true }) : null
-  const by = [kit.name, kit.date].filter(Boolean).join('  ·  ')
+  const by = kit.name || kit.date
   const small = T.cover.small.size
   const room = y0 - top - (text ? text.h + 16 * U : 0) - (by && listed.length ? 48 : 30) * U
   const style = { ...T.cover.title, size: T.cover.title.size * Math.min(1.15, s) }
   const head = posterTitle(kit, title, style, { w: W, h: Math.max(60 * U, Math.min(room, H * 0.56)), max: style.size })
-  ops.push(...head.draw(X, top - 6 * U, style.color))
-  if (text) ops.push(...shift(text.ops, top + head.h + 10 * U))
-  // on the line of the list, or at the foot
-  if (by) ops.push(...kit.place([{ text: by }], T.cover.small, X, listed.length ? y0 - small * 2.4 : bottom - small, W).ops)
+  const offset = !listed.length && tallCard(kit) ? Math.max(0, room - head.h) * 0.38 : 0
+  ops.push(...head.draw(X, top - 6 * U + offset, style.color))
+  if (text) ops.push(...shift(text.ops, top + head.h + 10 * U + offset))
+  const at = listed.length ? y0 - small * 2.4 : bottom - small
+  if (by) ops.push(...byline(kit, T.cover.small, X, baselineIn(at, small * T.cover.small.lineHeight, small), W))
   return ops
 }
 
@@ -218,7 +233,6 @@ export function coverPage(kit: Kit, title: Run[], sub: Run[] | null, photo: Phot
   const gap = text ? ts.size * 0.8 : 0
   const total = head.h + gap + (text?.h ?? 0)
   const y = T.cover.valign === 'top' ? top + 40 : T.cover.valign === 'bottom' ? bottom - total - 40 : (top + bottom - total) / 2
-  const by = T.faded ? [kit.name, kit.date].filter(Boolean).join('  ·  ') : ''
-  const small = by ? kit.place([{ text: by }], T.cover.small, X, bottom - T.cover.small.size, W).ops : []
+  const small = T.faded ? byline(kit, T.cover.small, X, bottom, W) : []
   return page([...shift(head.ops, y), ...shift(text?.ops ?? [], y + head.h + gap), ...small])
 }

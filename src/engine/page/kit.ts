@@ -1,8 +1,8 @@
 import type { FontSpec, TextStyle, Theme } from '../../themes/types'
 import { fontString } from '../fonts'
-import { breakBalanced, breakLines, type Line } from '../linebreak'
+import { balanceTitle, breakBalanced, breakLines, type Line } from '../linebreak'
 import { wordsOf } from '../parse'
-import { PAGE_WIDTH, RATIO_HEIGHT, type Block, type DocSettings, type ImageInfo, type Measurer, type Op, type Run } from '../types'
+import { PAGE_WIDTH, pageHeight, type Block, type DocSettings, type ImageInfo, type Measurer, type Op, type Run } from '../types'
 
 // What every part of a page is made with: the measures of this page, and the
 // way a line of text becomes drawing instructions.
@@ -144,12 +144,48 @@ export interface TextOptions {
 
 export type Kit = ReturnType<typeof makeKit>
 
+/** Portrait cards can use spare height without moving the grid of a book. */
+export const tallCard = (kit: Kit) => kit.settings.mode === 'cards' && kit.pageH > PAGE_WIDTH
+
+/** The two ends of a single credit line. Size the name against the actual
+ * date, so turning the date off releases the entire measure to the name. */
+export function byline(kit: Kit, st: TextStyle, x: number, baseline: number, w: number): Op[] {
+  const { measure, name, date } = kit
+  const { color } = st
+  const font = fontString(st.font, st.size)
+  const right = date ? measure.width(date, font) : 0
+  const ops: Op[] = []
+  if (name) {
+    const room = w - (date ? right + st.size : 0)
+    const size = st.size * Math.max(0.84, Math.min(1, room / measure.width(name, font)))
+    const face = fontString(st.font, size)
+    const text = fitLabel(kit, name, face, room)
+    ops.push({ k: 'text', text, font: face, color, x, y: baseline })
+  }
+  if (date) ops.push({ k: 'text', text: date, font, color, x: x + w - right, y: baseline })
+  return ops
+}
+
+/** Only for single-line labels, never for the article itself. */
+export function fitLabel({ measure }: Kit, text: string, font: string, w: number) {
+  if (measure.width(text, font) <= w) return text
+  const chars = Array.from(text)
+  let lo = 0
+  let hi = chars.length
+  while (hi - lo > 1) {
+    const mid = (hi + lo) >> 1
+    if (measure.width(chars.slice(0, mid).join('') + '…', font) <= w) lo = mid
+    else hi = mid
+  }
+  return chars.slice(0, lo).join('') + '…'
+}
+
 export function makeKit(input: LayoutInput) {
   const { theme: T, settings, measure } = input
-  const cards = settings.mode === 'cards'
+  const cards = settings.mode !== 'long'
   const given = cards ? T.cardPadding : T.padding
   // on a square card there is little room inside the lines of an invitation
-  const pad = T.invite && cards && settings.ratio === '1:1' ? { ...given, top: given.top * 0.74, bottom: given.bottom * 0.72 } : given
+  const pad = T.invite && settings.mode === 'cards' && settings.ratio === '1:1' ? { ...given, top: given.top * 0.74, bottom: given.bottom * 0.72 } : given
 
   const styler = (base: TextStyle, opts: { rich: boolean; font?: FontSpec; color?: string }): Styler => {
     const baseFont = opts.font ?? base.font
@@ -256,9 +292,15 @@ export function makeKit(input: LayoutInput) {
   const place = (runs: Run[], style: TextStyle, x: number, y: number, w: number, o: { balance?: boolean; rich?: boolean } = {}) => {
     const st = styler(style, { rich: !!o.rich })
     const adv = style.size * style.lineHeight
-    const lines = (o.balance ? breakBalanced : breakLines)(runs, { maxWidth: w, size: style.size, fontOf: st.font, measure })
+    const options = { maxWidth: w, size: style.size, fontOf: st.font, measure }
+    const { lines, bad } = o.balance ? balanceTitle(runs, options) : { lines: breakLines(runs, options), bad: false }
     const ops = lines.flatMap((l, i) => lineOps(l, runs, x, y + i * adv, adv, style.size, st, style.align, w))
-    return { ops, h: lines.length * adv, lines: lines.length }
+    // A single short word between two long lines is worth trying at a
+    // smaller size. Never move a line break the writer chose.
+    const narrowMiddle = o.balance && lines.length === 3 && !lines[0].last && !lines[1].last &&
+      lines[1].width < 0.56 * Math.min(lines[0].width, lines[2].width) &&
+      /^[\p{Script=Latin}’'-]+$/u.test(lines[1].atoms.map(a => a.text).join(''))
+    return { ops, h: lines.length * adv, lines: lines.length, bad, narrowMiddle }
   }
 
   const who = settings.showSignature ? settings.signature.trim() : ''
@@ -276,7 +318,7 @@ export function makeKit(input: LayoutInput) {
     pad,
     X: pad.x,
     W: PAGE_WIDTH - pad.x * 2,
-    pageH: RATIO_HEIGHT[settings.ratio],
+    pageH: pageHeight(settings),
     said,
     get name() {
       said.name = true

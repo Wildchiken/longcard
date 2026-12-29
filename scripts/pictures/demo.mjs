@@ -41,12 +41,17 @@ const tap = async (sel, { wait = 900, slide = 0 } = {}) => {
   await p.waitForTimeout(wait); await snap()
 }
 let still
-const style = (i) => p.locator('.style-card').nth(i)
+const style = (name) => p.locator('.style-card').filter({ has: p.locator('span', { hasText: new RegExp('^' + name + '$') }) })
 await snap(); hold(900)
 await to('.start .btn.primary'); await tap('.start .btn.primary', { wait: 2200 }); hold(1500)
 if (phone) { await to('.go-look'); await tap('.go-look', { wait: 1500 }); hold(900); if (!(await p.locator('.kit[data-open=style]').count())) { await to('.tabs button:nth-child(1)'); await tap('.tabs button:nth-child(1)', { wait: 900 }) } }
-for (const [i, ms] of [[1, 1300], [7, 1200], [0, 1300]]) { await to(style(i)); await tap(style(i), { wait: 1300 }); hold(ms); still ??= frames.length - 1 }
-const shape = phone ? '.seg.mode button:nth-child(2)' : '.seg.shapes button:nth-child(2)'
+for (const [zh, english, ms] of [['长文', 'Essay', 1300], ['海报', 'Poster', 1200], ['书页', 'Book', 1300]]) {
+  const sample = style(en ? english : zh)
+  await sample.scrollIntoViewIfNeeded()
+  await snap()
+  await to(sample); await tap(sample, { wait: 1300 }); hold(ms); still ??= frames.length - 1
+}
+const shape = '.seg.mode button:nth-child(2)'
 await to(shape); await tap(shape, { wait: 1500 }); hold(1400)
 await to('.save'); await tap('.save', { wait: 3000, slide: phone ? 6 : 0 }); hold(phone ? 1200 : 1500)
 await to('.save-go'); hold(90, 1); hold(1300)
@@ -73,4 +78,3 @@ execFileSync('img2webp', ['-loop', '0', '-kmin', '9', '-kmax', '17', '-lossy', '
 // for those who want no movement: the poster, just picked
 execFileSync('cwebp', ['-quiet', '-q', '88', '-m', '6', `${dir}/${String(still).padStart(3, '0')}.png`, '-o', `${OUT}demo-still${name}`])
 console.log(`demo${name}`, Math.round(statSync(`${OUT}demo${name}`).size / 1024) + ' KB')
-

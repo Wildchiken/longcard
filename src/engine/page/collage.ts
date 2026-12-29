@@ -469,7 +469,7 @@ export function collage(kit: Kit, blocks: Block[], block: (b: Block, at: { x: nu
   const title = blocks[0]
   if (title?.type === 'heading' && title.level === 1) {
     const shot = opening(blocks)
-    const h = input.settings.mode === 'cards' ? kit.pageH * 0.62 : undefined
+    const h = input.settings.mode !== 'long' ? kit.pageH * 0.62 : undefined
     const head = titlePiece(kit, title.runs, shot?.intro ? shot.photo : null, h)
     boxes.push({ h: head.h, mt: 0, mb: 18 * U, keep: true, quote: 0, ops: head.ops, at: title.at })
     blocks = blocks.slice(1).filter((b) => !(shot?.intro && b === shot.photo))

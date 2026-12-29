@@ -37,16 +37,37 @@ class Sight {
     return null
   }
   hold(down = 110) {
-    if (!this.box.clientHeight) return
+    if (!this.box.clientHeight || !this.box.clientWidth) return
+    if (this.box.hasAttribute('data-deck')) {
+      const index = Math.round(this.box.scrollLeft / this.box.clientWidth)
+      const p = this.pages[index]
+      const spot = index && p ? spotAt(this.pages, index, p.starts[0]?.y ?? p.contentTop + 1) : null
+      this.held = spot ? { spot, down: 24 } : null
+      return
+    }
+    // At the end of a tall screen the last sheet cannot scroll all the
+    // way to the top. Keep the sheet at the centre of the break editor,
+    // even when the previous sheet's footer is still visible above it.
+    if (this.box.hasAttribute('data-breaking')) down = this.box.clientHeight / 2
     const spot = this.box.scrollTop < 24 ? null : this.at(down)
     const at = spot && this.down(spot)
     this.held = spot && at !== null ? { spot, down: at! } : null
   }
   back() {
+    if (this.box.hasAttribute('data-deck')) {
+      const i = this.held ? placeOf(this.pages, this.held.spot).page : 0
+      this.box.scrollLeft = i * this.box.clientWidth
+      return
+    }
     const now = this.held && this.down(this.held.spot)
     if (now !== null) this.box.scrollTop += now - this.held!.down
   }
   show(spot: Spot, share: number, always = false) {
+    if (this.box.hasAttribute('data-deck')) {
+      const i = placeOf(this.pages, spot).page
+      this.box.scrollTo({ left: i * this.box.clientWidth, behavior: calm() })
+      return
+    }
     const h = this.box.clientHeight
     const now = this.down(spot)
     if (now === null || (!always && now > h * 0.15 && now < h * 0.7)) return
@@ -92,7 +113,7 @@ export function fromTheTop() {
  * Keep the picture in `box` at its place. `beside`: the text is on screen as
  * well. `shown`: the picture is on screen.
  */
-export function useSight(box: RefObject<HTMLElement | null>, comp: Composition | null, width: number, docId: string, beside: boolean, shown: boolean) {
+export function useSight(box: RefObject<HTMLElement | null>, comp: Composition | null, width: number, docId: string, beside: boolean, shown: boolean, deck = false) {
   const mine = useRef<Sight | null>(null)
   const follow = useRef<() => void>(() => {})
   const typed = useRef('')
@@ -106,6 +127,7 @@ export function useSight(box: RefObject<HTMLElement | null>, comp: Composition |
     }
     s.box.addEventListener('scroll', onScroll, { passive: true })
     return () => {
+      cancelAnimationFrame(frame)
       s.box.removeEventListener('scroll', onScroll)
       if (sight === s) sight = null
     }
@@ -114,7 +136,7 @@ export function useSight(box: RefObject<HTMLElement | null>, comp: Composition |
   // another text begins at its beginning
   useLayoutEffect(() => {
     mine.current!.held = null
-    box.current!.scrollTop = 0
+    box.current!.scrollTo(0, 0)
   }, [box, docId])
 
   useLayoutEffect(() => {
@@ -126,7 +148,7 @@ export function useSight(box: RefObject<HTMLElement | null>, comp: Composition |
       if (typed.current) follow.current()
       typed.current = comp.content
     }
-  }, [comp, width, shown])
+  }, [comp, width, shown, deck])
 
   useEffect(() => {
     if (!beside) return

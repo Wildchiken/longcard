@@ -2,7 +2,7 @@ import type { TextStyle } from '../../themes/types'
 import { fontString } from '../fonts'
 import { splitRuns } from '../structure'
 import type { Block, Op, Run } from '../types'
-import { HAN, U, baselineIn, scaled, textOf, type Box, type Kit } from './kit'
+import { HAN, U, baselineIn, scaled, shift, textOf, type Box, type Kit } from './kit'
 
 // Two pages for an occasion: a year told in numbers, and an invitation. Both are
 // read from plain lines: "31 本书读完了", "一月二日 晚六点".
@@ -133,9 +133,8 @@ export function yearRows(kit: Kit, blocks: Block[]): { boxes: Box[]; rest: Block
     const step = (c: string, em: number) => measure.width(c, fontString(kit.T.figures, em)) - em * 0.04
     const fits = ({ n: figures, post }: Tally) => {
       const least = Math.min(W * 0.5, measure.width(post, fontString(label.font, label.size)) + 2)
-      let k = 1
-      while (k > 0.4 && Array.from(figures).reduce((a, c) => a + step(c, size * k), 0) + 16 * U + least > W) k -= 0.04
-      return k
+      const width = Array.from(figures).reduce((a, c) => a + step(c, size), size * 0.04)
+      return Math.min(1, (W - 16 * U - least) / width)
     }
     const all = Math.max(0.66, Math.min(...parts.filter(isRow).map((p) => fits(p.tally))))
     // the units under each other, and the numbers up to them
@@ -155,14 +154,19 @@ export function yearRows(kit: Kit, blocks: Block[]): { boxes: Box[]; rest: Block
       const font = fontString(kit.T.figures, em)
       const head = pre && !beside ? label.size * 1.5 : 0
       const air = size * all * 0.25
-      const base = air + head + size * all * 0.7
       const ops: Op[] = [line()]
       const color = Y.colors[n % Y.colors.length]
       const bold = fontString(label.font, label.size)
       const wide = Array.from(figures).reduce((a, c) => a + step(c, em), 0)
       let x = beside ? X + W - units - 8 * U - wide : X - em * 0.03
       // no room on one line
-      if (beside && pre && x < X + measure.width(pre, bold) + 10 * U) boxes.push({ h: pageH, mt: 0, mb: 0, keep: false, quote: 0, ops: [] })
+      if (beside && x < X + (pre ? measure.width(pre, bold) + 10 * U : 0)) boxes.push({ h: pageH, mt: 0, mb: 0, keep: false, quote: 0, ops: [] })
+      // The unit ends level with the digits, but its first line must clear the rule.
+      const start = x + wide + 14 * U
+      const unit = post && !beside ? kit.place([{ text: post }], { ...label, align: 'right' }, start, 0, X + W - start, { balance: true }) : null
+      const adv = label.size * label.lineHeight
+      const last = unit ? baselineIn(unit.h - adv, adv, label.size) : 0
+      const base = air + head + Math.max(size * all * 0.7, last)
       const word = (text: string, at: number) => text && ops.push({ k: 'text', x: at, y: base, text, font: bold, color: label.color })
       if (beside) {
         word(pre, X)
@@ -172,13 +176,7 @@ export function yearRows(kit: Kit, blocks: Block[]): { boxes: Box[]; rest: Block
         ops.push({ k: 'text', x, y: base, text: c, font, color })
         x += step(c, em)
       }
-      if (post && !beside) {
-        const w = X + W - x - 14 * U
-        const adv = label.size * label.lineHeight
-        const right: TextStyle = { ...label, align: 'right' }
-        const h = kit.place([{ text: post }], right, x + 14 * U, 0, w, { balance: true }).h
-        ops.push(...kit.place([{ text: post }], right, x + 14 * U, base - baselineIn(h - adv, adv, label.size), w, { balance: true }).ops)
-      }
+      if (unit) ops.push(...shift(unit.ops, base - last))
       const next = parts[i + 1]
       const noted = !!next && isPlain(next as Block) && (i + 1 < end || notes)
       boxes.push({ h: base + (noted ? 14 * U : air), mt: 0, mb: 0, keep: noted, quote: 0, ops, at: p.at })

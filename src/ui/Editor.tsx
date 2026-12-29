@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { boxAt, emptyLine, indent, leaveQuote, liftOut, linesOf, selectionIn, setBlock, stateAt, toggleInline, toggleList, toggleQuote, typedMarks, type ListKind, type Tag } from '../editor/format'
 import { blockOfPhoto, caretAfter, cutAtCaret, END, gapAtCaret, insertAt, type Gap } from '../editor/gap'
 import { domToMd, isMarkdown, mdToHtml, pastedHtml, pastedText } from '../editor/md'
-import { hydrate, isPicture, keep, readText, shown as seen } from '../editor/photos'
+import { hydrate, isPicture, keep, shown as seen } from '../editor/photos'
 import { calm, pointAt, surface } from '../editor/place'
 import { settle } from '../editor/settle'
 import { cellOf, deleteNear, tabFrom } from '../editor/table'
@@ -20,6 +20,7 @@ import { PictureTools } from './PictureTools'
 import { fromTheTop } from './sight'
 import { hasMouse, useScreen } from './screen'
 import { useDrops } from './useDrops'
+import { acceptedTexts, useOpenManuscripts } from './openManuscripts'
 
 // A formatted editor: headings look like headings, bold looks bold, and no
 // Markdown marks are ever shown. The page is read back as Markdown after every
@@ -124,7 +125,9 @@ export function Editor({ before, after }: { before?: ReactNode; after?: ReactNod
     timer.current = window.setTimeout(commit, 30)
   }
 
-  // load the text, but never while the change came from here
+  // Load the text unless the change came from here. A quick input + undo
+  // can land in a single render with unchanged content. History still
+  // restores a new settings object, so check the editor in that case too.
   useLayoutEffect(() => {
     const el = ref.current!
     const was = shown.current
@@ -149,7 +152,7 @@ export function Editor({ before, after }: { before?: ReactNode; after?: ReactNod
       const { top, bottom } = line.getBoundingClientRect()
       if (bottom < box.top + 20 || top > box.bottom - 20) line.scrollIntoView({ block: 'center' })
     }
-  }, [content])
+  }, [content, settings])
 
   useEffect(lookAround, [titled]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -408,20 +411,7 @@ export function Editor({ before, after }: { before?: ReactNode; after?: ReactNod
     toast(nothing ? t('clipEmpty') : hasMouse() ? t('pressPaste', { key: isApple ? '⌘V' : 'Ctrl+V' }) : t('holdPaste'))
   }
 
-  /** .txt and .md: each a text of its own. */
-  const openTexts = async (files: File[]) => {
-    const texts = files.filter((f) => /^text\/(?:plain|markdown)$/.test(f.type) || /\.(?:txt|md|markdown)$/i.test(f.name))
-    if (!texts.length) return toast(t('fileBad'))
-    const { create, setContent, erase } = useDocs.getState()
-    for (const f of texts.reverse()) {
-      const md = pastedText(await readText(f), true)
-      if (!md.trim()) continue
-      if (texts.length === 1 && empty) setContent(md, id)
-      else await create(md)
-    }
-    if (sample) await erase(id)
-    offerStyle()
-  }
+  const openTexts = useOpenManuscripts(offerStyle)
 
   const hover = useDrops(ref, {
     photos: (files, gap) => void addPhotos(files, gap),
@@ -458,11 +448,11 @@ export function Editor({ before, after }: { before?: ReactNode; after?: ReactNod
   // what the browser is about to do: phones name no key in keydown, only here
   const intent = (e: InputEvent) => {
     const el = ref.current!
+    if (e.isComposing || composing.current) return
     if (/^history/.test(e.inputType)) {
       e.preventDefault()
       return step(e.inputType === 'historyUndo' ? 'undo' : 'redo')
     }
-    if (e.isComposing) return
     const away = /^delete.*(Backward|Forward)$|^deleteByCut$/.exec(e.inputType)
     if (away) return void deleted(e, away[1] === 'Backward')
     if (e.inputType === 'insertText' && e.data === ' ') {
@@ -605,7 +595,7 @@ export function Editor({ before, after }: { before?: ReactNode; after?: ReactNod
       {!phone && <DeskBar here={state} doing={doing} before={before} after={after} />}
       <input ref={picking} type="file" accept="image/*" multiple hidden onChange={pick((files) => void addPhotos(files))} />
       <input ref={replacing} type="file" accept="image/*" hidden onChange={pick(([f]) => pic && void swap(pic, f))} />
-      <input ref={opening} type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" multiple hidden onChange={pick((files) => void openTexts(files))} />
+      <input ref={opening} type="file" accept={acceptedTexts} multiple hidden onChange={pick((files) => void openTexts(files))} />
       <div className="rich-scroll">
         <div
           ref={ref}

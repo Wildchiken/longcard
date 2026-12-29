@@ -2,7 +2,7 @@ import { fontString } from '../fonts'
 import { wordsOf } from '../parse'
 import { splitRuns } from '../structure'
 import type { Block, Run } from '../types'
-import { HAN, U, baselineIn, isSection, pad2, readingTime, scaled, shift, stripSectionNumber, textOf, type Box, type Kit } from './kit'
+import { HAN, U, baselineIn, isSection, pad2, readingTime, scaled, shift, stripSectionNumber, tallCard, textOf, type Box, type Kit } from './kit'
 
 // Section headings that are part of the page's structure.
 
@@ -110,7 +110,7 @@ export function sectionHeading(kit: Kit, runs0: Run[], index: number): Box[] {
   const em = measure.width(label, fontString(S.number.font, 100)) / 100
   const make = (size: number): Box => {
     const cap = size * 0.735
-    const under = size * em > W * 0.42
+    const under = size * em > W * 0.42 || (tallCard(kit) && size > W * 0.5)
     const nx = under ? X : X + size * em + 14 * U
     const st = { ...h2, size: h2.size * (under ? 1.3 : 1), lineHeight: 1.35 }
     const lead = st.size * st.lineHeight

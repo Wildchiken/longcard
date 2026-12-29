@@ -94,6 +94,23 @@ export function goTo(at: string) {
   if (top < box.top + 16 || Math.min(bottom, top + 60) > box.bottom - 16) view.scrollTo({ top: view.scrollTop + top - box.top - box.height * 0.3, behavior: calm() })
 }
 
+/** Continue a manuscript from the blank tail of a booklet. Only move the
+ * selection. Opening a blank page must never create text or a page break. */
+export function continueWriting() {
+  const root = surface.current
+  if (!root) return
+  root.focus({ preventScroll: true })
+  const tail = root.lastElementChild
+  const r = document.createRange()
+  r.selectNodeContents(tail && !tail.matches('img,hr,table') ? tail : root)
+  r.collapse(false)
+  const sel = getSelection()
+  sel?.removeAllRanges()
+  sel?.addRange(r)
+  const view = root.closest('.rich-scroll')
+  if (view) view.scrollTop = view.scrollHeight
+}
+
 /** Movement for those who like it. */
 export const calm = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth')
 

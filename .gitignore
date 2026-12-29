@@ -3,3 +3,7 @@ dist
 *.tsbuildinfo
 .DS_Store
 coverage
+.verification/
+/Longcard.html
+/Longcard.html.part
+/output/

@@ -306,7 +306,7 @@
   transition-delay: 0.5s;
 }
 
-/* ── phone: the tools lie on the lower edge of the desk ── */
+/* On a phone the tools and the picture never cover each other. */
 
 :root[data-screen='phone'] {
   .scroller {
@@ -320,18 +320,105 @@
   }
 
   .foot {
-    position: sticky;
-    z-index: 4;
-    bottom: 0;
-    display: grid;
-    gap: 8px;
-    padding: 26px 10px calc(10px + var(--safe-b));
-    pointer-events: none;
-    background: linear-gradient(to top, var(--desk) calc(68px + var(--safe-b)), transparent);
+    flex: none;
+    min-width: 0;
+    padding: 6px 10px calc(10px + var(--safe-b));
   }
 
-  .foot > * {
-    pointer-events: auto;
+  .scroller[data-deck] {
+    display: block;
+    overflow: auto hidden;
+    padding: 0;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior: contain;
+  }
+
+  [data-deck] .room {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+  }
+
+  .card-strip {
+    height: 100%;
+    display: flex;
+  }
+
+  .card-strip .card {
+    flex: 0 0 100%;
+    min-width: 0;
+    display: grid;
+    place-items: center;
+    scroll-snap-align: center;
+  }
+
+  .card-strip .card-face {
+    padding: 0;
+    border: 0;
+    background: none;
+    line-height: 0;
+    cursor: zoom-in;
+  }
+
+  .card-pager {
+    flex: none;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    padding-inline: 14px;
+    color: var(--ink-2);
+    align-items: center;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .card-pager > div {
+    grid-column: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 42px;
+  }
+
+  .card-pager span {
+    min-width: 60px;
+    text-align: center;
+  }
+
+  .card-pager .btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .card-pager .btn svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  .card-pager > .btn:last-of-type {
+    grid-column: 3;
+    justify-self: end;
+  }
+
+  .app[data-reader] {
+    --desk: #10100f;
+    --ink: #fbfaf7;
+    --ink-2: #e8e6df;
+    background: var(--desk);
+    color: var(--ink);
+    padding-bottom: var(--safe-b);
+  }
+
+  .reader-head {
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+
+  .app[data-reader] .room {
+    margin-inline: 0;
+  }
+
+  .app[data-reader] [data-page] {
+    cursor: text;
   }
 
   .break-bar {

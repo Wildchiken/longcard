@@ -56,7 +56,7 @@ export const PRESETS: Preset[] = [
       c('夜读', 'Night', '#1B1C1E', '#C6C1B6', '#EDE8DC', '#D2A35C', '#7D7A73'),
     ],
   ),
-  // An essay: a large title in colour, the text in a column to the right, who and when beside it.
+  // An essay: a large title in colour, flush-left text and a quiet credit at the end.
   p(
     'essay',
     '长文',
@@ -610,7 +610,7 @@ export const PRESETS: Preset[] = [
   ),
 ]
 
-// 引文: a single line is set by 一句 and 书摘; 边栏: a large title with the text at the right is 长文
+// 引文: a single line is set by 一句 and 书摘; 边栏: a large title over the text is 长文
 for (const x of PRESETS) if (x.id === 'quote' || x.id === 'rail') x.retired = true
 
 /** Those to choose from. */

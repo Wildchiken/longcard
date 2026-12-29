@@ -241,10 +241,10 @@ export function Tune({ comp, shell: Shell, leaving }: { comp: Composition | null
         <Slider label={t('szPadY')} k="padY" c={c} />
       </Section>
 
-      <Section title={t(settings.mode === 'cards' ? 'secEdges' : 'secEdgesLong')}>
+      <Section title={t(settings.mode !== 'long' ? 'secEdges' : 'secEdgesLong')}>
         <Looks label={t('dMasthead')} k="masthead" c={c} />
         <Looks label={t('dEndMark')} k="endMark" c={c} />
-        {settings.mode === 'cards' && (
+        {settings.mode !== 'long' && (
           <>
             {/* these begin on the first card */}
             {!['letter', 'diary', 'review', 'year', 'invite', 'recipe', 'entry', 'trip', 'line', 'essay', 'caption', 'roll', 'film', 'tiles'].includes(settings.style.detail.layout) && <Toggle label={t('cover')} on={settings.cover} set={(cover) => setSettings({ cover })} />}
